@@ -13,9 +13,9 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.execute(sa.text("ALTER TYPE portal_form_field_type ADD VALUE IF NOT EXISTS 'select'"))
-    # PostgreSQL requires the new enum value to be committed before use in the same session.
-    op.get_bind().commit()
+    # Enum ADD VALUE must run outside Alembic's migration transaction (PostgreSQL).
+    with op.get_context().autocommit_block():
+        op.execute(sa.text("ALTER TYPE portal_form_field_type ADD VALUE IF NOT EXISTS 'select'"))
 
     op.add_column(
         "portal_form_template_field",
