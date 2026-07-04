@@ -56,13 +56,21 @@ export function normalizeOrigin(raw) {
 
 export function rewriteManifestXml(xml, origin) {
   if (!origin) return xml
-  let out = xml
-  for (const from of [TEMPLATE_ORIGIN, ...LEGACY_ORIGINS]) {
-    if (from !== origin && out.includes(from)) {
-      out = out.split(from).join(origin)
-    }
-  }
-  return out
+  const fromList = [TEMPLATE_ORIGIN, ...LEGACY_ORIGINS].filter((from) => from !== origin && xml.includes(from))
+  if (!fromList.length) return xml
+
+  // Never rewrite inside XML comments (``--`` in comments must not be corrupted by URL substitution).
+  const segments = xml.split(/(<!--[\s\S]*?-->)/g)
+  return segments
+    .map(function (segment) {
+      if (segment.indexOf('<!--') === 0) return segment
+      var out = segment
+      for (var i = 0; i < fromList.length; i++) {
+        out = out.split(fromList[i]).join(origin)
+      }
+      return out
+    })
+    .join('')
 }
 
 function parseArgs(argv) {
@@ -108,6 +116,20 @@ if (after === before) {
 } else {
   fs.writeFileSync(manifestPath, after)
   console.log(`[outlook-addin] ${target}/manifest.xml URLs → ${origin}`)
+}
+
+const allowedJsonDir =
+  target === 'public'
+    ? path.join(frontendRoot, 'public', '.well-known')
+    : path.join(frontendRoot, 'dist', '.well-known')
+const allowedJsonPath = path.join(allowedJsonDir, 'microsoft-officeaddins-allowed.json')
+if (fs.existsSync(allowedJsonPath) && origin) {
+  const allowedBefore = fs.readFileSync(allowedJsonPath, 'utf8')
+  const allowedAfter = rewriteManifestXml(allowedBefore, origin)
+  if (allowedAfter !== allowedBefore) {
+    fs.writeFileSync(allowedJsonPath, allowedAfter)
+    console.log(`[outlook-addin] ${target}/.well-known/microsoft-officeaddins-allowed.json URLs → ${origin}`)
+  }
 }
 
 if (!origin.startsWith('https://') && !/^https:\/\/localhost(:\d+)?$/i.test(origin)) {
