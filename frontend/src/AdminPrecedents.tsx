@@ -14,6 +14,7 @@ import { AdminPrecedentLibraryPanel } from './admin/AdminPrecedentLibraryPanel'
 import type {
   FirmSettingsOut,
   MatterHeadTypeOut,
+  MergeCodeCatalogOut,
   PrecedentCategoryOut,
   PrecedentOut,
 } from './types'
@@ -363,6 +364,7 @@ export function AdminPrecedents({ token }: { token: string }) {
               disabled={busy}
             />
           ) : null}
+          <PrecedentMergeCodePicker token={token} />
           <label className="field">
             <span>File</span>
             <input
@@ -442,6 +444,127 @@ export function AdminPrecedents({ token }: { token: string }) {
         onError={setErr}
       />
       ) : null}
+    </div>
+  )
+}
+
+const COMMON_MERGE_CODES: { code: string; description: string }[] = [
+  { code: '[CONTACT_LETTER_DEAR]', description: 'Dear …' },
+  { code: '[PROPERTY_ADDRESS]', description: 'Property address' },
+  { code: '[PRIMARY_CLIENT_NAME]', description: 'Primary client' },
+  { code: '[MATTER_DESCRIPTION]', description: 'Matter description' },
+  { code: '[CONTACT_LETTER_SIGN_OFF]', description: 'Yours sincerely / faithfully' },
+]
+
+function PrecedentMergeCodePicker({ token }: { token: string }) {
+  const [catalog, setCatalog] = useState<MergeCodeCatalogOut[] | null>(null)
+  const [catalogBusy, setCatalogBusy] = useState(false)
+  const [query, setQuery] = useState('')
+  const [copied, setCopied] = useState<string | null>(null)
+  const [copyErr, setCopyErr] = useState<string | null>(null)
+  const catalogRequested = useRef(false)
+
+  useEffect(() => {
+    if (!query.trim() || catalog || catalogRequested.current) return
+    catalogRequested.current = true
+    let cancelled = false
+    setCatalogBusy(true)
+    void apiFetch<MergeCodeCatalogOut[]>('/admin/merge-codes', { token })
+      .then((rows) => {
+        if (!cancelled) setCatalog(rows)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          catalogRequested.current = false
+          setCopyErr('Could not load the merge-code list.')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setCatalogBusy(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [catalog, query, token])
+
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q || !catalog) return []
+    return catalog
+      .filter((row) => row.code.toLowerCase().includes(q) || row.description.toLowerCase().includes(q))
+      .slice(0, 12)
+  }, [catalog, query])
+
+  async function copyCode(code: string) {
+    setCopyErr(null)
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopied(code)
+    } catch {
+      setCopied(null)
+      setCopyErr('Could not copy that code. Select it and copy it into the Word file.')
+    }
+  }
+
+  return (
+    <div className="stack" style={{ gap: 8, padding: '8px 0' }}>
+      <div>
+        <strong>Merge codes</strong>
+        <p className="muted" style={{ margin: '4px 0 0', fontSize: 13 }}>
+          Copy a code into the Word file, then upload it. Codes are filled when the letter is generated.
+        </p>
+      </div>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+        {COMMON_MERGE_CODES.map((row) => (
+          <button
+            key={row.code}
+            type="button"
+            className="btn"
+            title={row.description}
+            onClick={() => void copyCode(row.code)}
+          >
+            {copied === row.code ? 'Copied' : row.code}
+          </button>
+        ))}
+      </div>
+      <label className="field" style={{ margin: 0 }}>
+        <span>Search all merge codes</span>
+        <input
+          className="input"
+          value={query}
+          placeholder="Name or description"
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </label>
+      {query.trim() && catalogBusy ? (
+        <div className="muted" style={{ fontSize: 13 }}>
+          Searching merge codes…
+        </div>
+      ) : null}
+      {query.trim() && !catalogBusy && matches.length === 0 ? (
+        <div className="muted" style={{ fontSize: 13 }}>
+          No merge codes match that search.
+        </div>
+      ) : null}
+      {matches.length > 0 ? (
+        <div className="stack" style={{ gap: 4 }}>
+          {matches.map((row) => (
+            <button
+              key={row.code}
+              type="button"
+              className="btn"
+              style={{ justifyContent: 'space-between', textAlign: 'left' }}
+              onClick={() => void copyCode(row.code)}
+            >
+              <span>{copied === row.code ? 'Copied' : row.code}</span>
+              <span className="muted" style={{ fontWeight: 400 }}>
+                {row.description}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {copyErr ? <div className="error">{copyErr}</div> : null}
     </div>
   )
 }
