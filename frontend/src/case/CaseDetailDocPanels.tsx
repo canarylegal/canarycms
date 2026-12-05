@@ -61,6 +61,10 @@ export function CaseDetailEventsPanel({
   const onEmbeddedActionsChange = useCallback((a: EventsEmbeddedActions | null) => {
     setEmbeddedActions(a)
   }, [])
+  const onClose = useCallback(() => {
+    setCaseDocPanel('documents')
+    void apiFetch<CaseEventsOut>(`/cases/${caseId}/events`, { token }).then(setEventsPreview).catch(() => {})
+  }, [caseId, setCaseDocPanel, setEventsPreview, token])
 
   return (
     <div className="caseDocPanelInset caseDocPanelHost stack">
@@ -109,10 +113,7 @@ export function CaseDetailEventsPanel({
               ? `${caseDetail.case_number}${caseDetail.matter_description ? ` - ${caseDetail.matter_description}` : ''}`.trim()
               : ''
           }
-          onClose={() => {
-            setCaseDocPanel('documents')
-            void apiFetch<CaseEventsOut>(`/cases/${caseId}/events`, { token }).then(setEventsPreview).catch(() => {})
-          }}
+          onClose={onClose}
         />
       </CaseDocPanelScroll>
     </div>
@@ -131,6 +132,11 @@ export function CaseDetailFinancePanel({ caseId, token, backToDocuments, setFina
   const onEmbeddedActionsChange = useCallback((a: FinanceEmbeddedActions | null) => {
     setEmbeddedActions(a)
   }, [])
+  const onSaved = useCallback(() => {
+    void apiFetch<FinanceOut>(`/cases/${caseId}/finance`, { token })
+      .then(setFinancePreview)
+      .catch(() => {})
+  }, [caseId, setFinancePreview, token])
 
   return (
     <div className="caseDocPanelInset caseDocPanelHost stack">
@@ -164,11 +170,7 @@ export function CaseDetailFinancePanel({ caseId, token, backToDocuments, setFina
           token={token}
           embedded
           onEmbeddedActionsChange={onEmbeddedActionsChange}
-          onSaved={() => {
-            void apiFetch<FinanceOut>(`/cases/${caseId}/finance`, { token })
-              .then(setFinancePreview)
-              .catch(() => {})
-          }}
+          onSaved={onSaved}
         />
       </CaseDocPanelScroll>
     </div>

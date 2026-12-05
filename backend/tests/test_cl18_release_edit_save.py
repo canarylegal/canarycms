@@ -26,6 +26,7 @@ from app.models import (
     CaseStatus,
     File as DbFile,
     FileCategory,
+    FileEditLockRequest,
     FileEditSession,
     User,
 )
@@ -42,7 +43,7 @@ def _session() -> Session:
                 patched.append((column, column.type))
                 column.type = JSON()
     try:
-        for table in (User.__table__, Case.__table__, DbFile.__table__, FileEditSession.__table__, DocumentRecovery.__table__, AuditEvent.__table__):
+        for table in (User.__table__, Case.__table__, DbFile.__table__, FileEditSession.__table__, FileEditLockRequest.__table__, DocumentRecovery.__table__, AuditEvent.__table__):
             table.create(engine)
     finally:
         for column, original in patched:
@@ -306,6 +307,73 @@ def test_other_user_release_does_not_cancel_owners_pending_save(monkeypatch) -> 
     assert row.oo_force_save_pending is True
     assert row.version == 1
     assert session.released_at is None
+
+
+def test_edit_presence_distinguishes_session_and_lingering_lock(monkeypatch) -> None:
+    from app.desktop_edit_session import edit_presence_for_files
+    from app.models import User as UserModel
+
+    db = _session()
+    viewer, other = _user(db), _user(db)
+    other.display_name = "Ada Lovelace"
+    db.add(other)
+    db.commit()
+    case = _case(db, viewer)
+    editing, theirs, blocked, stale, clear = (
+        _file(db, case, viewer),
+        _file(db, case, other),
+        _file(db, case, other),
+        _file(db, case, viewer),
+        _file(db, case, viewer),
+    )
+    _open_session(db, case, editing, viewer)
+    _open_session(db, case, theirs, other)
+    _open_session(db, case, blocked, other)
+    expired = _open_session(db, case, stale, viewer)
+    expired.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    released = _open_session(db, case, clear, viewer)
+    released.released_at = datetime.now(timezone.utc)
+    db.add(expired)
+    db.add(released)
+    db.commit()
+
+    def authorized(_db, sess):
+        if sess.file_id == blocked.id:
+            return None
+        return _db.get(UserModel, sess.user_id)
+
+    monkeypatch.setattr("app.desktop_edit_session.session_owner_still_authorized", authorized)
+    presence = edit_presence_for_files(db, [editing.id, theirs.id, blocked.id, stale.id, clear.id], viewer)
+    assert presence[editing.id]["state"] == "editing"
+    assert presence[editing.id]["is_current_user"] is True
+    assert presence[theirs.id]["state"] == "editing"
+    assert presence[theirs.id]["is_current_user"] is False
+    assert presence[theirs.id]["display_name"] == "Ada Lovelace"
+    assert presence[blocked.id]["state"] == "locked"
+    assert "no longer be confirmed" in presence[blocked.id]["reason"]
+    assert stale.id not in presence
+    assert clear.id not in presence
+
+
+def test_closing_a_draft_before_save_keeps_the_same_file(monkeypatch) -> None:
+    from app.onlyoffice_case_file_service import discard_onlyoffice_edit
+
+    db = _session()
+    user = _user(db)
+    case = _case(db, user)
+    row = _file(db, case, user)
+    row.oo_compose_pending = True
+    db.add(row)
+    db.commit()
+    session = _open_session(db, case, row, user)
+    monkeypatch.setattr("app.onlyoffice_case_file_service.require_case_access", lambda *a, **k: None)
+    monkeypatch.setattr("app.onlyoffice_case_file_service.log_event", lambda *a, **k: None)
+    discard_onlyoffice_edit(case.id, row.id, user, db)
+    db.refresh(row)
+    db.refresh(session)
+    assert row.oo_compose_pending is True
+    assert db.get(type(row), row.id) is not None
+    assert session.released_at is not None
 
 
 def test_other_user_cannot_publish_pending_document() -> None:

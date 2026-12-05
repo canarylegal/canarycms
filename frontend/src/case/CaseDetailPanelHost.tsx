@@ -80,6 +80,7 @@ export type CaseDetailPanelHostProps = {
   setEditCaseErr: Dispatch<SetStateAction<string | null>>
   setManageAccessOpen: Dispatch<SetStateAction<boolean>>
   onRefresh: () => void
+  onFilesRefresh?: () => void
   onCaseListInvalidate?: () => void
   portalShareFolderPath: string | null
   refreshPortalFolderGrants: () => void
@@ -168,6 +169,7 @@ export function CaseDetailPanelHost(props: CaseDetailPanelHostProps) {
     setEditCaseErr,
     setManageAccessOpen,
     onRefresh,
+    onFilesRefresh = onRefresh,
     onCaseListInvalidate,
     portalShareFolderPath,
     refreshPortalFolderGrants,
@@ -282,7 +284,7 @@ export function CaseDetailPanelHost(props: CaseDetailPanelHostProps) {
             token={token}
             busy={busy}
             backToDocuments={backToDocuments}
-            onRefresh={onRefresh}
+            onRefresh={onFilesRefresh}
           />
         ) : caseDocPanel === 'portal-share' && caseId && portalEnabled && portalShareFolderPath !== null ? (
           <CaseDetailPortalSharePanel
@@ -292,7 +294,7 @@ export function CaseDetailPanelHost(props: CaseDetailPanelHostProps) {
             portalShareFolderPath={portalShareFolderPath}
             backToDocuments={backToDocuments}
             refreshPortalFolderGrants={refreshPortalFolderGrants}
-            onRefresh={onRefresh}
+            onRefresh={onFilesRefresh}
           />
         ) : caseDocPanel === 'accounts' && caseId ? (
           <CaseDetailAccountsPanel

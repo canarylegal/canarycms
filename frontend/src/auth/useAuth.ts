@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   startAuthentication,
   type PublicKeyCredentialRequestOptionsJSON,
@@ -16,6 +16,9 @@ export function useAuth() {
   /** Lives in this hook (not in LoginForm) so it survives remounts when `loading` toggles. */
   const [loginError, setLoginError] = useState<string | null>(null)
   const [sessionBootstrapped, setSessionBootstrapped] = useState(false)
+  /** Latest signed-in user, readable from effects without waiting on another render. */
+  const meRef = useRef<UserPublic | null>(null)
+  meRef.current = me
 
   // Migrate off legacy localStorage JWTs; prefer HttpOnly ``canary_session`` cookie.
   useEffect(() => {
@@ -64,6 +67,8 @@ export function useAuth() {
         releaseAllBodyCursorLocks()
         return
       }
+      // Bootstrap already stored this cookie session. Logging in sets the token while `me` is still empty.
+      if (meRef.current) return
       setLoading(true)
       setError(null)
       try {

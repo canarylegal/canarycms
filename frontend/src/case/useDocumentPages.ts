@@ -30,6 +30,7 @@ export function useDocumentPages(token: string, caseId: string | null, query: st
   const generation = useRef(0)
   const pending = useRef(false)
   const controller = useRef<AbortController | null>(null)
+  const queryRef = useRef(query)
   const fetchPage = useCallback(async (next: string | null, version: number) => {
     if (pending.current) return
     pending.current = true
@@ -67,10 +68,12 @@ export function useDocumentPages(token: string, caseId: string | null, query: st
     setError(null)
     setBusy(Boolean(caseId))
     if (!caseId) return
-    // Debounce changing searches/filters without ever showing rows from the previous query.
-    const timer = window.setTimeout(() => void fetchPage(null, version), 200)
+    // Search typing waits briefly. Opening the list, and refreshing it after a file change, do not.
+    const queryChanged = queryRef.current !== query
+    queryRef.current = query
+    const timer = window.setTimeout(() => void fetchPage(null, version), queryChanged ? 200 : 0)
     return () => { window.clearTimeout(timer); controller.current?.abort(); generation.current = version + 1 }
-  }, [fetchPage, revision, caseId, retry])
+  }, [fetchPage, query, revision, caseId, retry])
 
   const loadMore = useCallback(() => {
     if (cursor && !pending.current && !error) void fetchPage(cursor, generation.current)

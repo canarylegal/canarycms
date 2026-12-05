@@ -194,7 +194,7 @@ export function CaseDocsList({
           setDocMenu({ kind: 'file', fileId: f.id, x: e.clientX, y: e.clientY })
         }}
       >
-        <DocsFileDescCell f={f} showPin={item.pinned && !f.parent_file_id} />
+        <DocsFileDescCell f={f} showPin={item.pinned && !f.parent_file_id} onOpenFile={openCaseFile} />
         <div className="td docsCenter">{formatDocFileSize(f.size_bytes)}</div>
         <div className="td docsCenter">{formatDocModified(docListPrimaryDate(f))}</div>
         <div className="td docsCenter">{fileDocOwnerLabel(f)}</div>

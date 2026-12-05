@@ -74,6 +74,7 @@ export function CaseDetail({
   caseContacts,
   error,
   onRefresh,
+  onFilesRefresh = onRefresh,
   onCaseListInvalidate,
   onTaskMenuInvalidate,
   /** When set, case view waits until this matches ``caseDetail.id`` so we do not fetch the wrong matter while switching cases. */
@@ -94,6 +95,8 @@ export function CaseDetail({
   caseContacts: CaseContactOut[]
   error: string | null
   onRefresh: () => void
+  /** Reload the document list after a file change, without reloading the matter, notes, tasks, or contacts. */
+  onFilesRefresh?: () => void
   onCaseListInvalidate?: () => void
   onTaskMenuInvalidate?: () => void
   selectedCaseId?: string | null
@@ -111,7 +114,7 @@ export function CaseDetail({
 }) {
   void _notes
   void _tasks
-  const { askConfirm, alert: showAlert } = useDialogs()
+  const { askConfirm, askConfirmChoice, alert: showAlert } = useDialogs()
   const { push: pushNotification } = useNotifications()
   const caseId = caseDetail?.id
   const portalEnabled = Boolean(caseDetail?.portal_enabled)
@@ -267,9 +270,9 @@ export function CaseDetail({
     setQuoteWizardOpen(false)
     if (quoteWasCreatedRef.current) {
       quoteWasCreatedRef.current = false
-      onRefresh()
+      onFilesRefresh()
     }
-  }, [onRefresh])
+  }, [onFilesRefresh])
 
   const onQuotePublished = useCallback(() => {
     setQuoteAwaitingSave(null)
@@ -1030,8 +1033,9 @@ export function CaseDetail({
     portalFolderGrants,
     currentUser,
     askConfirm,
+    askConfirmChoice,
     pushNotification,
-    onRefresh,
+    onRefresh: onFilesRefresh,
     setBusy,
     setActionErr,
     setTextPrompt,
@@ -1281,7 +1285,7 @@ export function CaseDetail({
               setCommentOpen={setCommentOpen}
               downloadCaseExportZip={downloadCaseExportZip}
               setCaseDocPanel={setCaseDocPanel}
-              onRefresh={onRefresh}
+              onRefresh={onFilesRefresh}
               pageLoading={documentPages.busy}
               pageError={documentPages.error}
               hasMore={documentPages.hasMore}
@@ -1352,6 +1356,7 @@ export function CaseDetail({
               setEditCaseErr={setEditCaseErr}
               setManageAccessOpen={setManageAccessOpen}
               onRefresh={onRefresh}
+              onFilesRefresh={onFilesRefresh}
               onCaseListInvalidate={onCaseListInvalidate}
               portalShareFolderPath={portalShareFolderPath}
               refreshPortalFolderGrants={refreshPortalFolderGrants}
@@ -1424,6 +1429,7 @@ export function CaseDetail({
           currentUser={currentUser}
           busy={busy}
           onRefresh={onRefresh}
+          onFilesRefresh={onFilesRefresh}
           onCaseListInvalidate={onCaseListInvalidate}
           onTaskMenuInvalidate={onTaskMenuInvalidate}
           commentOpen={commentOpen}
@@ -1539,7 +1545,7 @@ export function CaseDetail({
             setTextPrompt={setTextPrompt}
             caseId={caseId}
             token={token}
-            onRefresh={onRefresh}
+            onRefresh={onFilesRefresh}
             setBusy={setBusy}
             setActionErr={setActionErr}
             allFolderPaths={allFolderPaths}

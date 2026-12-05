@@ -15,8 +15,11 @@ from app.list_search import _ilike_pattern, reject_search_nul
 from app.models import File, User
 
 
-def visible(model, case_id):
-    return and_(model.case_id == case_id, model.oo_compose_pending.is_(False))
+def visible(model, case_id, *, include_compose_pending=False):
+    pred = model.case_id == case_id
+    if not include_compose_pending:
+        pred = and_(pred, model.oo_compose_pending.is_(False))
+    return pred
 
 
 def sort_value(file, owner, sort):
@@ -36,9 +39,10 @@ def sort_value(file, owner, sort):
     return value.collate('und-x-icu')
 
 
-def related_documents(case_id, q):
+def related_documents(case_id, q, *, include_compose_pending=False):
     """Cycle-safe search closure, expanding indexed parent/child edges separately."""
-    related = select(File.id, File.parent_file_id).where(visible(File, case_id), or_(
+    shown = visible(File, case_id, include_compose_pending=include_compose_pending)
+    related = select(File.id, File.parent_file_id).where(shown, or_(
         func.lower(File.original_filename).like(_ilike_pattern(q), escape='\\'),
         func.lower(File.source_mail_from_name).like(_ilike_pattern(q), escape='\\'),
         func.lower(File.source_mail_from_email).like(_ilike_pattern(q), escape='\\'),
@@ -52,15 +56,15 @@ def related_documents(case_id, q):
     neighbors = union_all(parent, children).lateral('related_neighbors')
     # UNION deduplicates the closure, even for cyclic links or overlapping matches.
     return related.union(select(neighbors.c.id, neighbors.c.parent_file_id)
-        .select_from(related).join(neighbors, true()).where(visible(neighbors.c, case_id)))
+        .select_from(related).join(neighbors, true()).where(visible(neighbors.c, case_id, include_compose_pending=include_compose_pending)))
 
 
-def document_page(db, case_id, *, folder='', q='', sort='created', direction='desc', limit=100, cursor=None):
+def document_page(db, case_id, *, folder='', q='', sort='created', direction='desc', limit=100, cursor=None, include_compose_pending=False):
     q = q.strip().lower()
     reject_search_nul(q)
     reject_search_nul(folder)
     file = File
-    related = related_documents(case_id, q) if q else None
+    related = related_documents(case_id, q, include_compose_pending=include_compose_pending) if q else None
     if related is not None:
         # Drive matching records from the closure by primary key, avoiding a
         # repeated scan of the materialized CTE for every document in the matter.
@@ -77,13 +81,16 @@ def document_page(db, case_id, *, folder='', q='', sort='created', direction='de
     if related is not None:
         stmt = stmt.select_from(related).join(file, true())
     stmt = (stmt.join(owner, owner.id == file.owner_id)
-        .join(root, and_(visible(root, case_id), root.parent_file_id.is_(None), root.category != 'system', root.folder_path == folder))
+        .join(root, and_(visible(root, case_id, include_compose_pending=include_compose_pending), root.parent_file_id.is_(None), root.category != 'system', root.folder_path == folder))
         .join(root_owner, root_owner.id == root.owner_id)
-        .where(visible(file, case_id), file.category != 'system', file.folder_path == folder, func.md5(file.folder_path) == func.md5(folder)))
+        .where(visible(file, case_id, include_compose_pending=include_compose_pending), file.category != 'system', file.folder_path == folder, func.md5(file.folder_path) == func.md5(folder)))
     keys = [case((root.is_pinned.is_(True), 0), else_=1), sort_value(root, root_owner, sort),
             root.created_at, root.id, case((child, 1), else_=0), sort_value(file, owner, sort), file.created_at, file.id]
     directions = ['asc', direction, 'desc', 'asc', 'asc', direction, 'desc', 'asc']
-    signature = hashlib.sha256(json.dumps([str(case_id), folder, q, sort, direction]).encode()).hexdigest()
+    signature_parts = [str(case_id), folder, q, sort, direction]
+    if include_compose_pending:
+        signature_parts.append(True)
+    signature = hashlib.sha256(json.dumps(signature_parts).encode()).hexdigest()
     if cursor:
         try:
             data = json.loads(base64.urlsafe_b64decode(cursor))
@@ -113,11 +120,11 @@ def document_page(db, case_id, *, folder='', q='', sort='created', direction='de
     return [tuple(row[:4]) for row in result[:limit]], [row[4] == 0 for row in result[:limit]], next_cursor
 
 
-def folder_metadata(db, case_id):
+def folder_metadata(db, case_id, *, include_compose_pending=False):
     rows = db.execute(select(File.folder_path,
         func.count().filter(and_(File.category != 'system', File.parent_file_id.is_(None))),
         func.count().filter(File.category != 'system'))
-        .where(visible(File, case_id)).group_by(File.folder_path)).all()
+        .where(visible(File, case_id, include_compose_pending=include_compose_pending)).group_by(File.folder_path)).all()
     paths, counts, populated = set(), {}, set()
     for path, roots, count in rows:
         path = (path or '').strip()

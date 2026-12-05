@@ -44,6 +44,16 @@ export type FileSummary = {
   docusign_signing?: DocusignSigningRequestOut | null
   canary_signing?: CanarySignSigningRequestOut | null
   casera_search?: CaseraSearchFileSummary | null
+  /** True until the server confirms the first save of a composed document. */
+  oo_compose_pending?: boolean
+  oo_save_state?: string | null
+  edit_presence?: {
+    state: 'editing' | 'locked'
+    user_id?: string | null
+    display_name?: string | null
+    is_current_user?: boolean
+    reason?: string | null
+  } | null
 }
 
 export type CaseEmailDraftM365AttachmentOut = {

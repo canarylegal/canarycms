@@ -1214,3 +1214,50 @@ async def _onlyoffice_callback(
 
     # 1 = editing; 3 = save error; 4 = closed with no changes (handled above when pending); etc.
     return {"error": 0}
+
+
+@router.post("/view-callback")
+def onlyoffice_view_callback() -> dict[str, int]:
+    """Read-only opens do not persist. Tell Document Server the callback was accepted."""
+    return {"error": 0}
+
+
+@router.api_route("/view/{token}/{filename}", methods=["GET", "HEAD"], response_model=None)
+def onlyoffice_view_file(token: str, filename: str, db: Session = Depends(get_db)) -> Response:
+    import jwt as pyjwt
+    from urllib.parse import unquote
+
+    from app.docx_util import ensure_docx_proofing_language_en_gb_bytes
+    from app.file_storage import FILES_ROOT, ensure_files_root, path_is_under_files_root
+    from app.models import File as DbFile
+
+    secret = (os.getenv("ONLYOFFICE_JWT_SECRET") or "").strip()
+    try:
+        payload = pyjwt.decode(token, secret, algorithms=["HS256"])
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found") from exc
+    if payload.get("purpose") != "oo-view":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    try:
+        file_id = uuid.UUID(str(payload.get("file_id")))
+        case_id = uuid.UUID(str(payload.get("case_id")))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found") from exc
+    row = db.get(DbFile, file_id)
+    if row is None or row.case_id != case_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    if Path(unquote(filename)).name != Path(row.original_filename).name:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    ensure_files_root()
+    abs_path = (FILES_ROOT / row.storage_path).resolve()
+    if not path_is_under_files_root(abs_path) or not abs_path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    data = abs_path.read_bytes()
+    media = row.mime_type or "application/octet-stream"
+    if media.split(";", 1)[0].strip() == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+        data = ensure_docx_proofing_language_en_gb_bytes(data)
+    return Response(
+        content=data,
+        media_type=media,
+        headers={"Cache-Control": "private, no-store", "Content-Disposition": "inline"},
+    )

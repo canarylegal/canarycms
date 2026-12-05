@@ -2,6 +2,8 @@ import { uploadScanLabel, uploadIsUnavailable } from '../uploadScanStatus'
 import { useCallback, useRef, useEffect, type Dispatch, type SetStateAction } from 'react'
 import { apiFetch } from '../api'
 import { openOnlyOfficeCaseEditor } from '../onlyofficeEditorWindow'
+import { promptForLockedDocument } from './documentLockPrompt'
+import type { ConfirmChoice } from '../DialogProvider'
 import type {
   CaseOut,
   CasePortalFolderAccessGrantOut,
@@ -46,6 +48,13 @@ export type UseCaseDocFileHandlersArgs = {
     confirmLabel?: string
     cancelLabel?: string
   }) => Promise<boolean>
+  askConfirmChoice?: (opts: {
+    title: string
+    message: string
+    confirmLabel?: string
+    cancelLabel?: string
+    secondaryLabel: string
+  }) => Promise<ConfirmChoice>
   pushNotification: (message: string) => void
   onRefresh: () => void
   setBusy: Dispatch<SetStateAction<boolean>>
@@ -74,6 +83,7 @@ export function useCaseDocFileHandlers({
   portalFolderGrants,
   currentUser,
   askConfirm,
+  askConfirmChoice,
   pushNotification,
   onRefresh,
   setBusy,
@@ -325,6 +335,22 @@ export function useCaseDocFileHandlers({
         return
       }
       if (isOfficeLikeFile(file)) {
+        const presence = file.edit_presence
+        if (presence?.state === 'editing' && presence.is_current_user !== true && askConfirmChoice) {
+          const outcome = await promptForLockedDocument({
+            dialogs: { askConfirm, askConfirmChoice },
+            token,
+            caseId,
+            fileId: file.id,
+            holderName: presence.display_name || 'Another user',
+          })
+          if (outcome !== 'view') return
+          const view = openOnlyOfficeCaseEditor(caseId, file.id, 'view')
+          if (view) {
+            try { view.focus() } catch { /* ignore */ }
+          }
+          return
+        }
         const win = openOnlyOfficeCaseEditor(caseId, file.id)
         if (win) {
           try {
@@ -404,6 +430,7 @@ export function useCaseDocFileHandlers({
       token,
       previewEmlFile,
       pushNotification,
+      askConfirmChoice,
     ],
   )
 

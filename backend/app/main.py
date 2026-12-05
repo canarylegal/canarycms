@@ -63,6 +63,7 @@ from app.routers import (
     portal_summary,
     contacts,
     canary_sign,
+    document_locks,
     files,
     matter_contact_types,
     matter_types,
@@ -374,6 +375,7 @@ app.include_router(admin_portal_forms.router)
 app.include_router(admin_standard_tasks.router)
 app.include_router(admin_sub_menu_events.router)
 app.include_router(files.router)
+app.include_router(document_locks.router)
 app.include_router(outlook_plugin.router)
 app.include_router(mail_plugin.router)
 app.include_router(onlyoffice.router)

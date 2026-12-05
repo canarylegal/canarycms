@@ -20,10 +20,11 @@ export function onlyofficePrecedentEditorWindowTarget(precedentId: string): stri
   return `canary-oo-precedent-${precedentId}`
 }
 
-export function openOnlyOfficeCaseEditor(caseId: string, fileId: string): Window | null {
+export function openOnlyOfficeCaseEditor(caseId: string, fileId: string, access?: 'view'): Window | null {
+  const view = access === 'view'
   return window.open(
-    `/editor/${caseId}/${fileId}`,
-    onlyofficeCaseEditorWindowTarget(caseId, fileId),
+    `/editor/${caseId}/${fileId}${view ? '?access=view' : ''}`,
+    view ? `canary-oo-case-view-${caseId}-${fileId}` : onlyofficeCaseEditorWindowTarget(caseId, fileId),
     onlyofficeEditorWindowFeatures(),
   )
 }

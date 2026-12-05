@@ -301,14 +301,14 @@ def list_case_files(
         db.execute(
             select(DbFile, User.display_name, User.email, User.initials)
             .join(User, DbFile.owner_id == User.id)
-            .where(DbFile.case_id == case_id, DbFile.oo_compose_pending.is_(False))
+            .where(DbFile.case_id == case_id)
             .order_by(DbFile.created_at.desc())
         ).all()
     )
-    return _file_list_items(db, case_id, rows)
+    return _file_list_items(db, case_id, rows, user)
 
 
-def _file_list_items(db: Session, case_id: uuid.UUID, rows):
+def _file_list_items(db: Session, case_id: uuid.UUID, rows, viewer: User):
     from app.models import QuotePortalDelivery
     from sqlalchemy import func
 
@@ -462,6 +462,8 @@ def _file_list_items(db: Session, case_id: uuid.UUID, rows):
             "outlook_web_link": f.outlook_web_link,
             "uploaded_via_portal": f.uploaded_via_portal,
             "is_portal_quote": f.is_portal_quote,
+            "oo_compose_pending": bool(f.oo_compose_pending),
+            "oo_save_state": f.oo_save_state,
             "owner_display_name": "Portal" if f.uploaded_via_portal else owner_display_name,
             "owner_email": None if f.uploaded_via_portal else owner_email,
             "owner_initials": "Portal" if f.uploaded_via_portal else owner_initials,
@@ -490,6 +492,10 @@ def _file_list_items(db: Session, case_id: uuid.UUID, rows):
         if casera_sum is not None:
             item["casera_search"] = casera_sum.model_dump(mode="json")
         out.append(item)
+    from app.desktop_edit_session import edit_presence_for_files
+    presence = edit_presence_for_files(db, file_ids, viewer) if file_ids else {}
+    for item in out:
+        item["edit_presence"] = presence.get(uuid.UUID(item["id"]))
     return out
 
 
@@ -510,8 +516,8 @@ def browse_case_files(
     require_case_access(case_id, user, db)
     from app.document_pages import document_page
     rows, pinned, next_cursor = document_page(db, case_id, folder=folder, q=q, sort=sort,
-        direction=direction, limit=limit, cursor=cursor)
-    items = _file_list_items(db, case_id, rows)
+        direction=direction, limit=limit, cursor=cursor, include_compose_pending=True)
+    items = _file_list_items(db, case_id, rows, user)
     for item, group_pinned in zip(items, pinned): item['group_pinned'] = group_pinned
     return {'items': items, 'next_cursor': next_cursor}
 
@@ -520,16 +526,16 @@ def browse_case_files(
 def case_folder_metadata(case_id: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     require_case_access(case_id, user, db)
     from app.document_pages import folder_metadata
-    return folder_metadata(db, case_id)
+    return folder_metadata(db, case_id, include_compose_pending=True)
 
 
 @router.get("/{file_id}/metadata", response_model=dict)
 def case_file_metadata(case_id: uuid.UUID, file_id: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     require_case_access(case_id, user, db)
     rows = db.execute(select(DbFile, User.display_name, User.email, User.initials).join(User, User.id == DbFile.owner_id)
-        .where(DbFile.id == file_id, DbFile.case_id == case_id, DbFile.oo_compose_pending.is_(False))).all()
+        .where(DbFile.id == file_id, DbFile.case_id == case_id)).all()
     if not rows: raise HTTPException(404, 'Document not found')
-    return _file_list_items(db, case_id, rows)[0]
+    return _file_list_items(db, case_id, rows, user)[0]
 
 
 @router.get("/portal-folder-access", response_model=list[CasePortalFolderAccessGrantOut])
@@ -739,11 +745,12 @@ def get_onlyoffice_editor_config(
     file_id: uuid.UUID,
     request: Request,
     response: Response,
+    access: Literal["edit", "view"] = Query(default="edit"),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> OnlyofficeEditorConfigOut:
     return get_onlyoffice_editor_config_service(
-        case_id=case_id, file_id=file_id, request=request, response=response, user=user, db=db
+        case_id=case_id, file_id=file_id, request=request, response=response, user=user, db=db, access=access,
     )
 
 
