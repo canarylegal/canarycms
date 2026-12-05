@@ -15,7 +15,7 @@ export function SingleSelectDropdown({
   open: openControlled,
   onOpenChange: onOpenChangeControlled,
   disabled,
-  placeholder = '— select —',
+  placeholder = '- select -',
   emptyMessage,
   hideLabel,
 }: {

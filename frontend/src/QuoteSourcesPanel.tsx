@@ -30,7 +30,9 @@ export function QuoteSourcesPanel({ token, me, onBack }: Props) {
     setErr(null)
     try {
       const data = await apiFetch<CaseSourceOut[]>('/case-sources', { token })
-      setRows(data)
+      setRows(
+        [...data].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
+      )
     } catch (e) {
       setErr((e as ApiError).message ?? 'Failed to load sources')
     } finally {
@@ -127,7 +129,7 @@ export function QuoteSourcesPanel({ token, me, onBack }: Props) {
                     </button>
                   </>
                 ) : (
-                  <span className="muted">—</span>
+                  <span className="muted">-</span>
                 )}
               </div>
             </div>

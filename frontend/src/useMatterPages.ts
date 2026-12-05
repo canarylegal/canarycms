@@ -69,5 +69,8 @@ export function useMatterPages(token: string, query: string, revision: number, e
     }
   }, [cursor, error, fetchPage, enabled, query, token, revision, retry])
   const refresh = useCallback(() => setRetry(value => value + 1), [])
-  return { rows, busy, error, hasMore: cursor !== null, loadMore, refresh }
+  const owner = cursorOwner.current
+  const loaded = enabled && owner?.query === query && owner.token === token &&
+    owner.revision === revision && owner.retry === retry
+  return { rows, busy, loaded, error, hasMore: cursor !== null, loadMore, refresh }
 }

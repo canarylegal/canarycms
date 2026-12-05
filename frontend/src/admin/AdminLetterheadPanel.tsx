@@ -212,7 +212,7 @@ export function AdminLetterheadPanel({
         <div className="muted" style={{ marginBottom: 12 }}>
           The <strong>quote body layout</strong> (text, fee-table merge codes) is edited under <strong>Precedents</strong>{' '}
           as <strong>Quote template</strong> (<code>QUOTE_TEMPLATE</code>). When <strong>Digital</strong> is selected,
-          upload a .docx whose <strong>header and footer</strong> contain your logo and firm details — Canary copies those
+          upload a .docx whose <strong>header and footer</strong> contain your logo and firm details - Canary copies those
           onto every new quote document. The letterhead file should not need the fee table; keep that in the quote template
           precedent. Covering letters sent after creating a quote use your normal letter precedents and firm letterhead.
         </div>

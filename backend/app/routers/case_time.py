@@ -1,4 +1,4 @@
-"""Case time entry CRUD (Phase 1 — log unbilled time in 6-minute units)."""
+"""Case time entry CRUD (Phase 1 - log unbilled time in 6-minute units)."""
 
 from __future__ import annotations
 

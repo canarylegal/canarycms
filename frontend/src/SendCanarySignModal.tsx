@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { apiFetch, apiUrl } from './api'
 import {
@@ -8,33 +8,11 @@ import {
   fieldTypeLabel,
   type CanarySignPdfDocumentHandle,
 } from './CanarySignPdfDocument'
+import { KeyboardFieldPosition } from './CanarySignStaffPlacement'
+import { clampFieldPosition, STAFF_FIELD_TYPES, type FieldPosition, type StaffFieldType, type StaffPlacedField } from './canarySignStaffFields'
 import { parsePortalEmailConflict, portalEmailConflictStaffMessage } from './portalEmailConflict'
-import { SingleSelectDropdown } from './SingleSelectDropdown'
-import type {
-  CanarySignAcroFormFieldOut,
-  CanarySignSendRecipientIn,
-  CanarySignSigningRequestOut,
-  CaseContactOut,
-} from './types'
-
-type RecipientRow = CanarySignSendRecipientIn & { key: string }
-
-type PlaceableFieldType = 'signature' | 'printed_name' | 'date' | 'initials' | 'checkbox'
-
-type PlacedField = {
-  key: string
-  field_type: PlaceableFieldType
-  recipientKey: string
-  routing_order: number
-  label: string
-  required: boolean
-  sort_order: number
-  page: number
-  x_pct: number
-  y_pct: number
-  w_pct: number
-  h_pct: number
-}
+import type { CanarySignAcroFormFieldOut, CanarySignSigningRequestOut, CaseContactOut } from './types'
+import './SendCanarySignModal.css'
 
 export type SendCanarySignModalProps = {
   token: string
@@ -46,809 +24,602 @@ export type SendCanarySignModalProps = {
   amendFromId?: string | null
   open: boolean
   onClose: () => void
-  onSent?: () => void
+  onSent?: (request: CanarySignSigningRequestOut) => void
 }
 
-function newRecipient(order = 1): RecipientRow {
-  return {
-    key: crypto.randomUUID(),
-    name: '',
-    email: '',
-    routing_order: order,
-    case_contact_id: null,
-    contact_id: null,
-  }
+type Signer = { key: string; caseContactId: string | null; previousContactId?: string | null }
+type CheckState = 'loading' | 'ready' | 'failed'
+const newSigner = (): Signer => ({ key: crypto.randomUUID(), caseContactId: null })
+const isSigningField = (field: StaffPlacedField) =>
+  field.field_type === 'signature' || field.field_type === 'initials'
+const conversionMessage = 'Could not prepare this document for signing. Retry the preview, or use a PDF copy. For an Office document, check that ONLYOFFICE is available.'
+const formCheckMessage = 'Could not check the PDF for fillable form fields. Retry the preview and form check.'
+const isSnapshotFailure = (message: string) =>
+  /could not convert this document|this PDF could not be prepared|onlyoffice|pikepdf|httpx|traceback|ConvertService|\.ashx|PdfError|FileNotFoundError/i.test(message)
+const messageFrom = (error: unknown) =>
+  typeof error === 'object' && error && 'message' in error && typeof error.message === 'string' ? error.message.trim() : ''
+const formFingerprint = (rows: CanarySignAcroFormFieldOut[]) =>
+  JSON.stringify(rows.map((field) => JSON.stringify([
+    field.name, field.label, field.field_type, field.required, field.page,
+    field.x_pct, field.y_pct, field.w_pct, field.h_pct, field.options, field.export_value, field.current_value, field.multiline,
+  ])).sort())
+
+export function SendCanarySignModal(props: SendCanarySignModalProps) {
+  if (!props.open) return null
+  return <CanarySignStaffEditor key={JSON.stringify([props.caseId, props.fileId, props.amendFromId, props.token])} {...props} />
 }
 
-function clampPlace(x: number, y: number, w: number, h: number) {
-  return {
-    x_pct: Math.max(0, Math.min(100 - w, x)),
-    y_pct: Math.max(0, Math.min(100 - h, y)),
-  }
-}
-
-function looksTechnicalApiDetail(msg: string): boolean {
-  return /onlyoffice|pikepdf|httpx|traceback|ConvertService|\.ashx|RuntimeError|PdfError|FileNotFoundError|ConnectionError|stack trace/i.test(
-    msg,
-  )
-}
-
-function friendlySendError(e: unknown): string {
-  const conflict = parsePortalEmailConflict(e)
-  if (conflict) return portalEmailConflictStaffMessage(conflict, 'delivery')
-  const err = e as { message?: string; status?: number }
-  const raw = (err.message || '').trim() || 'Could not send for signature'
-  if (err.status === 503 && looksTechnicalApiDetail(raw)) {
-    return 'Could not convert this document for signing. Try a PDF, or check ONLYOFFICE is available.'
-  }
-  if (looksTechnicalApiDetail(raw)) {
-    return 'Could not convert this document for signing. Try a PDF, or check ONLYOFFICE is available.'
-  }
-  return raw
-}
-
-export function SendCanarySignModal({
-  token,
-  caseId,
-  fileId,
-  fileName,
-  caseContacts,
-  existing = null,
-  amendFromId = null,
-  open,
-  onClose,
-  onSent,
+function CanarySignStaffEditor({
+  token, caseId, fileId, fileName, caseContacts, existing, amendFromId, onClose, onSent,
 }: SendCanarySignModalProps) {
-  const [subject, setSubject] = useState('')
+  const [subject, setSubject] = useState(fileName)
   const [orderMode, setOrderMode] = useState<'parallel' | 'sequential'>('parallel')
   const [expiresInDays, setExpiresInDays] = useState(14)
-  const [recipients, setRecipients] = useState<RecipientRow[]>([newRecipient()])
-  const [fields, setFields] = useState<PlacedField[]>([])
-  const [activeRecipientKey, setActiveRecipientKey] = useState<string>('')
-  const [placeType, setPlaceType] = useState<PlaceableFieldType>('signature')
-  const [selectedFieldKey, setSelectedFieldKey] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [formFieldsWarning, setFormFieldsWarning] = useState<string | null>(null)
+  const [signers, setSigners] = useState(() => [newSigner()])
+  const [fields, setFields] = useState<StaffPlacedField[]>([])
+  const [activeKey, setActiveKey] = useState('')
+  const [placeType, setPlaceType] = useState<StaffFieldType>('signature')
+  const [selectedFieldKey, setSelectedFieldKey] = useState('')
+  const [sendPhase, setSendPhase] = useState<'checking' | 'sending' | null>(null)
+  const [sendError, setSendError] = useState('')
+  const [sent, setSent] = useState(false)
+  const [draftState, setDraftState] = useState<CheckState>(amendFromId ? 'loading' : 'ready')
+  const [amendAttempt, setAmendAttempt] = useState(0)
+  const [initialRequest] = useState(existing)
+
+  const [previewAttempt, setPreviewAttempt] = useState(0)
+  const [previewError, setPreviewError] = useState('')
+  const [formState, setFormState] = useState<CheckState>('loading')
+  const [formError, setFormError] = useState('')
   const [fillableFields, setFillableFields] = useState<CanarySignAcroFormFieldOut[]>([])
-  /** null = not chosen yet; required before send when fillableFields.length > 0 */
   const [retainFillableForm, setRetainFillableForm] = useState<boolean | null>(null)
-  const pdfDocRef = useRef<CanarySignPdfDocumentHandle | null>(null)
-  const bodyScrollRef = useRef<HTMLDivElement | null>(null)
-  const preservedScrollTop = useRef<number | null>(null)
+  const lastFormFingerprint = useRef<string | null>(null)
   const [pdfPage, setPdfPage] = useState({ visible: 1, count: 0 })
+  const pdfDocRef = useRef<CanarySignPdfDocumentHandle | null>(null)
+  const sendController = useRef<AbortController | null>(null)
+  const dialogTitle = useRef<HTMLHeadingElement | null>(null)
+  const pdfHeading = useRef<HTMLHeadingElement | null>(null)
+  const pdfErrorHeading = useRef<HTMLDivElement | null>(null)
+  const focusPreviewError = useRef(false)
+  const titleId = useId()
+  const validationId = useId()
+  const documentStatusId = useId()
+  const path = `/cases/${caseId}/canary-sign`
+  const formFieldsPath = `${path}/files/${fileId}/form-fields`
+  const previewPdfUrl = apiUrl(`${path}/files/${fileId}/preview-pdf`)
 
-  function runPreservingScroll(fn: () => void) {
-    const el = bodyScrollRef.current
-    if (el) preservedScrollTop.current = el.scrollTop
-    fn()
-  }
-
-  useLayoutEffect(() => {
-    const top = preservedScrollTop.current
-    const el = bodyScrollRef.current
-    if (top == null || !el) return
-    el.scrollTop = top
-    preservedScrollTop.current = null
-  }, [placeType, selectedFieldKey, pdfPage.visible])
-
-  const contactOptions = useMemo(
-    () =>
-      caseContacts
-        .filter((c) => c.contact_id && (c.email || '').trim())
-        .map((c) => ({
-          value: c.id,
-          label: `${c.name}${c.email ? ` (${c.email})` : ''}`,
-          email: (c.email || '').trim(),
-          name: c.name,
-          contactId: c.contact_id ?? null,
-        })),
-    [caseContacts],
-  )
-
-  const previewPdfUrl = useMemo(
-    () => apiUrl(`/cases/${caseId}/canary-sign/files/${fileId}/preview-pdf`),
-    [caseId, fileId],
-  )
+  const eligibleContacts = useMemo(() => caseContacts.flatMap((contact) => {
+    const email = contact.email?.trim()
+    return contact.contact_id && email ? [{ id: contact.id, name: contact.name, email, contactId: contact.contact_id }] : []
+  }), [caseContacts])
 
   useEffect(() => {
-    if (!open) return
-    setErr(null)
-    setNotice(null)
-    setFormFieldsWarning(null)
-    setSubject(existing?.subject || fileName)
-    setOrderMode((existing?.order_mode as 'parallel' | 'sequential') || 'parallel')
-    setExpiresInDays(14)
-    setPlaceType('signature')
-    setSelectedFieldKey(null)
-
-    let cancelled = false
-
-    async function hydrate(from: CanarySignSigningRequestOut | null) {
-      let nextRecipients: RecipientRow[]
-      if (from?.recipients?.length) {
-        nextRecipients = from.recipients.map((r, i) => ({
-          key: r.id,
-          name: r.name,
-          email: r.email,
-          routing_order: r.routing_order || i + 1,
-          case_contact_id: r.case_contact_id ?? null,
-          contact_id: r.contact_id ?? null,
-        }))
-      } else {
-        nextRecipients = [newRecipient()]
-      }
-      if (cancelled) return
-      setRecipients(nextRecipients)
-      setActiveRecipientKey(nextRecipients[0]?.key || '')
-      if (from?.subject) setSubject(from.subject)
-      if (from?.order_mode === 'parallel' || from?.order_mode === 'sequential') {
-        setOrderMode(from.order_mode)
-      }
-
-      if (from?.fields?.length && from.recipients?.length) {
-        const byRecipientId = new Map(from.recipients.map((r) => [r.id, r]))
-        setFields(
-          from.fields
-            .filter((f) => f.page != null)
-            .map((f, i) => {
-              const recip = byRecipientId.get(f.recipient_id)
-              const recipientKey = recip?.id || nextRecipients[0]?.key || ''
-              const size = defaultFieldSize(f.field_type)
-              return {
-                key: f.id,
-                field_type: f.field_type as PlaceableFieldType,
-                recipientKey,
-                routing_order: recip?.routing_order || 1,
-                label: f.label || fieldTypeLabel(f.field_type),
-                required: f.required !== false,
-                sort_order: f.sort_order ?? i,
-                page: f.page as number,
-                x_pct: f.x_pct ?? 10,
-                y_pct: f.y_pct ?? 80,
-                w_pct: f.w_pct ?? size.w_pct,
-                h_pct: f.h_pct ?? size.h_pct,
-              }
-            }),
-        )
-      } else {
-        setFields([])
-      }
-    }
-
-    void (async () => {
-      let from = existing && existing.recipients?.length ? existing : null
-      const requestId = amendFromId || existing?.id
-      if (requestId) {
-        try {
-          const rows = await apiFetch<CanarySignSigningRequestOut[]>(`/cases/${caseId}/canary-sign/requests`, {
-            token,
-          })
-          const match = rows.find((r) => r.id === requestId) || null
-          if (match) from = match
-        } catch {
-          // keep truncated existing / blank
-        }
-      }
-      if (!cancelled) await hydrate(from)
-    })()
-
+    const trigger = document.activeElement
+    dialogTitle.current?.focus()
     return () => {
-      cancelled = true
+      sendController.current?.abort()
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus()
     }
-  }, [open, fileName, existing, amendFromId, caseId, token])
+  }, [])
 
   useEffect(() => {
-    if (!open) return
-    let cancelled = false
-    setFillableFields([])
-    setRetainFillableForm(null)
-    setFormFieldsWarning(null)
+    if (!amendFromId) return
+    const controller = new AbortController()
+    const completeDraft = (request: CanarySignSigningRequestOut | null | undefined) =>
+      request?.id === amendFromId && request.source_file_id === fileId && request.status === 'pending' &&
+      !!request.recipients?.length && Array.isArray(request.fields) ? request : null
     void (async () => {
+      let request: CanarySignSigningRequestOut | null
       try {
-        const rows = await apiFetch<CanarySignAcroFormFieldOut[]>(
-          `/cases/${caseId}/canary-sign/files/${fileId}/form-fields`,
-          { token },
-        )
-        if (!cancelled) setFillableFields(rows || [])
+        const rows = await apiFetch<CanarySignSigningRequestOut[]>(`${path}/requests`, { token, signal: controller.signal })
+        request = completeDraft(rows.find((row) => row.id === amendFromId))
       } catch {
-        if (!cancelled) {
-          setFillableFields([])
-          setFormFieldsWarning(
-            'Could not check this file for fillable form fields. Document conversion or preview may have failed — try a PDF, or check ONLYOFFICE is available.',
-          )
-        }
+        request = completeDraft(initialRequest)
       }
+      if (controller.signal.aborted) return
+      if (!request) {
+        setDraftState('failed')
+        return
+      }
+      const previousSigners = [...(request.recipients ?? [])]
+      if (request.order_mode === 'sequential') previousSigners.sort((a, b) => a.routing_order - b.routing_order)
+      const nextSigners = previousSigners.map((signer) => ({
+        key: signer.id, caseContactId: signer.case_contact_id ?? null, previousContactId: signer.contact_id,
+      }))
+      const signerKeys = new Set(nextSigners.map((signer) => signer.key))
+      if (request.subject) setSubject(request.subject)
+      setOrderMode(request.order_mode === 'sequential' ? 'sequential' : 'parallel')
+      setSigners(nextSigners)
+      setActiveKey(nextSigners[0].key)
+      setFields([...(request.fields ?? [])].sort((a, b) => a.sort_order - b.sort_order).flatMap((field) => {
+        const type = STAFF_FIELD_TYPES.find(([value]) => value === field.field_type)?.[0]
+        if (!type || !signerKeys.has(field.recipient_id) || field.page == null) return []
+        const size = defaultFieldSize(type)
+        return [{
+          key: field.id, field_type: type, recipientKey: field.recipient_id,
+          label: field.label || fieldTypeLabel(type), required: field.required !== false,
+          ...clampFieldPosition({
+            page: field.page, x_pct: field.x_pct ?? 10, y_pct: field.y_pct ?? 80,
+            w_pct: field.w_pct && field.w_pct <= 100 ? field.w_pct : size.w_pct,
+            h_pct: field.h_pct && field.h_pct <= 100 ? field.h_pct : size.h_pct,
+          }),
+        }]
+      }))
+      if (request.has_fillable_form) setRetainFillableForm(true)
+      setDraftState('ready')
     })()
-    return () => {
-      cancelled = true
-    }
-  }, [open, caseId, fileId, token])
+    return () => controller.abort()
+  }, [amendFromId, fileId, initialRequest, path, token, amendAttempt])
 
   useEffect(() => {
-    if (!open) return
-    const prev = document.body.style.cursor
-    if (busy) document.body.style.cursor = 'wait'
-    else document.body.style.cursor = prev || ''
-    return () => {
-      document.body.style.cursor = prev || ''
-    }
-  }, [busy, open])
-
-  useEffect(() => {
-    if (!recipients.some((r) => r.key === activeRecipientKey)) {
-      setActiveRecipientKey(recipients[0]?.key || '')
-    }
-  }, [recipients, activeRecipientKey])
-
-  function applyContact(rowKey: string, caseContactId: string) {
-    const contact = contactOptions.find((c) => c.value === caseContactId)
-    if (!contact) return
-    setRecipients((rows) =>
-      rows.map((r) =>
-        r.key === rowKey
-          ? {
-              ...r,
-              name: contact.name,
-              email: contact.email,
-              case_contact_id: caseContactId,
-              contact_id: contact.contactId,
-            }
-          : r,
-      ),
-    )
-  }
-
-  function placeOrMoveField(page: number, x_pct: number, y_pct: number) {
-    // With a field selected, click away deselects (drag still moves via overlay handlers).
-    if (selectedFieldKey) {
-      runPreservingScroll(() => {
-        setSelectedFieldKey(null)
-        setErr(null)
+    const controller = new AbortController()
+    void apiFetch<CanarySignAcroFormFieldOut[]>(formFieldsPath, { token, signal: controller.signal })
+      .then((rows) => {
+        if (controller.signal.aborted) return
+        if (!Array.isArray(rows)) throw new Error(formCheckMessage)
+        recordForms(rows)
       })
-      return
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        setFormState('failed')
+        setFormError(isSnapshotFailure(messageFrom(error)) ? conversionMessage : formCheckMessage)
+      })
+    return () => controller.abort()
+  }, [formFieldsPath, token, previewAttempt])
+
+  function recordForms(rows: CanarySignAcroFormFieldOut[]) {
+    const fingerprint = formFingerprint(rows)
+    if (lastFormFingerprint.current !== null && lastFormFingerprint.current !== fingerprint) {
+      setRetainFillableForm(null)
+      setSendError('The PDF’s fillable fields changed. Review the document and its form options before sending again.')
     }
-    const recip = recipients.find((r) => r.key === activeRecipientKey)
-    if (!recip) {
-      setErr('Select a signer before placing fields.')
-      return
+    lastFormFingerprint.current = fingerprint
+    setFillableFields(rows)
+    setFormState('ready')
+  }
+
+  const documentError = previewError || formError
+  useEffect(() => {
+    if (documentError && focusPreviewError.current) {
+      focusPreviewError.current = false
+      pdfErrorHeading.current?.focus()
     }
-    const size = defaultFieldSize(placeType)
-    const clamped = clampPlace(x_pct, y_pct, size.w_pct, size.h_pct)
+  }, [documentError])
+
+  const busy = sendPhase !== null
+  const editorDisabled = busy || sent || draftState !== 'ready'
+  const previewReady = !previewError && pdfPage.count > 0
+  const documentReady = previewReady && formState === 'ready'
+  const positioningDisabled = editorDisabled || !previewReady
+  const activeSigner = signers.find((signer) => signer.key === activeKey) ?? signers[0]
+  const selectedField = fields.find((field) => field.key === selectedFieldKey)
+  const signerInfo = signers.map((signer, index) => {
+    const contact = eligibleContacts.find((entry) => signer.caseContactId
+      ? entry.id === signer.caseContactId
+      : entry.contactId === signer.previousContactId)
+    return {
+      ...signer, contact, name: contact?.name.trim() || `Signer ${index + 1}`,
+      palette: CANARY_SIGN_SIGNER_PALETTE[index % CANARY_SIGN_SIGNER_PALETTE.length],
+      hasRequiredField: fields.some((field) => field.recipientKey === signer.key && isSigningField(field) &&
+        (!previewReady || field.page <= pdfPage.count)),
+    }
+  })
+  const bySignerKey = new Map(signerInfo.map((signer, index) => [signer.key, { ...signer, routingOrder: index + 1 }]))
+  const recipientSpecs = signerInfo.flatMap(({ contact }, index) => contact?.name.trim() ? [{
+    name: contact.name.trim(), email: contact.email, contact_id: contact.contactId,
+    case_contact_id: contact.id, routing_order: index + 1,
+  }] : [])
+  const distinctContacts = new Set(recipientSpecs.map((contact) => contact.contact_id))
+  const showOrder = signers.length > 1
+  const sequential = showOrder && orderMode === 'sequential'
+  const validation = eligibleContacts.length === 0
+    ? 'Add an email to a linked matter contact before sending.'
+    : recipientSpecs.length !== signerInfo.length
+      ? 'Select a matter contact with a name and email for every signer.'
+      : recipientSpecs.length !== distinctContacts.size
+        ? 'Select a different matter contact for each signer.'
+        : fields.some((field) => field.page < 1 || field.page > pdfPage.count)
+          ? 'Move or remove fields that are outside the current PDF pages.'
+          : signerInfo.some((signer) => !signer.hasRequiredField)
+            ? 'Place a signature or initials field for each signer.'
+            : fillableFields.length > 0 && retainFillableForm === null
+              ? 'Choose whether to keep or remove the PDF’s fillable fields.'
+              : ''
+
+  function retryDocument() {
+    pdfHeading.current?.focus()
+    setPreviewError('')
+    setFormError('')
+    setFormState('loading')
+    setPdfPage({ visible: 1, count: 0 })
+    setPreviewAttempt((attempt) => attempt + 1)
+  }
+
+  function selectSigner(key: string) {
+    setActiveKey(key)
+    setSelectedFieldKey('')
+  }
+
+  function selectField(key: string) {
+    const field = fields.find((entry) => entry.key === key)
+    if (field) setActiveKey(field.recipientKey)
+    setSelectedFieldKey(key)
+  }
+
+  function updateField(key: string, position: FieldPosition) {
+    setFields((rows) => rows.map((field) => field.key === key ? { ...field, ...clampFieldPosition(position) } : field))
+  }
+
+  function addField(position: FieldPosition) {
+    if (positioningDisabled || !activeSigner || fields.length >= 200) return
     const key = crypto.randomUUID()
-    runPreservingScroll(() => {
-      setFields((rows) => [
-        ...rows,
-        {
-          key,
-          field_type: placeType,
-          recipientKey: recip.key,
-          routing_order: recip.routing_order || 1,
-          label: fieldTypeLabel(placeType),
-          required: true,
-          sort_order: rows.length,
-          page,
-          x_pct: clamped.x_pct,
-          y_pct: clamped.y_pct,
-          w_pct: size.w_pct,
-          h_pct: size.h_pct,
-        },
-      ])
-      setSelectedFieldKey(key)
-      setErr(null)
-    })
-  }
-
-  function moveField(id: string, page: number, x_pct: number, y_pct: number) {
-    setFields((rows) =>
-      rows.map((f) => {
-        if (f.key !== id) return f
-        const clamped = clampPlace(x_pct, y_pct, f.w_pct, f.h_pct)
-        return { ...f, page, x_pct: clamped.x_pct, y_pct: clamped.y_pct }
-      }),
-    )
-    setSelectedFieldKey(id)
-  }
-
-  function resizeField(
-    id: string,
-    page: number,
-    x_pct: number,
-    y_pct: number,
-    w_pct: number,
-    h_pct: number,
-  ) {
-    setFields((rows) =>
-      rows.map((f) => {
-        if (f.key !== id) return f
-        return {
-          ...f,
-          page,
-          x_pct,
-          y_pct,
-          w_pct: Math.max(6, Math.min(100 - x_pct, w_pct)),
-          h_pct: Math.max(3, Math.min(100 - y_pct, h_pct)),
-        }
-      }),
-    )
-    setSelectedFieldKey(id)
+    setFields((rows) => [...rows, {
+      key, recipientKey: activeSigner.key, field_type: placeType, label: fieldTypeLabel(placeType),
+      required: true, ...clampFieldPosition(position),
+    }])
+    setSelectedFieldKey(key)
   }
 
   async function send() {
-    setBusy(true)
-    setErr(null)
-    setNotice(null)
+    if (editorDisabled || !documentReady || validation || sendController.current) return
+    const controller = new AbortController()
+    sendController.current = controller
+    setSendError('')
+    setSendPhase('checking')
+    let rows: CanarySignAcroFormFieldOut[]
     try {
-      const cleaned = recipients.map(({ key: _k, ...r }) => ({
-        name: r.name.trim(),
-        email: r.email.trim(),
-        routing_order: r.routing_order,
-        case_contact_id: r.case_contact_id,
-        contact_id: r.contact_id,
-      }))
-      if (cleaned.some((r) => !r.contact_id || !r.case_contact_id)) {
-        throw new Error('Select a matter contact for every signer')
+      rows = await apiFetch<CanarySignAcroFormFieldOut[]>(formFieldsPath, { token, signal: controller.signal })
+      if (!Array.isArray(rows)) throw new Error(formCheckMessage)
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        focusPreviewError.current = true
+        setFormError(isSnapshotFailure(messageFrom(error)) ? conversionMessage : formCheckMessage)
+        setFormState('failed')
+        setSendPhase(null)
       }
-      if (cleaned.some((r) => !r.name || !r.email)) {
-        throw new Error('Each recipient needs a name and e-mail')
+      sendController.current = null
+      return
+    }
+    if (controller.signal.aborted) return
+    if (formFingerprint(rows) !== lastFormFingerprint.current) {
+      recordForms(rows)
+      setSendPhase(null)
+      sendController.current = null
+      retryDocument()
+      return
+    }
+
+    setSendPhase('sending')
+    const payload = {
+      source_file_id: fileId,
+      subject: subject.trim() || fileName,
+      order_mode: sequential ? 'sequential' : 'parallel',
+      expires_in_days: expiresInDays,
+      recipients: recipientSpecs,
+      retain_fillable_form: rows.length ? retainFillableForm : null,
+      fields: fields.map(({ key: _key, recipientKey, ...field }, index) => ({
+        ...field, routing_order: bySignerKey.get(recipientKey)!.routingOrder,
+        sort_order: index, placement_mode: 'fixed' as const,
+      })),
+    }
+    let request: CanarySignSigningRequestOut
+    try {
+      request = await apiFetch<CanarySignSigningRequestOut>(amendFromId ? `${path}/requests/${amendFromId}/amend` : `${path}/send`, {
+        token, method: 'POST', json: payload, signal: controller.signal,
+      })
+    } catch (error) {
+      if (controller.signal.aborted) return
+      const conflict = parsePortalEmailConflict(error)
+      const message = messageFrom(error)
+      if (!conflict && isSnapshotFailure(message)) {
+        focusPreviewError.current = true
+        setPreviewError(conversionMessage)
+      } else if (!conflict && /this PDF has fillable form fields/i.test(message)) {
+        setRetainFillableForm(null)
+        setSendError('This PDF now has fillable fields. Review the refreshed preview and choose how to handle them.')
+        retryDocument()
+      } else {
+        setSendError(conflict ? portalEmailConflictStaffMessage(conflict, 'delivery') : message || 'Could not send for signature. Try again.')
       }
-      if (!fields.length) {
-        throw new Error('Place at least one field on the document for each signer')
-      }
-      if (fillableFields.length && retainFillableForm === null) {
-        throw new Error('Choose whether to keep or remove the fillable form fields before sending')
-      }
-      for (const r of recipients) {
-        const theirs = fields.filter((f) => f.recipientKey === r.key)
-        if (!theirs.length) {
-          throw new Error(`Place fields for ${r.name.trim() || 'each signer'} on the document`)
-        }
-        if (!theirs.some((f) => f.field_type === 'signature' || f.field_type === 'initials')) {
-          throw new Error(`Place a signature field for ${r.name.trim() || 'each signer'}`)
-        }
-      }
-      const payload = {
-        source_file_id: fileId,
-        subject: subject.trim() || fileName,
-        order_mode: orderMode,
-        expires_in_days: expiresInDays,
-        recipients: cleaned,
-        retain_fillable_form: fillableFields.length ? retainFillableForm : null,
-        fields: fields.map((f, i) => {
-          const recip = recipients.find((r) => r.key === f.recipientKey)
-          return {
-            field_type: f.field_type,
-            routing_order: recip?.routing_order || f.routing_order,
-            label: f.label,
-            required: f.required,
-            sort_order: i,
-            placement_mode: 'fixed' as const,
-            page: f.page,
-            x_pct: f.x_pct,
-            y_pct: f.y_pct,
-            w_pct: f.w_pct,
-            h_pct: f.h_pct,
-          }
-        }),
-      }
-      const path = amendFromId
-        ? `/cases/${caseId}/canary-sign/requests/${amendFromId}/amend`
-        : `/cases/${caseId}/canary-sign/send`
-      await apiFetch<CanarySignSigningRequestOut>(path, { token, method: 'POST', json: payload })
-      setNotice(amendFromId ? 'Amended signing request queued.' : 'Signing invitations queued.')
-      onSent?.()
-    } catch (e: unknown) {
-      setErr(friendlySendError(e))
+      return
     } finally {
-      setBusy(false)
+      sendController.current = null
+      if (!controller.signal.aborted) setSendPhase(null)
+    }
+    if (!controller.signal.aborted) {
+      setSent(true)
+      onSent?.(request)
     }
   }
 
-  if (!open) return null
-
-  const title = amendFromId ? `Amend & re-send — ${fileName}` : `Send for signature — ${fileName}`
-  const recipIndex = new Map(recipients.map((r, i) => [r.key, i]))
-
-  const overlays = fields.map((f) => {
-    const idx = recipIndex.get(f.recipientKey) ?? 0
-    const recip = recipients.find((r) => r.key === f.recipientKey)
-    const palette = CANARY_SIGN_SIGNER_PALETTE[idx % CANARY_SIGN_SIGNER_PALETTE.length]
+  const title = `${amendFromId ? 'Amend & re-send' : 'Send for signature'} - ${fileName}`
+  const overlays = fields.map((field) => {
+    const signer = bySignerKey.get(field.recipientKey)
     return {
-      id: f.key,
-      page: f.page,
-      x_pct: f.x_pct,
-      y_pct: f.y_pct,
-      w_pct: f.w_pct,
-      h_pct: f.h_pct,
-      label: `${recip?.name?.trim() || `Signer ${idx + 1}`} · ${f.label}`,
-      color: palette.border,
-      fill: palette.fill,
-      selected: selectedFieldKey === f.key,
-      textStyle: 'plain' as const,
+      id: field.key, page: field.page, x_pct: field.x_pct, y_pct: field.y_pct,
+      w_pct: field.w_pct, h_pct: field.h_pct,
+      label: `${signer?.name} · ${field.label}`, color: signer?.palette.border, fill: signer?.palette.fill,
+      selected: selectedField?.key === field.key, textStyle: 'plain' as const,
     }
   })
 
-  const overlay = (
+  return createPortal(
     <div
       className="modalOverlay emlPreviewOverlay"
-      role="dialog"
-      aria-modal="true"
-      aria-busy={busy}
-      style={{ cursor: busy ? 'wait' : undefined }}
+      role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy}
       onClick={busy ? undefined : onClose}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !busy) {
+          event.stopPropagation()
+          onClose()
+        }
+        if (event.key === 'Tab') {
+          const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+            'button:not(:disabled), input:not(:disabled), select:not(:disabled), summary',
+          )).filter((control) => control.getClientRects().length > 0)
+          const first = controls[0]
+          const last = controls[controls.length - 1]
+          if (event.shiftKey ? event.target === first || event.target === dialogTitle.current : event.target === last) {
+            event.preventDefault()
+            const destination = event.shiftKey ? last : first
+            destination?.focus()
+          }
+        }
+      }}
     >
-      <div
-        className="modal card modal--scrollBody"
-        style={{ maxWidth: 1100, width: 'min(1100px, 96vw)', cursor: busy ? 'wait' : undefined }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="paneHead">
+      <div className="modal card modal--scrollBody canarySignStaff" onClick={(event) => event.stopPropagation()}>
+        <div className="paneHead canarySignStaff__head">
           <div>
-            <h2 style={{ margin: 0, fontSize: 18 }}>{title}</h2>
-            <div className="muted">Canary Sign — place required fields, then send</div>
+            <h2 id={titleId} ref={dialogTitle} tabIndex={-1}>{title}</h2>
+            <div className="muted">Canary Sign</div>
           </div>
-          <button type="button" className="btn" onClick={onClose} disabled={busy}>
-            Close
-          </button>
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>Close</button>
         </div>
-        <div ref={bodyScrollRef} className="stack modalBodyScroll" style={{ marginTop: 12, gap: 12 }}>
-          {err ? <div className="error">{err}</div> : null}
-          {notice ? <div className="notice">{notice}</div> : null}
-          {formFieldsWarning ? <div className="notice">{formFieldsWarning}</div> : null}
-          <div className="muted">Invitations open only this signing request. No portal login is created or enabled.
-            Select a matter contact; update their matter contact record first if their email needs changing.</div>
-
-          <label className="field">
-            <span>Subject</span>
-            <input value={subject} onChange={(e) => setSubject(e.target.value)} disabled={busy} />
-          </label>
-
-          <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
-            <label className="field" style={{ flex: '1 1 180px' }}>
-              <span>Signing order</span>
-              <SingleSelectDropdown
-                label="Signing order"
-                hideLabel
-                value={orderMode}
-                options={[
-                  { value: 'parallel', label: 'Parallel (any order)' },
-                  { value: 'sequential', label: 'Sequential (routing order)' },
-                ]}
-                onChange={(v) => setOrderMode(v as 'parallel' | 'sequential')}
-                disabled={busy}
-              />
+        <div className="stack modalBodyScroll canarySignStaff__body">
+          <p className="muted">Invitations open only this signing request. No portal login is created or enabled.</p>
+          <div className="canarySignStaff__settings">
+            <label className="field canarySignStaff__subject">
+              <span>Subject</span>
+              <input value={subject} maxLength={500} onChange={(event) => setSubject(event.target.value)} disabled={editorDisabled} />
             </label>
-            <label className="field" style={{ flex: '0 0 140px' }}>
-              <span>Expires (days)</span>
-              <input
-                type="number"
-                min={1}
-                max={365}
-                value={expiresInDays}
-                onChange={(e) => setExpiresInDays(Math.max(1, Math.min(365, Number(e.target.value) || 14)))}
-                disabled={busy}
-              />
-            </label>
-          </div>
-
-          <div>
-            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <strong>Signers</strong>
-              <button
-                type="button"
-                className="btn"
-                disabled={busy}
-                onClick={() => {
-                  const row = newRecipient(recipients.length + 1)
-                  setRecipients((rows) => [...rows, row])
-                  setActiveRecipientKey(row.key)
-                }}
-              >
-                Add signer
-              </button>
-            </div>
-            <div className="stack" style={{ gap: 10 }}>
-              {recipients.map((r, idx) => (
-                <div
-                  key={r.key}
-                  className="card"
-                      style={{
-                    padding: 12,
-                    outline:
-                      activeRecipientKey === r.key
-                        ? `2px solid ${CANARY_SIGN_SIGNER_PALETTE[idx % CANARY_SIGN_SIGNER_PALETTE.length].border}`
-                        : undefined,
-                    borderLeft: `4px solid ${CANARY_SIGN_SIGNER_PALETTE[idx % CANARY_SIGN_SIGNER_PALETTE.length].border}`,
-                    background: CANARY_SIGN_SIGNER_PALETTE[idx % CANARY_SIGN_SIGNER_PALETTE.length].fill,
-                  }}
-                >
-                  <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-                    <label className="field" style={{ flex: '1 1 200px' }}>
-                      <span>Matter contact</span>
-                      <SingleSelectDropdown
-                        label="Matter contact"
-                        hideLabel
-                        value={r.case_contact_id || ''}
-                        options={[
-                          { value: '', label: 'Manual entry' },
-                          ...contactOptions.map((c) => ({ value: c.value, label: c.label })),
-                        ]}
-                        onChange={(v) => {
-                          if (!v) {
-                            setRecipients((rows) =>
-                              rows.map((row) =>
-                                row.key === r.key ? { ...row, case_contact_id: null, contact_id: null } : row,
-                              ),
-                            )
-                            return
-                          }
-                          applyContact(r.key, v)
-                        }}
-                        disabled={busy}
-                      />
-                    </label>
-                    <label className="field" style={{ flex: '0 0 90px' }}>
-                      <span>Order</span>
-                      <input
-                        type="number"
-                        min={1}
-                        value={r.routing_order}
-                        onChange={(e) => {
-                          const n = Math.max(1, Number(e.target.value) || 1)
-                          setRecipients((rows) =>
-                            rows.map((row) => (row.key === r.key ? { ...row, routing_order: n } : row)),
-                          )
-                          setFields((fs) =>
-                            fs.map((f) => (f.recipientKey === r.key ? { ...f, routing_order: n } : f)),
-                          )
-                        }}
-                        disabled={busy}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className={`btn${activeRecipientKey === r.key ? ' primary' : ''}`}
-                      style={{ alignSelf: 'end' }}
-                      disabled={busy}
-                      onClick={() => setActiveRecipientKey(r.key)}
-                    >
-                      Place for this signer
-                    </button>
-                    {recipients.length > 1 ? (
-                      <button
-                        type="button"
-                        className="btn"
-                        style={{ alignSelf: 'end' }}
-                        disabled={busy}
-                        onClick={() => {
-                          setRecipients((rows) => rows.filter((row) => row.key !== r.key))
-                          setFields((fs) => fs.filter((f) => f.recipientKey !== r.key))
-                        }}
-                      >
-                        Remove
-                      </button>
-                    ) : null}
-                  </div>
-                  <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                    <label className="field" style={{ flex: '1 1 160px' }}>
-                      <span>Name</span>
-                      <input
-                        value={r.name}
-                        readOnly
-                        disabled={busy}
-                      />
-                    </label>
-                    <label className="field" style={{ flex: '1 1 200px' }}>
-                      <span>E-mail</span>
-                      <input
-                        type="email"
-                        value={r.email}
-                        readOnly
-                        disabled={busy}
-                      />
-                    </label>
-                  </div>
-                  <div className="muted" style={{ marginTop: 6, fontSize: 12 }}>
-                    Signer {idx + 1}
-                    {fields.filter((f) => f.recipientKey === r.key).length
-                      ? ` · ${fields.filter((f) => f.recipientKey === r.key).length} field(s)`
-                      : ' · no fields placed yet'}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            {fillableFields.length ? (
-              <div className="notice" style={{ marginBottom: 12 }}>
-                <div style={{ marginBottom: 8 }}>
-                  This PDF has <strong>{fillableFields.length}</strong> fillable form field
-                  {fillableFields.length === 1 ? '' : 's'}. Choose what to do with them before sending:
-                </div>
-                <div className="stack" style={{ gap: 8 }}>
-                  <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
-                    <input
-                      type="radio"
-                      name="retainFillableForm"
-                      checked={retainFillableForm === true}
-                      onChange={() => setRetainFillableForm(true)}
-                      disabled={busy}
-                      style={{ marginTop: 3 }}
-                    />
-                    <span>
-                      <strong>Keep fillable fields</strong>
-                      <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-                        Recipients can fill them in the portal. The first person to start editing locks the form;
-                        others review those answers and complete only their signature fields.
-                      </div>
-                    </span>
-                  </label>
-                  <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
-                    <input
-                      type="radio"
-                      name="retainFillableForm"
-                      checked={retainFillableForm === false}
-                      onChange={() => setRetainFillableForm(false)}
-                      disabled={busy}
-                      style={{ marginTop: 3 }}
-                    />
-                    <span>
-                      <strong>Remove fillable fields</strong>
-                      <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-                        Strip interactive form fields from the signing copy. Recipients only complete the Canary Sign
-                        fields you place below (signature, name, date, etc.).
-                      </div>
-                    </span>
-                  </label>
-                </div>
-                {retainFillableForm === null ? (
-                  <div className="muted" style={{ marginTop: 8, fontSize: 12 }}>
-                    Select an option above to enable send.
-                  </div>
-                ) : null}
-              </div>
+            {showOrder ? (
+              <label className="field">
+                <span>Signing order</span>
+                <select value={orderMode} onChange={(event) => setOrderMode(event.target.value === 'sequential' ? 'sequential' : 'parallel')} disabled={editorDisabled}>
+                  <option value="parallel">Any order</option>
+                  <option value="sequential">One signer at a time</option>
+                </select>
+              </label>
             ) : null}
-            <strong>Place fields on the document</strong>
-            <p className="muted" style={{ margin: '6px 0 10px', fontSize: 13 }}>
-              Choose a field type from the side panel, then click to place. Drag to move; use the corner handle to
-              resize. Click empty page space to deselect. Each signer has a distinct colour.
-            </p>
-            <div className="canarySignPlaceLayout">
-              <aside className="canarySignPlaceRail" aria-label="Field types">
-                <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>
-                  Field type
-                </div>
-                <div className="stack" style={{ gap: 6 }}>
-                  {(
-                    [
-                      ['signature', 'Signature'],
-                      ['printed_name', 'Printed name'],
-                      ['date', 'Date'],
-                      ['initials', 'Initials'],
-                      ['checkbox', 'Checkbox'],
-                    ] as const
-                  ).map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      className={`btn${placeType === value && !selectedFieldKey ? ' primary' : ''}`}
-                      disabled={busy}
-                      onClick={() => {
-                        runPreservingScroll(() => {
-                          setPlaceType(value)
-                          setSelectedFieldKey(null)
+            <label className="field">
+              <span>Expires (days)</span>
+              <input type="number" min={1} max={365} value={expiresInDays} disabled={editorDisabled}
+                onChange={(event) => setExpiresInDays(Math.max(1, Math.min(365, Math.floor(Number(event.target.value)) || 14)))} />
+            </label>
+          </div>
+
+          <section aria-label="Signers" className="stack canarySignStaff__signers">
+            <div className="canarySignStaff__sectionHead">
+              <strong>Signers</strong>
+              <button type="button" className="btn" disabled={editorDisabled || signers.length >= 20} onClick={() => {
+                const signer = newSigner()
+                setSigners((rows) => [...rows, signer])
+                selectSigner(signer.key)
+              }}>Add signer</button>
+            </div>
+            <p className="muted">Only linked matter contacts with an email can sign. If a contact is missing or their email is wrong, update them in Matter Contacts, then reopen this editor.</p>
+            {!eligibleContacts.length ? <p className="notice">No linked matter contacts have an email address.</p> : null}
+            {signerInfo.map((signer, index) => (
+              <div key={signer.key} className="canarySignStaff__signer" style={{ borderInlineStartColor: signer.palette.border }}>
+                <label className="field canarySignStaff__contact">
+                  <span>Matter contact <span className="muted">(signer {index + 1})</span></span>
+                  <select
+                    value={signer.contact?.id ?? ''} disabled={editorDisabled || eligibleContacts.length === 0}
+                    onChange={(event) => setSigners((rows) => rows.map((row) =>
+                      row.key === signer.key ? { ...row, caseContactId: event.target.value, previousContactId: null } : row))}
+                  >
+                    <option value="" disabled>Select a matter contact</option>
+                    {eligibleContacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name} ({contact.email})</option>)}
+                  </select>
+                </label>
+                {signer.contact ? (
+                  <label className="field canarySignStaff__email">
+                    <span>E-mail</span>
+                    <input type="email" value={signer.contact.email} readOnly />
+                  </label>
+                ) : null}
+                {sequential ? (
+                  <label className="field">
+                    <span>Order</span>
+                    <select
+                      value={index} disabled={editorDisabled}
+                      onChange={(event) => {
+                        const nextIndex = Number(event.target.value)
+                        setSigners((rows) => {
+                          const current = rows.find((row) => row.key === signer.key)
+                          if (!current) return rows
+                          const ordered = rows.filter((row) => row.key !== signer.key)
+                          ordered.splice(nextIndex, 0, current)
+                          return ordered
                         })
                       }}
                     >
-                      {label}
-                    </button>
-                  ))}
+                      {signers.map((row, i) => <option key={row.key} value={i}>{i + 1}</option>)}
+                    </select>
+                  </label>
+                ) : null}
+                {showOrder ? (
+                  <button type="button" className="btn" aria-label={`Remove ${signer.name}`} disabled={editorDisabled}
+                    onClick={() => {
+                      const remaining = signers.filter((row) => row.key !== signer.key)
+                      setSigners(remaining)
+                      setFields((rows) => rows.filter((field) => field.recipientKey !== signer.key))
+                      if (activeSigner.key === signer.key) selectSigner(remaining[0].key)
+                      if (remaining.length === 1) setOrderMode('parallel')
+                    }}>Remove</button>
+                ) : null}
+              </div>
+            ))}
+          </section>
+
+          {documentReady && fillableFields.length > 0 ? (
+            <fieldset className="canarySignStaff__fillable">
+              <legend>PDF fillable fields ({fillableFields.length})</legend>
+              <label>
+                <input type="radio" name={`${titleId}-fillable`} checked={retainFillableForm === true} disabled={editorDisabled}
+                  onChange={() => { setRetainFillableForm(true); setSendError('') }} />
+                <span><strong>Keep fillable fields</strong><br />
+                  {signerInfo.length === 1
+                    ? `${signerInfo[0].contact?.name || 'The signer'} fills in the form before signing.`
+                    : sequential
+                      ? `${signerInfo[0].contact?.name || 'The first signer'} fills in the form and hands off the answers when signing. The remaining signers review the answers before signing.`
+                      : 'Any signer can start filling in the form. Once they start, only they can edit it. The others review the answers after handoff.'}
+                </span>
+              </label>
+              <label>
+                <input type="radio" name={`${titleId}-fillable`} checked={retainFillableForm === false} disabled={editorDisabled}
+                  onChange={() => { setRetainFillableForm(false); setSendError('') }} />
+                <span><strong>Remove fillable fields</strong><br />Recipients complete only the Canary Sign fields placed on the document.</span>
+              </label>
+            </fieldset>
+          ) : null}
+
+          <section aria-label="PDF field placement">
+            <h3 ref={pdfHeading} tabIndex={-1}>Place fields on the document</h3>
+            <p className="muted">Choose a signer and field type, then click the PDF to place it. Drag a field to move it or use its corner to resize it.</p>
+            <div className="canarySignStaff__layout">
+              <aside className="canarySignStaff__tools" aria-label="Signing field tools">
+                <label className="field">
+                  <span>Place fields for</span>
+                  <select value={activeSigner.key} disabled={editorDisabled} onChange={(event) => selectSigner(event.target.value)}>
+                    {signerInfo.map((signer, index) => <option value={signer.key} key={signer.key}>Signer {index + 1}{signer.contact ? ` - ${signer.name}` : ''}</option>)}
+                  </select>
+                </label>
+                <div>
+                  <strong>Required before sending</strong>
+                  <ul className="canarySignStaff__checklist">
+                    {signerInfo.map((signer) => (
+                      <li key={signer.key}>
+                        <span className="canarySignStaff__swatch" style={{ backgroundColor: signer.palette.border }} aria-hidden="true" />
+                        <span>{signer.name}: {signer.hasRequiredField ? 'signature or initials placed' : 'needs a signature or initials field'}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <div className="stack canarySignPlaceRailActions" style={{ gap: 6, marginTop: 12, minHeight: 76 }}>
-                  {selectedFieldKey ? (
-                    <>
-                      <button
-                        type="button"
-                        className="btn"
-                        disabled={busy}
-                        onClick={() => runPreservingScroll(() => setSelectedFieldKey(null))}
-                      >
-                        Deselect
-                      </button>
-                      <button
-                        type="button"
-                        className="btn"
-                        disabled={busy}
-                        onClick={() => {
-                          runPreservingScroll(() => {
-                            setFields((fs) => fs.filter((f) => f.key !== selectedFieldKey))
-                            setSelectedFieldKey(null)
-                          })
-                        }}
-                      >
-                        Remove field
-                      </button>
-                    </>
-                  ) : null}
-                </div>
-                {pdfPage.count > 1 ? (
-                  <div className="stack" style={{ gap: 6, marginTop: 12 }}>
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      Page {pdfPage.visible} / {pdfPage.count}
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn--small"
-                      disabled={busy || pdfPage.visible <= 1}
-                      onClick={() =>
-                        runPreservingScroll(() =>
-                          pdfDocRef.current?.scrollToPage(Math.max(1, pdfPage.visible - 1)),
-                        )
-                      }
-                    >
-                      ← Previous page
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn--small"
-                      disabled={busy || pdfPage.visible >= pdfPage.count}
-                      onClick={() =>
-                        runPreservingScroll(() =>
-                          pdfDocRef.current?.scrollToPage(Math.min(pdfPage.count, pdfPage.visible + 1)),
-                        )
-                      }
-                    >
-                      Next page →
-                    </button>
+                <label className="field">
+                  <span>Field type</span>
+                  <select value={placeType} disabled={editorDisabled} onChange={(event) => {
+                    setPlaceType(event.target.value as StaffFieldType)
+                    setSelectedFieldKey('')
+                  }}>
+                    {STAFF_FIELD_TYPES.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                  </select>
+                </label>
+                {fields.length > 0 ? (
+                  <div className="stack">
+                    <label className="field">
+                      <span>Placed field</span>
+                      <select value={selectedFieldKey} disabled={editorDisabled} onChange={(event) => {
+                        selectField(event.target.value)
+                        const field = fields.find((entry) => entry.key === event.target.value)
+                        if (field) pdfDocRef.current?.scrollToPage(field.page)
+                      }}>
+                        <option value="">None selected</option>
+                        {overlays.map((field, index) => <option key={field.id} value={field.id}>{index + 1}. {field.label} (page {field.page})</option>)}
+                      </select>
+                    </label>
+                    {selectedField ? (
+                      <button type="button" className="btn" disabled={editorDisabled} onClick={() => {
+                        setFields((rows) => rows.filter((field) => field.key !== selectedField.key))
+                        setSelectedFieldKey('')
+                      }}>Remove field</button>
+                    ) : null}
                   </div>
                 ) : null}
+                {fields.length >= 200 && !selectedField ? <p className="muted">Remove a field before adding another (maximum 200).</p> : null}
+                {pdfPage.count > 1 ? (
+                  <div className="canarySignStaff__pages">
+                    <button type="button" className="btn btn--small" aria-label="Previous PDF page"
+                      disabled={positioningDisabled || pdfPage.visible <= 1} onClick={() => pdfDocRef.current?.scrollToPage(pdfPage.visible - 1)}>←</button>
+                    <span>Page {pdfPage.visible} of {pdfPage.count}</span>
+                    <button type="button" className="btn btn--small" aria-label="Next PDF page"
+                      disabled={positioningDisabled || pdfPage.visible >= pdfPage.count} onClick={() => pdfDocRef.current?.scrollToPage(pdfPage.visible + 1)}>→</button>
+                  </div>
+                ) : null}
+                <details>
+                  <summary>Position a field with the keyboard</summary>
+                  <KeyboardFieldPosition
+                    field={selectedField} fieldType={placeType} visiblePage={pdfPage.visible} pageCount={pdfPage.count}
+                    disabled={positioningDisabled || (!selectedField && fields.length >= 200)}
+                    onPosition={(position) => {
+                      if (selectedField) updateField(selectedField.key, position)
+                      else addField(position)
+                      if (position.page !== pdfPage.visible) pdfDocRef.current?.scrollToPage(position.page)
+                    }}
+                  />
+                </details>
               </aside>
-              <div className="canarySignPlaceDoc">
-                <CanarySignPdfDocument
-                  pdfUrl={previewPdfUrl}
-                  authToken={token}
-                  documentRef={pdfDocRef}
-                  onVisiblePageChange={(visible, count) => setPdfPage({ visible, count })}
-                  overlays={overlays}
-                  placing={!busy && !selectedFieldKey}
-                  resizable={!busy}
-                  onPageClick={({ page, x_pct, y_pct }) => {
-                    if (busy) return
-                    placeOrMoveField(page, x_pct, y_pct)
-                  }}
-                  onOverlayClick={(id) => runPreservingScroll(() => setSelectedFieldKey(id))}
-                  onOverlayMove={(id, { page, x_pct, y_pct }) => {
-                    if (busy) return
-                    moveField(id, page, x_pct, y_pct)
-                  }}
-                  onOverlayResize={(id, { page, x_pct, y_pct, w_pct, h_pct }) => {
-                    if (busy) return
-                    resizeField(id, page, x_pct, y_pct, w_pct, h_pct)
-                  }}
-                />
+              <div className="canarySignStaff__pdf">
+                {documentError ? (
+                  <div className="error canarySignStaff__pdfError" ref={pdfErrorHeading} tabIndex={-1} role="alert" id={documentStatusId}>
+                    <p>{documentError}</p>
+                    <button type="button" className="btn" disabled={busy} onClick={retryDocument}>Retry preview and form check</button>
+                  </div>
+                ) : (
+                  <p className="muted" role="status" id={documentStatusId} hidden={documentReady}>
+                    {previewReady ? 'Checking for fillable form fields…' : 'The document preview must be ready before sending.'}
+                  </p>
+                )}
+                {!previewError ? (
+                  <CanarySignPdfDocument
+                    key={previewAttempt} pdfUrl={previewPdfUrl} authToken={token} documentRef={pdfDocRef}
+                    onVisiblePageChange={(visible, count) => setPdfPage({ visible, count })}
+                    onError={(message) => setPreviewError(isSnapshotFailure(message) ? conversionMessage : message || conversionMessage)}
+                    overlays={overlays}
+                    placing={!positioningDisabled && !selectedField && fields.length < 200}
+                    resizable={!positioningDisabled}
+                    onPageClick={positioningDisabled ? undefined : (position) => {
+                      if (selectedField) setSelectedFieldKey('')
+                      else addField({ ...position, ...defaultFieldSize(placeType) })
+                    }}
+                    onOverlayClick={positioningDisabled ? undefined : selectField}
+                    onOverlayMove={positioningDisabled ? undefined : (key, position) => {
+                      const field = fields.find((entry) => entry.key === key)
+                      if (field) updateField(key, { ...field, ...position })
+                    }}
+                    onOverlayResize={positioningDisabled ? undefined : updateField}
+                  />
+                ) : null}
               </div>
             </div>
-          </div>
-
-          <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
-            <button type="button" className="btn" disabled={busy} onClick={onClose}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="btn primary"
-              disabled={busy || (fillableFields.length > 0 && retainFillableForm === null)}
-              onClick={() => void send()}
-            >
-              {busy ? 'Sending…' : amendFromId ? 'Amend & send' : 'Send for signature'}
-            </button>
-          </div>
+          </section>
         </div>
+        <footer className="canarySignStaff__footer">
+          <div className="canarySignStaff__validation" id={validationId}>
+            {sent ? <p role="status">{amendFromId ? 'Amended signing request queued.' : 'Signing invitations queued.'}</p> : null}
+            {draftState === 'loading' ? <p role="status">Loading the original signing request…</p> : null}
+            {draftState === 'failed' ? (
+              <>
+                <p role="alert">Could not load the active signing request. Retry, or close and refresh the matter.</p>
+                <button type="button" className="btn btn--small" onClick={() => {
+                  setDraftState('loading')
+                  setAmendAttempt((attempt) => attempt + 1)
+                }}>Retry loading request</button>
+              </>
+            ) : null}
+            {sendError && !documentError ? <p className="error" role="alert">{sendError}</p> : null}
+            {!sent && !busy && draftState === 'ready' && documentReady && validation && !sendError ? <p className="muted">{validation}</p> : null}
+          </div>
+          <div className="canarySignStaff__footerActions">
+            <button type="button" className="btn" disabled={busy} onClick={onClose}>{sent ? 'Done' : 'Cancel'}</button>
+            <button type="button" className="btn primary" disabled={editorDisabled || !documentReady || !!validation}
+              aria-describedby={documentReady ? validationId : documentStatusId} onClick={() => void send()}>
+              {sendPhase === 'checking' ? 'Checking PDF…' : sendPhase === 'sending' ? 'Sending…' : amendFromId ? 'Amend & send' : 'Send for signature'}
+            </button>
+          </div>
+        </footer>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
-
-  return createPortal(overlay, document.body)
 }

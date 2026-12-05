@@ -18,10 +18,10 @@ function formatTs(s: string) {
 function matterLabel(e: AdminAuditEvent): string {
   if (e.case_number) {
     const title = e.case_title?.trim()
-    return title ? `${e.case_number} — ${title}` : e.case_number
+    return title ? `${e.case_number} - ${title}` : e.case_number
   }
   const cid = e.case_id ?? (typeof e.meta?.case_id === 'string' ? e.meta.case_id : null)
-  return cid ?? '—'
+  return cid ?? '-'
 }
 
 type Props = {

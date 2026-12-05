@@ -1,4 +1,4 @@
-"""Case reference display helpers — storage stays numeric; quotes show a Q prefix."""
+"""Case reference display helpers - storage stays numeric; quotes show a Q prefix."""
 
 from __future__ import annotations
 

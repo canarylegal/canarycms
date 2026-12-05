@@ -29,7 +29,7 @@ export function defaultOwnedCalendarId(
   return owned.length > 0 ? owned[0].id : null
 }
 
-/** Default calendar for new events — prefers a visible writable calendar, then first owned. */
+/** Default calendar for new events - prefers a visible writable calendar, then first owned. */
 export function defaultWritableCalendarId(
   calendars: { id: string; source: string; access: string }[],
   preferredIds?: string[],

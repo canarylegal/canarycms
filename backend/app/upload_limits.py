@@ -16,11 +16,11 @@ def _int_env(name: str, default: int) -> int:
 
 
 def max_upload_bytes() -> int:
-    """Default 25 MiB — aligned with portal form uploads."""
+    """Default 25 MiB - aligned with portal form uploads."""
     return _int_env("CANARY_UPLOAD_MAX_BYTES", 25 * 1024 * 1024)
 
 
-# Raster images only — SVG is script-capable and must never render inline.
+# Raster images only - SVG is script-capable and must never render inline.
 _SAFE_INLINE_MIME_EXACT = frozenset(
     {
         "application/pdf",

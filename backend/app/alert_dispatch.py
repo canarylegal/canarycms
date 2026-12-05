@@ -414,7 +414,7 @@ def notify_portal_contacts_files_added(
     exclude_contact_id: uuid.UUID | None = None,
     actor_user_id: uuid.UUID | None = None,
 ) -> int:
-    """Batch notify — one e-mail per contact listing all filenames."""
+    """Batch notify - one e-mail per contact listing all filenames."""
     from app.portal_notifications import notify_portal_contacts_files_added_batch
 
     result = notify_portal_contacts_files_added_batch(

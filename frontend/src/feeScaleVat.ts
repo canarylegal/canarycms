@@ -20,6 +20,6 @@ export function formatVatCell(
   vatRateBps: number,
 ): string {
   const vat = vatPenceForItem(amountPence, treatment, vatRateBps)
-  if (vat == null) return '—'
+  if (vat == null) return '-'
   return (vat / 100).toFixed(2)
 }

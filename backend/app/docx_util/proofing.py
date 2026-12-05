@@ -53,7 +53,7 @@ def _patch_ooxml_lang_text(text: str, *, part_filename: str = "") -> str:
     """Patch language tags in-place without rewriting the whole OOXML tree.
 
     ElementTree ``tostring`` on large ``styles.xml`` parts rewrites namespaces and can
-    bloat or corrupt complex firm letterheads — ONLYOFFICE then fails to open the file.
+    bloat or corrupt complex firm letterheads - ONLYOFFICE then fails to open the file.
     """
     text = _LANG_ELEM_RE.sub(lambda m: _patch_lang_element_xml(m.group(0)), text)
     base = part_filename.rsplit("/", 1)[-1]
@@ -323,7 +323,7 @@ def write_client_account_reconcile_report_docx(
 
     def _fmt_dt(dt: datetime | None) -> str:
         if dt is None:
-            return "—"
+            return "-"
         local = dt
         if local.tzinfo is not None:
             local = local.replace(tzinfo=None)
@@ -389,12 +389,12 @@ def write_client_account_reconcile_report_docx(
 
     doc.add_paragraph()
 
-    prep_para = doc.add_paragraph(f"Prepared by: {prepared_by_name or '—'}")
+    prep_para = doc.add_paragraph(f"Prepared by: {prepared_by_name or '-'}")
     prep_para.runs[0].font.size = Pt(10)
     prep_at = doc.add_paragraph(f"Prepared at: {_fmt_dt(prepared_at)}")
     prep_at.runs[0].font.size = Pt(10)
 
-    appr_para = doc.add_paragraph(f"Approved by: {approved_by_name or '—'}")
+    appr_para = doc.add_paragraph(f"Approved by: {approved_by_name or '-'}")
     appr_para.runs[0].font.size = Pt(10)
     appr_at = doc.add_paragraph(f"Approved at: {_fmt_dt(approved_at)}")
     appr_at.runs[0].font.size = Pt(10)

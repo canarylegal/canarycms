@@ -419,7 +419,7 @@ def delete_case_folder(
     from app.file_storage import FILES_ROOT
 
     # Stamp request start before the lock so a concurrent upload that commits first
-    # is visible as "newer than this delete" (CL-09) — then return 409 instead of
+    # is visible as "newer than this delete" (CL-09) - then return 409 instead of
     # removing the just-created object after the uploader already received 201.
     request_started_at = _db_now(db)
 

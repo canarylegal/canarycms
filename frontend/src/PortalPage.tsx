@@ -1,11 +1,11 @@
-import { uploadScanLabel, uploadIsUnavailable } from './uploadScanStatus'
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { applyAuthHeaders, apiUrl, browserAbsoluteApiUrl, formatApiErrorDetail } from './api'
-import { DocMimeIcon } from './case/DocCells'
-import { decodeFolderPathForDisplay, decodeFolderPathSegment } from './case/folderPathCodec'
+import { decodeFolderPathForDisplay } from './case/folderPathCodec'
 import { PortalCanarySignPanel } from './PortalCanarySignPanel'
 import { PortalFormFillPanel } from './PortalFormFillPanel'
-import { PortalQuotePdfViewer } from './PortalQuotePdfViewer'
+import { PortalNotificationSettings } from './PortalNotificationSettings'
+import { PortalQuotePanel } from './PortalQuotePanel'
+import { PortalSharedFolder } from './PortalSharedFolder'
 import { PortalLayout, type PortalBrandingConfig } from './portal/PortalBranding'
 import type {
   PortalAuthOut,
@@ -25,8 +25,8 @@ import type {
 } from './types'
 
 import { portalRequestError, PortalRequestError, type PortalDraft } from './portal/sessionErrors'
-
-const PORTAL_FILES_GRID = '36px minmax(0, 1fr) 72px max-content'
+import { portalViewUrl, readPortalView, type PortalView } from './portal/portalView'
+import { clearPortalFormDrafts } from './portal/formDraftStorage'
 
 const PORTAL_TOKEN_KEY = 'canary_portal_token'
 
@@ -90,12 +90,6 @@ function portalGrantFolderLabel(label: string | null | undefined): string {
   const raw = (label ?? '').trim()
   if (!raw) return 'Documents'
   return decodeFolderPathForDisplay(raw)
-}
-
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`
 }
 
 function uploadFolderForGrant(grant: PortalGrantSummaryOut, subfolder: string): string {
@@ -181,10 +175,37 @@ function outstandingCountForCase(
 }
 
 function canarySignTokenFromLocation(): string | null {
-  const pathMatch = window.location.pathname.match(/^\/portal\/s\/([^/]+)$/i)
-  if (pathMatch?.[1]) return pathMatch[1].trim()
-  // DocuSign already uses ?sign= on /portal — do not claim that query for Canary.
-  return null
+  // DocuSign already uses ?sign= on /portal - do not claim that query for Canary.
+  return window.location.pathname.match(/^\/portal\/s\/([^/]+)$/i)?.[1]?.trim() || null
+}
+
+type CanarySignRoute =
+  | { kind: 'exchange'; token: string }
+  | { kind: 'request' | 'home'; id: string }
+  | { kind: 'unavailable' }
+
+function readCanarySignRoute(): CanarySignRoute | null {
+  const token = canarySignTokenFromLocation()
+  if (token) return { kind: 'exchange', token }
+  const params = new URLSearchParams(window.location.search)
+  const id = params.get('signing_request')
+  if (id) return { kind: params.get('view') === 'home' ? 'home' : 'request', id }
+  return params.get('signing_link') === 'unavailable' ? { kind: 'unavailable' } : null
+}
+
+function signingIsFinished(signing: PortalCanarySignOut | null | undefined): boolean {
+  if (!signing || signing.can_sign) return false
+  const status = (signing.status || '').toLowerCase()
+  const recipient = (signing.recipient_status || '').toLowerCase()
+  return status === 'completed' || status === 'declined' || recipient === 'signed' || recipient === 'declined'
+}
+
+function canarySignPortalUrl(route: Exclude<CanarySignRoute, { kind: 'exchange' }> | null) {
+  if (route?.kind === 'unavailable') return '/portal?signing_link=unavailable'
+  if (route && 'id' in route) {
+    return `/portal?signing_request=${encodeURIComponent(route.id)}${route.kind === 'home' ? '&view=home' : ''}`
+  }
+  return '/portal'
 }
 
 function actionStatusBadgeClass(bucket: 'outstanding' | 'complete' | 'inactive', status: string): string {
@@ -221,6 +242,14 @@ function actionKindBadgeClass(item: PortalClientActionItemOut): string {
   return 'portalActionBadge portalActionBadge--neutral'
 }
 
+function actionOutcome(item: PortalClientActionItemOut): string {
+  if (item.kind === 'quote' && item.status === 'accepted') return 'Quote accepted'
+  if (item.kind === 'quote' && item.status === 'declined') return 'Quote declined'
+  if (item.kind === 'form' && item.status === 'completed') return 'Form submitted'
+  if ((item.kind === 'canary_sign' || item.kind === 'docusign') && ['signed', 'completed'].includes(item.status)) return 'Document signed'
+  return ''
+}
+
 function quoteDeliveryFileUrl(deliveryId: string, download: boolean): string {
   const q = download ? '?download=1' : ''
   return apiUrl(`/portal/quote-deliveries/${encodeURIComponent(deliveryId)}/file${q}`)
@@ -246,6 +275,7 @@ export default function PortalPage() {
   const [resetVerifyCode, setResetVerifyCode] = useState('')
   const [resetCodeSent, setResetCodeSent] = useState(false)
   const [sessionToken, setSessionToken] = useState(() => getStoredPortalToken())
+  const [verifiedSessionToken, setVerifiedSessionToken] = useState('')
   const [contactName, setContactName] = useState('')
   const [contactId, setContactId] = useState<string | null>(null)
   const [recoveryNeeded, setRecoveryNeeded] = useState(false)
@@ -275,36 +305,123 @@ export default function PortalPage() {
     return () => window.removeEventListener('portal-session-expired', expired)
   }, [])
   const [grants, setGrants] = useState<PortalGrantSummaryOut[]>([])
-  const [activeCaseId, setActiveCaseId] = useState<string | null>(null)
-  const [activeGrantId, setActiveGrantId] = useState<string | null>(null)
-  const [browseSubfolder, setBrowseSubfolder] = useState('')
+  const [portalView, setPortalView] = useState(() => readPortalView(window.location.search))
+  const portalViewRef = useRef(portalView)
+  const [focusCaseId, setActiveCaseId] = useState<string | null>(null)
+  const activeCaseId = 'caseId' in portalView ? portalView.caseId : portalView.kind === 'home' ? focusCaseId : null
+  const activeGrantId = portalView.kind === 'folder' ? portalView.grantId : null
+  const browseSubfolder = portalView.kind === 'folder' ? portalView.subfolder : ''
   const [browse, setBrowse] = useState<PortalBrowseOut | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
   const [uploadBusy, setUploadBusy] = useState(false)
+  const [folderLoading, setFolderLoading] = useState(false)
   const [previewExchangeBusy, setPreviewExchangeBusy] = useState(false)
-  const [quoteExchangeBusy, setQuoteExchangeBusy] = useState(false)
-  const [formExchangeBusy, setFormExchangeBusy] = useState(false)
-  const [canaryExchangeBusy, setCanaryExchangeBusy] = useState(false)
-  const [quoteDelivery, setQuoteDelivery] = useState<PortalQuoteDeliveryViewOut | null>(null)
-  const [quotePreviewFailed, setQuotePreviewFailed] = useState(false)
-  const [quoteDeclineOpen, setQuoteDeclineOpen] = useState(false)
-  const [quoteDeclineReason, setQuoteDeclineReason] = useState('')
-  const [quoteRespondBusy, setQuoteRespondBusy] = useState(false)
-  const [activeFormId, setActiveFormId] = useState<string | null>(null)
+  const [invitation, setInvitation] = useState(() => {
+    if (readCanarySignRoute() || new URLSearchParams(window.location.search).has('preview_exchange')) return null
+    const form = formExchangeTokenFromLocation()
+    const quote = quoteExchangeTokenFromLocation()
+    return form ? { kind: 'form' as const, token: form } : quote ? { kind: 'quote' as const, token: quote } : null
+  })
+  const [invitationRetry, setInvitationRetry] = useState(0)
+  const [invitationError, setInvitationError] = useState(false)
+  const [canaryRoute, setCanaryRoute] = useState(readCanarySignRoute)
+  const currentCanaryRoute = useRef(canaryRoute)
+  const canaryExchangeBusy = canaryRoute?.kind === 'exchange'
+  const [canaryRetry, setCanaryRetry] = useState(0)
+  const [canaryIssue, setCanaryIssue] = useState<'unavailable' | 'retry' | null>(null)
+  const [loadedQuote, setQuoteDelivery] = useState<PortalQuoteDeliveryViewOut | null>(null)
+  const activeQuoteId = portalView.kind === 'quote' ? portalView.id : null
+  const quoteDelivery = activeQuoteId && loadedQuote?.id === activeQuoteId ? loadedQuote : null
+  const [quoteLoadFailed, setQuoteLoadFailed] = useState(false)
+  const [quoteLoadRetry, setQuoteLoadRetry] = useState(0)
+  const activeFormId = portalView.kind === 'form' ? portalView.id : null
   const [allPendingForms, setAllPendingForms] = useState<PortalFormPendingOut[]>([])
   const [pendingQuoteDeliveries, setPendingQuoteDeliveries] = useState<PortalQuoteDeliveryViewOut[]>([])
   const [clientActions, setClientActions] = useState<PortalClientActionsOut | null>(null)
+  const [portalItemsReady, setPortalItemsReady] = useState(false)
   const [outstandingOpen, setOutstandingOpen] = useState(true)
   const [completeOpen, setCompleteOpen] = useState(false)
   const [inactiveOpen, setInactiveOpen] = useState(false)
-  const [activeCanarySign, setActiveCanarySign] = useState<PortalCanarySignOut | null>(null)
+  const [canaryResult, setCanaryResult] = useState<{ token: string; signing: PortalCanarySignOut } | null>(null)
+  const canaryResultRef = useRef(canaryResult)
+  const activeCanarySign = canaryRoute?.kind === 'request' &&
+    canaryResult?.token === sessionToken && canaryResult.signing.id === canaryRoute.id
+    ? canaryResult.signing : null
   const [previewFocusCaseId, setPreviewFocusCaseId] = useState<string | null>(null)
   const [staffPreviewSession, setStaffPreviewSession] = useState(false)
   const [portalAudience, setPortalAudience] = useState<'client' | 'exchange'>('client')
+  const matterHeading = useRef<HTMLHeadingElement>(null)
 
   const isRenderedSessionCurrent = captureSession(sessionToken)
+
+  const applyPortalView = useCallback((view: PortalView) => {
+    portalViewRef.current = view
+    setPortalView(view)
+    setErr(null)
+    setInfo(null)
+    setQuoteLoadFailed(false)
+    setBrowse(null)
+  }, [])
+
+  const navigatePortal = useCallback((view: PortalView, mode: 'push' | 'replace' = 'push') => {
+    const preview = new URLSearchParams(window.location.search).get('staff_preview') === '1'
+    const url = portalViewUrl(view, preview)
+    if (mode === 'push' && `${window.location.pathname}${window.location.search}` !== url) {
+      window.history.pushState({ portalPrevious: window.location.pathname + window.location.search }, '', url)
+    } else if (mode === 'replace') {
+      window.history.replaceState(null, '', url)
+    }
+    if (view.kind === 'home') setActiveCaseId(null)
+    applyPortalView(view)
+  }, [applyPortalView])
+
+  function returnToPortalView(view: PortalView) {
+    const preview = new URLSearchParams(window.location.search).get('staff_preview') === '1'
+    if (window.history.state?.portalPrevious === portalViewUrl(view, preview)) window.history.back()
+    else navigatePortal(view, 'replace')
+  }
+
+  const updateCanaryResult = useCallback((token: string, signing: PortalCanarySignOut) => {
+    const result = { token, signing }
+    canaryResultRef.current = result
+    setCanaryResult(result)
+  }, [])
+
+  const setCanaryLocation = useCallback((route: CanarySignRoute | null) => {
+    const previous = canaryResultRef.current
+    currentCanaryRoute.current = route
+    const sameRequest = Boolean(previous && route && 'id' in route && previous.signing.id === route.id)
+    if (!sameRequest) {
+      canaryResultRef.current = null
+      setCanaryResult(null)
+    }
+    setCanaryIssue(null)
+    setCanaryRoute(route)
+  }, [])
+
+  const navigateCanary = useCallback((
+    route: Exclude<CanarySignRoute, { kind: 'exchange' }> | null,
+    fromActions = false,
+  ) => {
+    const url = canarySignPortalUrl(route)
+    if (fromActions) window.history.pushState({ canaryFromActions: true }, '', url)
+    else window.history.replaceState(null, '', url)
+    setCanaryLocation(route)
+  }, [setCanaryLocation])
+
+  useEffect(() => {
+    const onPopState = () => {
+      setInvitation(null)
+      setInvitationError(false)
+      setActiveCaseId(null)
+      setCanaryLocation(readCanarySignRoute())
+      applyPortalView(readPortalView(window.location.search))
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [applyPortalView, setCanaryLocation])
 
   const matterGroups = useMemo(
     () => buildMatterGroups(grants, allPendingForms, pendingQuoteDeliveries, clientActions),
@@ -315,6 +432,12 @@ export default function PortalPage() {
     [matterGroups, activeCaseId],
   )
   const activeGrant = useMemo(() => grants.find((g) => g.id === activeGrantId) ?? null, [grants, activeGrantId])
+
+  useEffect(() => {
+    if (portalView.kind === 'matter' && activeMatter && verifiedSessionToken === sessionToken && !canaryRoute) {
+      matterHeading.current?.focus({ preventScroll: true })
+    }
+  }, [portalView.kind, activeMatter?.caseId, verifiedSessionToken, sessionToken, canaryRoute])
 
   const mattersNeedingAttention = useMemo(
     () => matterGroups.filter((m) => outstandingCountForCase(clientActions, m.caseId) > 0),
@@ -354,6 +477,7 @@ export default function PortalPage() {
   }, [portalConfig.portal_title])
 
   useEffect(() => {
+    if (readCanarySignRoute()) return
     const params = new URLSearchParams(window.location.search)
     const exchange = params.get('preview_exchange')?.trim()
     if (!exchange) return
@@ -378,9 +502,7 @@ export default function PortalPage() {
         if (out.focus_case_id) {
           setPreviewFocusCaseId(out.focus_case_id)
           setActiveCaseId(out.focus_case_id)
-          setActiveGrantId(null)
           setBrowse(null)
-          setBrowseSubfolder('')
         }
         params.delete('preview_exchange')
         const qs = params.toString()
@@ -399,140 +521,138 @@ export default function PortalPage() {
   }, [])
 
   useEffect(() => {
-    const quoteToken = quoteExchangeTokenFromLocation()
-    if (!quoteToken) return
+    if (!invitation) return
     const authEpoch = sessionEpoch.current
+    let disposed = false
+    const isCurrent = () => !disposed && authEpoch === sessionEpoch.current
     void (async () => {
-      setQuoteExchangeBusy(true)
-      setErr(null)
       try {
-        const out = await portalFetch<PortalQuoteExchangeOut>('/portal/quote-exchange', {
+        const { kind, token } = invitation
+        const out = await portalFetch<PortalFormExchangeOut | PortalQuoteExchangeOut>(`/portal/${kind}-exchange`, {
           method: 'POST',
-          isCurrent: () => authEpoch === sessionEpoch.current,
-          json: { exchange_token: quoteToken },
+          portalToken: '',
+          isCurrent,
+          json: { exchange_token: token },
         })
-        if (authEpoch !== sessionEpoch.current) return
+        if (!isCurrent()) return
+        const item = 'form' in out ? out.form : out.quote
         sessionEpoch.current += 1
+        setBusy(false)
+        setUploadBusy(false)
+        setRecoveryNeeded(false)
+        setSessionUnavailable(false)
+        setPreviewFocusCaseId(null)
+        setStaffPreviewSession(false)
+        if (out.contact_id) clearPortalFormDrafts(out.contact_id)
+        setContactId(out.contact_id ?? null)
+        if (draft.current?.contactId !== out.contact_id) draft.current = null
+        recoveryForm.current = null
+        setAllPendingForms([])
+        setPendingQuoteDeliveries([])
+        setClientActions(null)
         currentToken.current = out.session_token
         storePortalToken(out.session_token)
         setSessionToken(out.session_token)
+        setVerifiedSessionToken(out.session_token)
+        setPortalAudience('client')
         setContactName(out.contact_name)
         setGrants(out.grants)
-        setQuoteDelivery(out.quote)
-        // Land in the matter (not a folder); quote panel opens on top.
-        if (out.quote.case_id) {
-          setActiveCaseId(out.quote.case_id)
-          setActiveGrantId(null)
-          setBrowse(null)
-          setBrowseSubfolder('')
-        } else if (out.quote.grant_id) {
-          const grant = out.grants.find((g) => g.id === out.quote.grant_id)
-          if (grant) {
-            setActiveCaseId(grant.case_id)
-            setActiveGrantId(null)
-          }
-        }
-        window.history.replaceState(null, '', '/portal')
+        setQuoteDelivery('quote' in out ? out.quote : null)
+        navigatePortal({ kind, id: item.id, caseId: item.case_id ?? null }, 'replace')
+        setInvitation(null)
       } catch (e: unknown) {
-        if (authEpoch !== sessionEpoch.current) return
-        sessionEpoch.current += 1
-        currentToken.current = ''
-        storePortalToken('')
-        setSessionToken('')
-        setErr((e as { message?: string }).message ?? 'Quote link expired or invalid')
-      } finally {
-        setQuoteExchangeBusy(false)
+        if (!isCurrent()) return
+        if (e instanceof PortalRequestError && [400, 401, 403, 404, 410, 422].includes(e.status)) {
+          navigatePortal({ kind: 'unavailable', item: invitation.kind }, 'replace')
+          setInvitation(null)
+        } else {
+          setInvitationError(true)
+        }
       }
     })()
-  }, [])
+    return () => { disposed = true }
+  }, [invitation, invitationRetry, navigatePortal])
 
   useEffect(() => {
-    const formToken = formExchangeTokenFromLocation()
-    if (!formToken) return
+    if (canaryRoute?.kind !== 'exchange') return
     const authEpoch = sessionEpoch.current
+    let disposed = false
+    const isCurrent = () => !disposed && authEpoch === sessionEpoch.current && currentCanaryRoute.current === canaryRoute
     void (async () => {
-      setFormExchangeBusy(true)
-      setErr(null)
-      try {
-        const out = await portalFetch<PortalFormExchangeOut>('/portal/form-exchange', {
-          method: 'POST',
-          isCurrent: () => authEpoch === sessionEpoch.current,
-          json: { exchange_token: formToken },
-        })
-        if (authEpoch !== sessionEpoch.current) return
-        sessionEpoch.current += 1
-        currentToken.current = out.session_token
-        storePortalToken(out.session_token)
-        setSessionToken(out.session_token)
-        setContactName(out.contact_name)
-        setGrants(out.grants)
-        setActiveFormId(out.form.id)
-        if (out.form.case_id) {
-          setActiveCaseId(out.form.case_id)
-          setActiveGrantId(null)
-          setBrowse(null)
-          setBrowseSubfolder('')
-        }
-        window.history.replaceState(null, '', '/portal')
-      } catch (e: unknown) {
-        if (authEpoch !== sessionEpoch.current) return
-        sessionEpoch.current += 1
-        currentToken.current = ''
-        storePortalToken('')
-        setSessionToken('')
-        setErr((e as { message?: string }).message ?? 'Form link expired or invalid')
-      } finally {
-        setFormExchangeBusy(false)
-      }
-    })()
-  }, [])
-
-  useEffect(() => {
-    const signToken = canarySignTokenFromLocation()
-    if (!signToken) return
-    const authEpoch = sessionEpoch.current
-    void (async () => {
-      setCanaryExchangeBusy(true)
-      setErr(null)
       try {
         const out = await portalFetch<PortalCanarySignExchangeOut>('/portal/canary-sign-exchange', {
           method: 'POST',
-          isCurrent: () => authEpoch === sessionEpoch.current,
-          json: { sign_token: signToken },
+          portalToken: '',
+          isCurrent,
+          json: { sign_token: canaryRoute.token },
         })
-        if (authEpoch !== sessionEpoch.current) return
+        if (!isCurrent()) return
         sessionEpoch.current += 1
+        setBusy(false)
+        setErr(null)
+        setInfo(null)
+        setRecoveryNeeded(false)
+        setSessionUnavailable(false)
+        setContactId(null)
+        setStaffPreviewSession(false)
+        setPreviewFocusCaseId(null)
+        setPortalAudience('client')
+        draft.current = null
+        recoveryForm.current = null
+        setAllPendingForms([])
+        setPendingQuoteDeliveries([])
+        setClientActions(null)
+        setQuoteDelivery(null)
+        setActiveCaseId(null)
+        applyPortalView({ kind: 'home' })
         currentToken.current = out.session_token
         storePortalToken(out.session_token)
         setSessionToken(out.session_token)
         setContactName(out.contact_name)
         setGrants(out.grants)
-        setActiveCanarySign(out.signing)
-        if (out.signing.case_id) {
-          setActiveCaseId(out.signing.case_id)
-          setActiveGrantId(null)
-          setBrowse(null)
-          setBrowseSubfolder('')
-        }
-        window.history.replaceState(null, '', '/portal')
+        navigateCanary({ kind: 'request', id: out.signing.id })
+        setVerifiedSessionToken(out.session_token)
+        updateCanaryResult(out.session_token, out.signing)
       } catch (e: unknown) {
-        if (authEpoch !== sessionEpoch.current) return
-        sessionEpoch.current += 1
-        currentToken.current = ''
-        storePortalToken('')
-        setSessionToken('')
-        setErr((e as { message?: string }).message ?? 'Signing link expired or invalid')
-      } finally {
-        setCanaryExchangeBusy(false)
+        if (!isCurrent()) return
+        if (e instanceof PortalRequestError && [400, 401, 403, 404, 410, 422].includes(e.status)) {
+          navigateCanary({ kind: 'unavailable' })
+        } else {
+          setCanaryIssue('retry')
+        }
       }
     })()
-  }, [])
+    return () => { disposed = true }
+  }, [applyPortalView, canaryRoute, canaryRetry, navigateCanary, updateCanaryResult])
+
+  useEffect(() => {
+    if (canaryRoute?.kind !== 'request' || !sessionToken) return
+    const sessionIsCurrent = captureSession(sessionToken)
+    let disposed = false
+    const isCurrent = () => !disposed && sessionIsCurrent() && currentCanaryRoute.current === canaryRoute
+    void portalFetch<PortalCanarySignOut>(`/portal/canary-sign/${encodeURIComponent(canaryRoute.id)}`, {
+      portalToken: sessionToken,
+      isCurrent,
+      cache: 'no-store',
+    }).then((signing) => {
+      if (!isCurrent()) return
+      updateCanaryResult(sessionToken, signing)
+      if (window.history.state?.canaryFromActions && signing.case_id) setActiveCaseId(signing.case_id)
+    }).catch((e: unknown) => {
+      if (!isCurrent()) return
+      setCanaryIssue(e instanceof PortalRequestError && [400, 401, 403, 404, 410, 422].includes(e.status)
+        ? 'unavailable' : 'retry')
+    })
+    return () => { disposed = true }
+  }, [canaryRoute, canaryRetry, captureSession, sessionToken, updateCanaryResult])
 
   const refreshSession = useCallback(async (token: string) => {
     const isCurrent = captureSession(token)
     if (!isCurrent()) return
     const sess = await sessionFetch<PortalSessionOut>('/portal/session', { portalToken: token })
     if (!isCurrent()) return sess
+    if (sess.contact_id) clearPortalFormDrafts(sess.contact_id)
+    setVerifiedSessionToken(token)
     setContactId(sess.contact_id ?? null)
     setSessionUnavailable(false)
     setContactName(sess.contact_name)
@@ -549,39 +669,30 @@ export default function PortalPage() {
   }, [])
 
   useEffect(() => {
-    if (!sessionToken.trim()) return
-    setActiveGrantId((grantId) => {
-      if (grantId && !grants.some((g) => g.id === grantId)) {
-        setBrowse(null)
-        setBrowseSubfolder('')
-        return null
-      }
-      return grantId
+    if (!activeQuoteId || !sessionToken || verifiedSessionToken !== sessionToken || recoveryNeeded) return
+    let active = true
+    const isCurrent = captureSession(sessionToken)
+    void sessionFetch<PortalQuoteDeliveryViewOut>(
+      `/portal/quote-deliveries/${encodeURIComponent(activeQuoteId)}`, { portalToken: sessionToken, cache: 'no-store' },
+    ).then((quote) => {
+      if (active && isCurrent()) setQuoteDelivery(quote)
+    }).catch(() => {
+      if (active && isCurrent()) setQuoteLoadFailed(true)
     })
-    setActiveCaseId((caseId) => {
-      if (!caseId) return caseId
-      if (caseId === previewFocusCaseId) return caseId
-      if (grants.some((g) => g.case_id === caseId)) return caseId
-      if (allPendingForms.some((f) => f.case_id === caseId)) return caseId
-      if (pendingQuoteDeliveries.some((q) => q.case_id === caseId)) return caseId
-      const actionItems = [
-        ...(clientActions?.outstanding ?? []),
-        ...(clientActions?.complete ?? []),
-        ...(clientActions?.inactive ?? []),
-      ]
-      if (actionItems.some((a) => a.case_id === caseId)) return caseId
-      return null
-    })
-  }, [grants, sessionToken, allPendingForms, pendingQuoteDeliveries, clientActions, previewFocusCaseId])
+    return () => { active = false }
+  }, [activeQuoteId, captureSession, quoteLoadRetry, recoveryNeeded, sessionFetch, sessionToken, verifiedSessionToken])
 
   const loadBrowse = useCallback(async (grantId: string, subfolder: string, token: string) => {
-    const isCurrent = captureSession(token)
+    const thisSession = captureSession(token)
+    const isCurrent = () => {
+      const current = portalViewRef.current
+      return thisSession() && current.kind === 'folder' && current.grantId === grantId && current.subfolder === subfolder
+    }
     if (!isCurrent()) return
     const q = subfolder ? `?subfolder=${encodeURIComponent(subfolder)}` : ''
-    const data = await sessionFetch<PortalBrowseOut>(`/portal/grants/${grantId}/browse${q}`, { portalToken: token })
+    const data = await sessionFetch<PortalBrowseOut>(`/portal/grants/${encodeURIComponent(grantId)}/browse${q}`, { portalToken: token })
     if (!isCurrent()) return
     setBrowse(data)
-    setBrowseSubfolder(data.subfolder)
     // Mark this visit so the next session clears folder "new" badges.
     try {
       await sessionFetch(`/portal/grants/${grantId}/viewed`, { method: 'POST', portalToken: token })
@@ -639,16 +750,20 @@ export default function PortalPage() {
 
   useEffect(() => {
     const token = sessionToken.trim()
-    if (!token || previewExchangeBusy || quoteExchangeBusy || formExchangeBusy || canaryExchangeBusy) return
+    setPortalItemsReady(false)
+    if (!token || previewExchangeBusy || invitation || canaryExchangeBusy) return
     if (portalAudience === 'exchange') {
       setAllPendingForms([])
       setPendingQuoteDeliveries([])
       setClientActions(null)
+      setPortalItemsReady(true)
       return
     }
-    void loadPendingForms(token)
-    void loadPendingQuotes(token)
-    void loadClientActions(token)
+    let active = true
+    void Promise.all([loadPendingForms(token), loadPendingQuotes(token), loadClientActions(token)]).then(() => {
+      if (active) setPortalItemsReady(true)
+    })
+    return () => { active = false }
   }, [
     sessionToken,
     portalAudience,
@@ -656,12 +771,12 @@ export default function PortalPage() {
     loadPendingQuotes,
     loadClientActions,
     previewExchangeBusy,
-    quoteExchangeBusy,
-    formExchangeBusy,
+    invitation,
     canaryExchangeBusy,
   ])
 
   useEffect(() => {
+    if (readCanarySignRoute()) return
     const params = new URLSearchParams(window.location.search)
     const signToken = params.get('sign')?.trim()
     if (!signToken) return
@@ -669,9 +784,10 @@ export default function PortalPage() {
   }, [])
 
   useEffect(() => {
+    if (readCanarySignRoute()) return
     const params = new URLSearchParams(window.location.search)
     if (params.get('signing') === 'complete') {
-      setInfo('Thank you — your signature has been submitted.')
+      setInfo('Thank you - your signature has been submitted.')
       params.delete('signing')
       params.delete('token')
       const qs = params.toString()
@@ -686,7 +802,7 @@ export default function PortalPage() {
   useEffect(() => {
     const token = sessionToken.trim()
     const isCurrent = captureSession(token)
-    if (!token || previewExchangeBusy || quoteExchangeBusy || formExchangeBusy || canaryExchangeBusy) return
+    if (!token || previewExchangeBusy || invitation || canaryExchangeBusy) return
     void (async () => {
       setBusy(true)
       setErr(null)
@@ -700,7 +816,7 @@ export default function PortalPage() {
         if (isCurrent()) setBusy(false)
       }
     })()
-  }, [captureSession, sessionToken, refreshSession, previewExchangeBusy, quoteExchangeBusy, formExchangeBusy, canaryExchangeBusy])
+  }, [captureSession, sessionToken, refreshSession, previewExchangeBusy, invitation, canaryExchangeBusy])
 
   useEffect(() => {
     const token = sessionToken.trim()
@@ -732,8 +848,13 @@ export default function PortalPage() {
 
   useEffect(() => {
     const token = sessionToken.trim()
-    const isCurrent = captureSession(token)
-    if (!token || !activeGrantId) return
+    const currentSession = captureSession(token)
+    const isCurrent = () => {
+      const view = portalViewRef.current
+      return currentSession() && view.kind === 'folder' && view.grantId === activeGrantId && view.subfolder === browseSubfolder
+    }
+    if (!token || verifiedSessionToken !== token || !activeGrantId) return
+    setFolderLoading(true)
     void (async () => {
       try {
         await loadBrowse(activeGrantId, browseSubfolder, token)
@@ -741,24 +862,22 @@ export default function PortalPage() {
         if (!isCurrent()) return
         const msg = (e as { message?: string }).message ?? 'Could not load folder'
         if (isRevokedGrantError(msg)) {
-          setBrowse(null)
-          setBrowseSubfolder('')
-          setActiveGrantId(null)
+          navigatePortal(activeCaseId ? { kind: 'matter', caseId: activeCaseId } : { kind: 'home' }, 'replace')
           try {
             await refreshSession(token)
           } catch {
             /* session refresh may sign out if no grants remain */
           }
-          if (!isCurrent()) return
+          if (!currentSession()) return
           setInfo('This shared folder is no longer available.')
         } else {
           setErr(msg)
         }
       } finally {
-        if (isCurrent()) setBusy(false)
+        if (isCurrent()) setFolderLoading(false)
       }
     })()
-  }, [captureSession, activeGrantId, sessionToken, browseSubfolder, loadBrowse, isRevokedGrantError, refreshSession])
+  }, [activeCaseId, activeGrantId, browseSubfolder, captureSession, isRevokedGrantError, loadBrowse, navigatePortal, refreshSession, sessionToken, verifiedSessionToken])
 
   async function signInWithCode(e: React.FormEvent) {
     e.preventDefault()
@@ -789,9 +908,9 @@ export default function PortalPage() {
         }
       }
       if (authEpoch !== sessionEpoch.current) return
+      if (verified.contact_id) clearPortalFormDrafts(verified.contact_id)
       if (!resumeId) draft.current = null
       recoveryForm.current = null
-      setActiveFormId(resumeId)
       setContactId(verified.contact_id ?? null)
       setRecoveryNeeded(false)
       setSessionUnavailable(false)
@@ -800,14 +919,15 @@ export default function PortalPage() {
       currentToken.current = out.session_token
       storePortalToken(out.session_token)
       setSessionToken(out.session_token)
+      setVerifiedSessionToken(out.session_token)
       setContactName(out.contact_name)
       setGrants(out.grants)
       setStaffPreviewSession(Boolean(out.staff_preview))
       setPortalAudience(out.audience === 'exchange' ? 'exchange' : 'client')
       setActiveCaseId(out.focus_case_id || null)
-      setActiveGrantId(null)
-      setBrowse(null)
-      setBrowseSubfolder('')
+      if (resumeId && activeFormId !== resumeId) {
+        navigatePortal({ kind: 'form', id: resumeId, caseId: activeCaseId }, 'replace')
+      }
       setAccessCode('')
     } catch (e: unknown) {
       if (authEpoch !== sessionEpoch.current) return
@@ -874,7 +994,7 @@ export default function PortalPage() {
   function beginRecovery() {
     const retainedDraft = draft.current
     const retainedForm = activeFormId
-    signOut()
+    resetPortalSession(true)
     draft.current = retainedDraft
     recoveryForm.current = retainedForm
     setSignInMode('code')
@@ -882,10 +1002,21 @@ export default function PortalPage() {
   }
 
   function signOut() {
+    resetPortalSession(false)
+  }
+
+  function resetPortalSession(keepDrafts: boolean) {
+    if (!keepDrafts) clearPortalFormDrafts()
+    if (currentCanaryRoute.current) navigateCanary(null)
+    if (!keepDrafts) navigatePortal({ kind: 'home' }, 'replace')
+    setInvitation(null)
+    setInvitationError(false)
     sessionEpoch.current += 1
     setBusy(false)
+    setErr(null)
+    setInfo(null)
+    setVerifiedSessionToken('')
     setUploadBusy(false)
-    setQuoteRespondBusy(false)
     setSessionUnavailable(false)
     setPreviewFocusCaseId(null)
     setStaffPreviewSession(false)
@@ -900,60 +1031,40 @@ export default function PortalPage() {
     setContactName('')
     setGrants([])
     setActiveCaseId(null)
-    setActiveGrantId(null)
-    setBrowse(null)
-    setBrowseSubfolder('')
     setQuoteDelivery(null)
-    setQuoteDeclineOpen(false)
-    setQuoteDeclineReason('')
-    setActiveFormId(null)
     setAllPendingForms([])
     setPendingQuoteDeliveries([])
     setClientActions(null)
     setOutstandingOpen(true)
     setCompleteOpen(false)
     setInactiveOpen(false)
-    setActiveCanarySign(null)
   }
 
   async function downloadQuoteFile() {
-    if (!quoteDelivery) return
+    if (!quoteDelivery) return false
     const token = sessionToken.trim()
     const isCurrent = captureSession(token)
-    if (!token) return
-    setErr(null)
-    try {
-      const url = quoteDeliveryFileUrl(quoteDelivery.id, true)
-      const headers = new Headers()
-      applyAuthHeaders(headers, token)
-      const res = await fetch(url, { headers })
-      if (!isCurrent()) return
-      if (!res.ok) {
-        const detail = await res.text()
-        if (!isCurrent()) return
-        throw portalRequestError(res.status, formatApiErrorDetail(detail, res.statusText), token)
-      }
-      const blob = await res.blob()
-      if (!isCurrent()) return
-      const obj = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = obj
-      a.download = quoteDelivery.original_filename
-      a.click()
-      URL.revokeObjectURL(obj)
-    } catch (e: unknown) {
-      if (!isCurrent()) return
-      setErr((e as { message?: string }).message ?? 'Download failed')
+    if (!token) return false
+    const url = quoteDeliveryFileUrl(quoteDelivery.id, true)
+    const headers = new Headers()
+    applyAuthHeaders(headers, token)
+    const res = await fetch(url, { headers })
+    if (!isCurrent()) return false
+    if (!res.ok) {
+      const detail = await res.text()
+      if (!isCurrent()) return false
+      throw portalRequestError(res.status, formatApiErrorDetail(detail, res.statusText), token)
     }
-  }
-
-  async function respondToQuote(accepted: boolean) {
-    if (!quoteDelivery) return
-    const isCurrent = captureSession(sessionToken)
-    await respondToApproval(quoteDelivery.id, accepted, quoteDeclineReason.trim() || null)
-    if (!isCurrent()) return
-    setQuoteDeclineOpen(false)
-    setQuoteDeclineReason('')
+    const blob = await res.blob()
+    const view = portalViewRef.current
+    if (!isCurrent() || view.kind !== 'quote' || view.id !== quoteDelivery.id) return false
+    const obj = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = obj
+    a.download = quoteDelivery.original_filename
+    a.click()
+    URL.revokeObjectURL(obj)
+    return true
   }
 
   async function respondToApproval(
@@ -963,58 +1074,32 @@ export default function PortalPage() {
   ) {
     const token = sessionToken.trim()
     const isCurrent = captureSession(token)
-    if (!token) return
-    setQuoteRespondBusy(true)
-    setErr(null)
-    try {
-      const out = await sessionFetch<PortalQuoteDeliveryViewOut>(
-        `/portal/quote-deliveries/${deliveryId}/respond`,
-        {
-          method: 'POST',
-          portalToken: token,
-          json: {
-            accepted,
-            decline_reason: accepted ? null : declineReason,
-          },
-        },
-      )
-      if (!isCurrent()) return
-      if (quoteDelivery?.id === deliveryId) setQuoteDelivery(out)
-      setInfo(accepted ? 'Thank you — your acceptance has been recorded.' : 'Your response has been recorded.')
-      void loadPendingQuotes(token)
-      void loadClientActions(token)
-      if (activeGrantId) {
-        await loadBrowse(activeGrantId, browseSubfolder, token)
-        if (!isCurrent()) return
-      }
-    } catch (e: unknown) {
-      if (!isCurrent()) return
-      setErr((e as { message?: string }).message ?? 'Could not submit response')
-    } finally {
-      if (isCurrent()) setQuoteRespondBusy(false)
-    }
+    if (!token) return null
+    const out = await sessionFetch<PortalQuoteDeliveryViewOut>(
+      `/portal/quote-deliveries/${encodeURIComponent(deliveryId)}/respond`,
+      { method: 'POST', portalToken: token, json: { accepted, decline_reason: accepted ? null : declineReason } },
+    )
+    if (!isCurrent()) return null
+    void loadPendingQuotes(token)
+    void loadClientActions(token)
+    const view = portalViewRef.current
+    if (view.kind !== 'quote' || view.id !== deliveryId) return null
+    setQuoteDelivery(out)
+    return out
   }
 
-  function quoteStatusMessage(q: PortalQuoteDeliveryViewOut): string {
-    if (q.status === 'accepted') return 'You accepted this quote.'
-    if (q.status === 'declined') {
-      return q.decline_reason ? `You declined this quote: ${q.decline_reason}` : 'You declined this quote.'
-    }
-    if (q.status === 'superseded') return 'This quote has been revised. Contact your firm for an updated copy.'
-    if (!q.can_respond) return 'This quote is no longer awaiting a response.'
-    return 'Please review the quote below, then accept or decline.'
-  }
-
-  async function uploadFiles(fileList: FileList | null) {
-    if (!fileList?.length || !activeGrantId || !activeGrant?.can_upload) return
+  async function uploadFiles(filesToUpload: File[], onProgress: (completed: number) => void) {
+    if (!filesToUpload.length || !activeGrantId || !activeGrant?.can_upload) return
     const token = sessionToken.trim()
     const isCurrent = captureSession(token)
     if (!token) return
     setUploadBusy(true)
     setErr(null)
     const folder = uploadFolderForGrant(activeGrant, browseSubfolder)
+    const origin = portalViewRef.current
+    let uploaded = 0
     try {
-      for (const file of Array.from(fileList)) {
+      for (const file of filesToUpload) {
         const fd = new FormData()
         fd.append('upload', file)
         fd.append('folder', folder)
@@ -1033,12 +1118,22 @@ export default function PortalPage() {
           }
           throw portalRequestError(res.status, formatApiErrorDetail(parsed, res.statusText), token)
         }
+        uploaded++
+        if (portalViewRef.current === origin) onProgress(uploaded)
       }
-      await loadBrowse(activeGrantId, browseSubfolder, token)
-      if (!isCurrent()) return
+      if (portalViewRef.current === origin) {
+        await loadBrowse(activeGrantId, browseSubfolder, token).catch(() => {
+          if (isCurrent() && portalViewRef.current === origin) setErr('Files uploaded. Reopen this folder if the file list has not updated.')
+        })
+      }
+      if (isCurrent() && portalViewRef.current === origin) return { uploaded }
     } catch (e: unknown) {
       if (!isCurrent()) return
-      setErr((e as { message?: string }).message ?? 'Upload failed')
+      if (portalViewRef.current === origin) {
+        const detail = (e as { message?: string }).message ?? 'Upload failed'
+        if (uploaded) void loadBrowse(activeGrantId, browseSubfolder, token).catch(() => {})
+        return { uploaded, error: detail }
+      }
     } finally {
       if (isCurrent()) setUploadBusy(false)
     }
@@ -1075,6 +1170,9 @@ export default function PortalPage() {
     const token = sessionToken.trim()
     if (!token || !activeGrantId) return
     setErr(null)
+    // Open during the actual user gesture, before fetching the short-lived URL.
+    const opened = window.open('about:blank', '_blank')
+    if (opened) opened.opener = null
     try {
       // Prefer a real navigation URL so the browser applies its normal content-type handling
       // (PDF viewer, image tab, etc.) instead of a blob: address bar.
@@ -1082,18 +1180,22 @@ export default function PortalPage() {
         `/portal/grants/${activeGrantId}/files/${file.id}/open-token`,
         { method: 'POST', portalToken: token },
       )
-      if (!isCurrent()) return
+      if (!isCurrent()) {
+        opened?.close()
+        return
+      }
       const openUrl = browserAbsoluteApiUrl(
         apiUrl(
           `/portal/grants/${activeGrantId}/files/${file.id}/open?token=${encodeURIComponent(minted.token)}`,
         ),
       )
-      const opened = window.open(openUrl, '_blank', 'noopener,noreferrer')
-      if (!opened) {
-        // Popup blocked — fall back to same-tab navigation.
+      if (opened && !opened.closed) opened.location.replace(openUrl)
+      else if (!opened) {
+        // Popup blocked - fall back to same-tab navigation.
         window.location.assign(openUrl)
       }
     } catch (e: unknown) {
+      opened?.close()
       if (!isCurrent()) return
       setErr((e as { message?: string }).message ?? 'Could not open file')
     }
@@ -1157,10 +1259,8 @@ export default function PortalPage() {
   }
 
   function openGrant(grantId: string) {
-    if (!grants.some((g) => g.id === grantId)) return
-    setActiveGrantId(grantId)
-    setBrowseSubfolder('')
-    setBrowse(null)
+    const grant = grants.find((g) => g.id === grantId)
+    if (grant) navigatePortal({ kind: 'folder', grantId, caseId: grant.case_id, subfolder: '' })
   }
 
   async function openMatter(caseId: string) {
@@ -1186,84 +1286,229 @@ export default function PortalPage() {
     ]
     const hasAction = actionItems.some((a) => a.case_id === caseId)
     if (!hasGrant && !hasForm && !hasQuote && !hasAction && caseId !== previewFocusCaseId) {
-      setActiveCaseId(null)
+      setInfo('This matter is no longer available.')
       return
     }
-    setActiveCaseId(caseId)
-    setActiveGrantId(null)
-    setBrowse(null)
-    setBrowseSubfolder('')
+    navigatePortal({ kind: 'matter', caseId })
     setOutstandingOpen(true)
     setCompleteOpen(false)
     setInactiveOpen(false)
   }
 
   async function backToAllMatters() {
-    const token = sessionToken.trim()
-    const isCurrent = captureSession(token)
-    if (token) {
-      try {
-        await refreshSession(token)
-      } catch {
-        /* ignore */
-      }
-    }
-    if (!isCurrent()) return
-    setActiveCaseId(null)
-    setActiveGrantId(null)
     setPreviewFocusCaseId(null)
-    setBrowse(null)
-    setBrowseSubfolder('')
-    setQuoteDelivery(null)
-    setActiveFormId(null)
-    setActiveCanarySign(null)
+    returnToPortalView({ kind: 'home' })
     setOutstandingOpen(true)
     setCompleteOpen(false)
     setInactiveOpen(false)
   }
 
   async function backToFolderList() {
-    const token = sessionToken.trim()
-    const isCurrent = captureSession(token)
-    if (token) {
-      try {
-        await refreshSession(token)
-      } catch {
-        /* ignore */
-      }
-    }
-    if (!isCurrent()) return
-    setActiveGrantId(null)
-    setBrowse(null)
-    setBrowseSubfolder('')
+    returnToPortalView(activeCaseId ? { kind: 'matter', caseId: activeCaseId } : { kind: 'home' })
   }
 
   function navigateToSubfolder(name: string) {
+    if (portalView.kind !== 'folder') return
     const next = browseSubfolder ? `${browseSubfolder}/${name}` : name
-    setBrowseSubfolder(next)
+    navigatePortal({ ...portalView, subfolder: next })
   }
 
   function navigateBreadcrumb(index: number) {
-    if (index < 0) {
-      setBrowseSubfolder('')
-      return
-    }
+    if (portalView.kind !== 'folder') return
     const crumbs = browse?.breadcrumb ?? []
-    setBrowseSubfolder(crumbs.slice(0, index + 1).join('/'))
+    navigatePortal({ ...portalView, subfolder: crumbs.slice(0, index + 1).join('/') })
   }
 
-  if (previewExchangeBusy || quoteExchangeBusy || formExchangeBusy || canaryExchangeBusy) {
+  function rememberFinishedSigning(signing: PortalCanarySignOut) {
+    if (!signingIsFinished(signing)) return
+    setClientActions((current) => {
+      if (!current) return current
+      const item = current.outstanding.find((action) => action.kind === 'canary_sign' && action.id === signing.id)
+      if (!item) return current
+      const done = {
+        ...item,
+        status: signing.status || 'completed',
+        occurred_at: signing.recipient_signed_at || signing.completed_at || item.occurred_at,
+      }
+      return {
+        outstanding: current.outstanding.filter((action) => action !== item),
+        complete: [done, ...current.complete.filter((action) => action.kind !== 'canary_sign' || action.id !== signing.id)],
+        inactive: current.inactive,
+      }
+    })
+    setCompleteOpen(true)
+  }
+
+  function backFromCanarySign(returnToRequest = true) {
+    const signing = activeCanarySign
+    const finished = signingIsFinished(signing)
+    if (signing && finished) rememberFinishedSigning(signing)
+    if (window.history.state?.canaryFromActions) {
+      window.history.back()
+      return
+    }
+    const hasPortalMatter = grants.length > 0 || matterGroups.some((matter) => matter.caseId === signing?.case_id)
+    if (finished && signing && hasPortalMatter) {
+      const caseId = signing.case_id || null
+      navigateCanary(null)
+      navigatePortal(caseId ? { kind: 'matter', caseId } : { kind: 'home' })
+      setOutstandingOpen(true)
+      setCompleteOpen(true)
+      return
+    }
+    if (returnToRequest && currentCanaryRoute.current?.kind === 'request' && sessionToken && signing) {
+      navigateCanary({ kind: 'home', id: currentCanaryRoute.current.id })
+    } else {
+      navigateCanary(null)
+    }
+  }
+
+  if (canaryRoute) {
+    const requestStatus = activeCanarySign?.status
+    const amended = requestStatus === 'superseded' ||
+      (requestStatus === 'voided' && /amend|supersed|replac/i.test(activeCanarySign?.status_detail || ''))
+    const unavailable = canaryIssue === 'unavailable' || canaryRoute.kind === 'unavailable' ||
+      (canaryRoute.kind !== 'exchange' && (!sessionToken || recoveryNeeded)) ||
+      amended || requestStatus === 'voided' || requestStatus === 'expired'
+    const showSigning = Boolean(activeCanarySign && !unavailable && verifiedSessionToken === sessionToken)
+    const sessionLabel = sessionToken && verifiedSessionToken === sessionToken && !recoveryNeeded && contactName
+      ? `Signed in as ${contactName}` : null
+    const exitButton = sessionToken ? (
+      <button type="button" className={showSigning ? 'btn portalSignOutBtn' : 'btn'} onClick={signOut}>Sign out</button>
+    ) : null
+    const isCurrent = () => isRenderedSessionCurrent() && currentCanaryRoute.current === canaryRoute
+    return (
+      <PortalLayout
+        config={portalConfig}
+        wide={showSigning}
+        useCustomCanvas={!sessionToken || portalConfig.portal_background_on_signed_in !== false}
+        subtitle={sessionLabel}
+        headerActions={showSigning ? exitButton : null}
+      >
+        {unavailable ? (
+          <section className="portalSignLinkMessage" aria-labelledby="canary-link-title">
+            <h2 id="canary-link-title">
+              {amended ? 'This signing request was replaced'
+                : requestStatus === 'voided' ? 'This signing request was cancelled'
+                : requestStatus === 'expired' ? 'This signing request has expired'
+                : 'id' in canaryRoute && !sessionToken ? 'Open your signing email to continue'
+                : 'This signing link is no longer available'}
+            </h2>
+            <p>Open the latest signing email from the sender. If you did not receive a new link or it still does not work, contact the sender for help.</p>
+            <div className="portalSignControls">
+              <button type="button" className="btn" onClick={() => backFromCanarySign(false)}>Back to portal</button>
+              {exitButton}
+            </div>
+          </section>
+        ) : canaryIssue === 'retry' || (canaryRoute.kind !== 'exchange' && sessionUnavailable && !showSigning) ? (
+          <section className="portalSignLinkMessage">
+            <h2>Could not open the signing request</h2>
+            <p>Please try again. If the problem continues, contact the sender.</p>
+            <div className="portalSignControls">
+              <button type="button" className="btn primary" onClick={() => {
+                setCanaryIssue(null)
+                setCanaryRetry((value) => value + 1)
+                if (sessionUnavailable && sessionToken) void refreshSession(sessionToken).catch(() => {})
+              }}>Try again</button>
+              <button type="button" className="btn" onClick={() => backFromCanarySign(false)}>Back to portal</button>
+              {exitButton}
+            </div>
+          </section>
+        ) : canaryRoute.kind === 'home' ? (
+          <section className="portalSignLinkMessage">
+            {(() => {
+              const remembered = canaryResult?.token === sessionToken && canaryResult.signing.id === canaryRoute.id
+                ? canaryResult.signing : null
+              const finished = signingIsFinished(remembered)
+              const declined = finished && (
+                (remembered?.status || '').toLowerCase() === 'declined' ||
+                (remembered?.recipient_status || '').toLowerCase() === 'declined'
+              )
+              return (
+                <>
+                  <h2>{declined ? 'Signing declined' : finished ? 'Signing complete' : 'Signing request'}</h2>
+                  <p>
+                    {declined
+                      ? 'Your decline was recorded. You can open the request again if you need the details.'
+                      : finished
+                        ? 'Your signature has been recorded. You can open the request again to download the signed document.'
+                        : 'This link opens a specific signing request. You can return to it while this session is active.'}
+                  </p>
+                  <div className="portalSignControls">
+                    <button type="button" className="btn primary" onClick={() => navigateCanary({ kind: 'request', id: canaryRoute.id })}>
+                      {declined ? 'View the request' : finished ? 'View the signed document' : 'Return to signing request'}
+                    </button>
+                    {exitButton}
+                  </div>
+                </>
+              )
+            })()}
+          </section>
+        ) : showSigning && activeCanarySign ? (
+          <>
+            {sessionUnavailable ? <div className="notice portalSignControls" role="status">
+              Your session could not be checked. Your work has been kept in this tab.
+              <button type="button" className="btn" onClick={() => void refreshSession(sessionToken).catch(() => {})}>
+                Retry session check
+              </button>
+            </div> : null}
+            <PortalCanarySignPanel
+              key={`${sessionEpoch.current}:${activeCanarySign.id}:${activeCanarySign.recipient_id}`}
+              signing={activeCanarySign}
+              portalToken={sessionToken}
+              previewMode={staffPreview}
+              isSessionCurrent={isCurrent}
+              onSigningUpdated={(next) => {
+                if (!isCurrent() || next.id !== activeCanarySign.id || next.recipient_id !== activeCanarySign.recipient_id) return
+                updateCanaryResult(sessionToken, next)
+                if (signingIsFinished(next)) {
+                  rememberFinishedSigning(next)
+                  if (portalAudience === 'client') void loadClientActions(sessionToken)
+                }
+              }}
+              onBack={() => backFromCanarySign()}
+            />
+          </>
+        ) : <p className="muted portalSignLinkMessage" role="status">Opening signature…</p>}
+      </PortalLayout>
+    )
+  }
+
+  if (portalView.kind === 'unavailable' || (invitation && invitationError)) {
+    const item = portalView.kind === 'unavailable' ? portalView.item : invitation?.kind
+    const retry = Boolean(invitation && invitationError)
+    return <PortalLayout config={portalConfig} wide={false} useCustomCanvas={!sessionToken || portalConfig.portal_background_on_signed_in !== false}>
+      <section className="portalSignLinkMessage" aria-labelledby="portal-document-link-title">
+        <h2 id="portal-document-link-title">
+          {retry ? `Could not open the ${item}` : `This ${item} link is no longer available`}
+        </h2>
+        <p>{retry ? 'Please try again. If the problem continues, contact the sender.'
+          : `Open the latest ${item} email from the sender. If you did not receive a new link or it still does not work, contact your solicitor.`}</p>
+        <div className="portalSignControls">
+          {retry && <button className="btn primary" type="button" onClick={() => {
+            setInvitationError(false)
+            setInvitationRetry((value) => value + 1)
+          }}>Try again</button>}
+          <button className="btn" type="button" onClick={() => {
+            setInvitation(null)
+            setInvitationError(false)
+            navigatePortal({ kind: 'home' }, 'replace')
+          }}>Back to portal</button>
+        </div>
+      </section>
+    </PortalLayout>
+  }
+
+  if (previewExchangeBusy || invitation) {
     // Match destination chrome: avoid flashing login branding when signed-in canvas is off.
     const exchangeUsesCustomCanvas =
       !sessionToken || portalConfig.portal_background_on_signed_in !== false
     return (
       <PortalLayout config={portalConfig} wide={false} useCustomCanvas={exchangeUsesCustomCanvas}>
         <div className="muted" style={{ marginTop: 12 }}>
-          {canaryExchangeBusy
-            ? 'Opening signature…'
-            : formExchangeBusy
+          {invitation?.kind === 'form'
               ? 'Opening form…'
-              : quoteExchangeBusy
+              : invitation?.kind === 'quote'
                 ? 'Opening quote…'
                 : 'Opening preview…'}
         </div>
@@ -1276,7 +1521,7 @@ export default function PortalPage() {
       <PortalLayout config={portalConfig} wide={false} subtitle="Sign in with your access code.">
         {staffPreview ? (
           <div className="notice portalStaffPreviewBanner">
-            Staff preview — choose a contact from the matter Portal panel, or sign in manually with an access code.
+            Staff preview - choose a contact from the matter Portal panel, or sign in manually with an access code.
           </div>
         ) : null}
 
@@ -1382,14 +1627,6 @@ export default function PortalPage() {
     )
   }
 
-  const files = browse?.files ?? []
-  const subfolders = browse?.subfolders ?? []
-  const browseBreadcrumb = browse?.breadcrumb ?? []
-  const currentFolderTitle =
-    browseBreadcrumb.length > 0
-      ? decodeFolderPathSegment(browseBreadcrumb[browseBreadcrumb.length - 1])
-      : portalGrantFolderLabel(activeGrant?.folder_label)
-
   const scopedClientActions: PortalClientActionsOut | null = (() => {
     if (!clientActions || !activeCaseId || activeGrantId) return null
     const filter = (items: PortalClientActionItemOut[]) => items.filter((a) => a.case_id === activeCaseId)
@@ -1407,42 +1644,27 @@ export default function PortalPage() {
         scopedClientActions.inactive.length > 0),
   )
 
+  function backToMatter(caseId = activeCaseId) {
+    returnToPortalView(caseId ? { kind: 'matter', caseId } : { kind: 'home' })
+  }
+
   async function openClientAction(item: PortalClientActionItemOut) {
     const token = sessionToken.trim()
     const isCurrent = captureSession(token)
     if (!token) return
     setErr(null)
-    if (item.case_id) {
-      setActiveCaseId(item.case_id)
-      setActiveGrantId(null)
-      setBrowse(null)
-      setBrowseSubfolder('')
-    }
     try {
       if (item.kind === 'quote') {
-        const existing = pendingQuoteDeliveries.find((q) => q.id === item.id)
-        if (existing) {
-          setQuoteDelivery(existing)
-        } else {
-          const q = await sessionFetch<PortalQuoteDeliveryViewOut>(`/portal/quote-deliveries/${item.id}`, {
-            portalToken: token,
-          })
-          if (!isCurrent()) return
-          setQuoteDelivery(q)
-        }
+        setQuoteDelivery(null)
+        navigatePortal({ kind: 'quote', id: item.id, caseId: item.case_id ?? null })
         return
       }
       if (item.kind === 'form') {
-        setActiveFormId(item.id)
+        navigatePortal({ kind: 'form', id: item.id, caseId: item.case_id ?? null })
         return
       }
       if (item.kind === 'canary_sign') {
-        setBusy(true)
-        const signing = await sessionFetch<PortalCanarySignOut>(`/portal/canary-sign/${item.id}`, {
-          portalToken: token,
-        })
-        if (!isCurrent()) return
-        setActiveCanarySign(signing)
+        navigateCanary({ kind: 'request', id: item.id }, true)
         return
       }
       if (item.kind === 'docusign') {
@@ -1484,7 +1706,6 @@ export default function PortalPage() {
     items: PortalClientActionItemOut[],
   ) {
     if (items.length === 0) return null
-    const showStatusBadge = bucket === 'inactive'
     return (
       <ul className="portalActionList">
         {items.map((item) => {
@@ -1498,18 +1719,18 @@ export default function PortalPage() {
                 onClick={() => void openClientAction(item)}
               >
                 <span className="portalActionRowMain">
-                  {showStatusBadge ? (
+                  {bucket !== 'outstanding' ? (
                     <span className={actionStatusBadgeClass(bucket, item.status)}>
-                      {actionStatusLabel(bucket, item.status)}
+                      {actionOutcome(item) || actionStatusLabel(bucket, item.status)}
                     </span>
                   ) : null}
                   <span className={actionKindBadgeClass(item)}>{actionKindLabel(item)}</span>
                   <span className="portalActionRowTitleBlock">
                     <span className="portalActionRowTitle">{item.title}</span>
-                    {when ? (
-                      <span className="muted portalActionRowWhen">
-                        {bucket === 'complete' ? `Completed ${when}` : when}
-                      </span>
+                    {bucket === 'outstanding' ? (
+                      <span className="muted portalActionRowWhen">Click here to complete</span>
+                    ) : bucket === 'complete' && when ? (
+                      <span className="muted portalActionRowWhen">Completed {when}</span>
                     ) : null}
                   </span>
                 </span>
@@ -1650,9 +1871,16 @@ export default function PortalPage() {
       useCustomCanvas={portalConfig.portal_background_on_signed_in !== false}
       subtitle={recoveryNeeded ? "Session expired or access changed" : contactName ? `Signed in as ${contactName}` : null}
       headerActions={
-        <button type="button" className="btn portalSignOutBtn" onClick={signOut}>
-          Sign out
-        </button>
+        <>
+          {portalAudience === 'client' && portalView.kind !== 'settings' && sessionToken && verifiedSessionToken === sessionToken && !recoveryNeeded ? (
+            <button type="button" className="btn" onClick={() => navigatePortal({ kind: 'settings' })}>
+              Notification settings
+            </button>
+          ) : null}
+          <button type="button" className="btn portalSignOutBtn" onClick={signOut}>
+            Sign out
+          </button>
+        </>
       }
     >
       {recoveryNeeded ? <div className="notice" role="alert">
@@ -1671,122 +1899,38 @@ export default function PortalPage() {
 
         {staffPreview ? (
           <div className="notice portalStaffPreviewBanner" style={{ marginTop: 12 }}>
-            Staff preview — viewing as {contactName}. This is what this contact sees in the portal.
+            Staff preview - viewing as {contactName}. This is what this contact sees in the portal.
           </div>
         ) : null}
 
-        {quoteDelivery ? (
-          <div className="portalQuotePanel card" style={{ marginTop: 16, padding: 16 }}>
-            <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  const caseId = quoteDelivery.case_id
-                  setQuoteDelivery(null)
-                  setQuotePreviewFailed(false)
-                  setQuoteDeclineOpen(false)
-                  setQuoteDeclineReason('')
-                  if (caseId) setActiveCaseId(caseId)
-                }}
-              >
-                ← Back
-              </button>
-              <h2 style={{ margin: 0, flex: 1, fontSize: 18 }}>Quote</h2>
-            </div>
-            <div className="listTitle">{quoteDelivery.original_filename}</div>
-            <p className="muted" style={{ marginBottom: 12 }}>{quoteStatusMessage(quoteDelivery)}</p>
-            {quoteDelivery.portal_pdf_available && sessionToken.trim() ? (
-              <div style={{ marginBottom: 16 }}>
-                <PortalQuotePdfViewer
-                  fetchUrl={quoteDeliveryFileUrl(quoteDelivery.id, false)}
-                  portalToken={sessionToken}
-                  title={quoteDelivery.original_filename}
-                  onPreviewStateChange={(s) => {
-                    if (!s.loading) setQuotePreviewFailed(Boolean(s.error))
-                  }}
-                />
-              </div>
-            ) : (
-              <p className="muted" style={{ marginTop: 0, marginBottom: 16 }}>
-                Download the quote to view it in Word, Google Docs, or your device&apos;s files app. Review the
-                downloaded file before accepting.
-              </p>
-            )}
-            {quoteDelivery.can_respond && quotePreviewFailed ? (
-              <p className="muted" style={{ marginTop: 0, marginBottom: 12, fontSize: 13 }}>
-                Preview could not be shown. Download the quote, review it, then accept if you are happy to proceed.
-              </p>
-            ) : null}
-            {quoteDelivery.can_respond && !quoteDeclineOpen ? (
-              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className={quotePreviewFailed ? 'btn primary' : 'btn'}
-                  onClick={() => void downloadQuoteFile()}
-                >
-                  Download
-                </button>
-                <button
-                  type="button"
-                  className={quotePreviewFailed ? 'btn' : 'btn primary'}
-                  disabled={quoteRespondBusy}
-                  onClick={() => void respondToQuote(true)}
-                >
-                  Accept quote
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={quoteRespondBusy}
-                  onClick={() => setQuoteDeclineOpen(true)}
-                >
-                  Decline
-                </button>
-              </div>
-            ) : quoteDelivery.can_respond && quoteDeclineOpen ? (
-              <div className="stack" style={{ gap: 8 }}>
-                <label className="field">
-                  <span>Reason for declining (optional)</span>
-                  <textarea
-                    className="input"
-                    rows={3}
-                    value={quoteDeclineReason}
-                    onChange={(e) => setQuoteDeclineReason(e.target.value)}
-                  />
-                </label>
-                <div className="row" style={{ gap: 8 }}>
-                  <button
-                    type="button"
-                    className="btn primary"
-                    disabled={quoteRespondBusy}
-                    onClick={() => void respondToQuote(false)}
-                  >
-                    {quoteRespondBusy ? 'Submitting…' : 'Submit decline'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={quoteRespondBusy}
-                    onClick={() => {
-                      setQuoteDeclineOpen(false)
-                      setQuoteDeclineReason('')
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                <button type="button" className="btn" onClick={() => void downloadQuoteFile()}>
-                  Download
-                </button>
-              </div>
-            )}
-          </div>
+        {sessionToken !== verifiedSessionToken && !recoveryNeeded ? (
+          <p role="status" className="portalSignLinkMessage">Checking your portal session…</p>
+        ) : quoteDelivery ? (
+          <PortalQuotePanel
+            quote={quoteDelivery}
+            portalToken={sessionToken}
+            previewUrl={quoteDeliveryFileUrl(quoteDelivery.id, false)}
+            sessionBlocked={recoveryNeeded}
+            previewMode={staffPreview}
+            onBack={() => backToMatter(quoteDelivery.case_id ?? activeCaseId)}
+            onDownload={downloadQuoteFile}
+            onRespond={(accepted, reason) => respondToApproval(quoteDelivery.id, accepted, reason)}
+          />
+        ) : activeQuoteId ? (
+          <section className="portalSignLinkMessage">
+            {quoteLoadFailed ? <>
+              <h2>Could not open this quote</h2>
+              <p>Try again or contact your solicitor if the quote is no longer available.</p>
+              <button className="btn primary" type="button" onClick={() => {
+                setQuoteLoadFailed(false)
+                setQuoteLoadRetry((value) => value + 1)
+              }}>Try again</button>
+              <button className="btn" type="button" onClick={() => backToMatter()}>Back to matter</button>
+            </> : <p role="status">Opening quote…</p>}
+          </section>
         ) : activeFormId ? (
           <PortalFormFillPanel
+            key={activeFormId}
             submissionId={activeFormId}
             portalToken={sessionToken}
             previewMode={staffPreview}
@@ -1794,12 +1938,11 @@ export default function PortalPage() {
             isSessionCurrent={isRenderedSessionCurrent}
             recoveryDraft={contactId && draft.current?.contactId === contactId ? draft.current : null}
             onDraftChange={(next) => { if (isRenderedSessionCurrent()) draft.current = next }}
-            onBack={() => setActiveFormId(null)}
+            onBack={() => backToMatter()}
+            backLabel={activeCaseId ? 'Back to matter' : 'Back to portal'}
             onSubmitted={() => {
               if (!isRenderedSessionCurrent()) return
-              setActiveFormId(null)
               draft.current = null
-              setInfo('Thank you — your form has been submitted.')
               const token = sessionToken.trim()
               if (token) {
                 void loadPendingForms(token)
@@ -1808,37 +1951,12 @@ export default function PortalPage() {
               }
             }}
           />
-        ) : activeCanarySign ? (
-          <PortalCanarySignPanel
-            signing={activeCanarySign}
+        ) : portalView.kind === 'settings' ? (
+          <PortalNotificationSettings
             portalToken={sessionToken}
             previewMode={staffPreview}
-            onSigningUpdated={(next) => { if (isRenderedSessionCurrent()) setActiveCanarySign(next) }}
-            onBack={() => setActiveCanarySign(null)}
-            onCompleted={(next) => {
-              if (!isRenderedSessionCurrent()) return
-              const done = (next.status || '').toLowerCase() === 'completed' || Boolean(next.has_signed_document)
-              setInfo(
-                done
-                  ? 'Thank you — your signature has been submitted. You can download the signed document below.'
-                  : 'Thank you — your signature has been submitted. Waiting for remaining signers before the final document is issued.',
-              )
-              const token = sessionToken.trim()
-              if (token) {
-                void loadClientActions(token)
-                if (activeGrantId) void loadBrowse(activeGrantId, browseSubfolder, token)
-              }
-            }}
-            onDeclined={() => {
-              if (!isRenderedSessionCurrent()) return
-              setActiveCanarySign(null)
-              setInfo('Your decline has been recorded.')
-              const token = sessionToken.trim()
-              if (token) {
-                void loadClientActions(token)
-                if (activeGrantId) void loadBrowse(activeGrantId, browseSubfolder, token)
-              }
-            }}
+            isSessionCurrent={isRenderedSessionCurrent}
+            onBack={() => void backToAllMatters()}
           />
         ) : !activeCaseId && !activeGrantId ? (
           <div className="portalPage">
@@ -1859,6 +1977,8 @@ export default function PortalPage() {
                   </section>
                 ) : null}
               </>
+            ) : !portalItemsReady ? (
+              <p className="muted portalEmptyState" role="status">Loading your matters…</p>
             ) : (
               <div className="muted portalEmptyState">
                 Nothing has been shared with you yet. When your solicitor shares documents, quotes, or forms, they will
@@ -1866,13 +1986,21 @@ export default function PortalPage() {
               </div>
             )}
           </div>
+        ) : activeCaseId && !activeGrantId && !activeMatter && activeCaseId !== previewFocusCaseId ? (
+          <section className="portalSignLinkMessage" aria-labelledby="portal-matter-state">
+            {portalItemsReady ? <>
+              <h2 id="portal-matter-state">This matter is not available</h2>
+              <p>If you expected to see it, contact your solicitor.</p>
+              <button type="button" className="btn" onClick={() => void backToAllMatters()}>All matters</button>
+            </> : <h2 id="portal-matter-state" role="status">Opening matter…</h2>}
+          </section>
         ) : activeCaseId && !activeGrantId ? (
           <div className="portalPage">
             <header className="portalPageHeader">
               <button type="button" className="btn portalBackBtn" onClick={() => void backToAllMatters()}>
                 ← All matters
               </button>
-              <h2 className="portalPageTitle">{activeMatter?.caseTitle ?? 'Matter'}</h2>
+              <h2 ref={matterHeading} tabIndex={-1} className="portalPageTitle">{activeMatter?.caseTitle ?? 'Matter'}</h2>
             </header>
             {renderYourActions()}
             {activeMatter && activeMatter.grants.length > 0 ? (
@@ -1892,7 +2020,7 @@ export default function PortalPage() {
                       <div className="portalFolderCardMain">
                         <div className="listTitle">{portalGrantFolderLabel(g.folder_label)}</div>
                         <div className="muted portalFolderMeta">
-                          {g.can_download ? 'View & download' : 'View'}
+                          {g.can_download ? 'View & download' : g.can_upload ? 'Upload only' : 'Access restricted'}
                           {g.can_upload ? ' · Upload allowed' : ''}
                           {(g.new_file_count ?? 0) > 0
                             ? ` · ${g.new_file_count === 1 ? '1 new file' : `${g.new_file_count} new files`}`
@@ -1916,123 +2044,23 @@ export default function PortalPage() {
             ) : null}
           </div>
         ) : (
-          <div className="portalPage">
-            <header className="portalPageHeader">
-              <div className="portalPageHeaderTop">
-                <button type="button" className="btn portalBackBtn" onClick={() => void backToFolderList()}>
-                  ← Folders
-                </button>
-                <div className="portalPageToolbar">
-                  {activeGrant?.can_download && (files.length > 0 || subfolders.length > 0) ? (
-                    <button type="button" className="btn" disabled={busy} onClick={() => void downloadAllFiles()}>
-                      Download all
-                    </button>
-                  ) : null}
-                  {activeGrant?.can_upload ? (
-                    <label className="btn primary" style={{ cursor: uploadBusy ? 'wait' : 'pointer' }}>
-                      {uploadBusy ? 'Uploading…' : 'Upload files'}
-                      <input
-                        type="file"
-                        multiple
-                        hidden
-                        disabled={uploadBusy}
-                        onChange={(e) => {
-                          void uploadFiles(e.target.files)
-                          e.target.value = ''
-                        }}
-                      />
-                    </label>
-                  ) : null}
-                </div>
-              </div>
-              <h2 className="portalPageTitle">{currentFolderTitle}</h2>
-              {activeMatter ? <p className="portalPageContext">{activeMatter.caseTitle}</p> : null}
-            </header>
-
-            {browseBreadcrumb.length > 0 ? (
-              <div className="portalBreadcrumb muted">
-                <button type="button" className="btnLink" onClick={() => navigateBreadcrumb(-1)}>
-                  {portalGrantFolderLabel(activeGrant?.folder_label) || 'Root'}
-                </button>
-                {browseBreadcrumb.map((part, idx) => (
-                  <span key={`${part}-${idx}`} className="portalBreadcrumbPart">
-                    <span aria-hidden>/</span>
-                    {idx === browseBreadcrumb.length - 1 ? (
-                      <span>{decodeFolderPathSegment(part)}</span>
-                    ) : (
-                      <button type="button" className="btnLink" onClick={() => navigateBreadcrumb(idx)}>
-                        {decodeFolderPathSegment(part)}
-                      </button>
-                    )}
-                  </span>
-                ))}
-              </div>
-            ) : null}
-
-            {busy && !browse ? <div className="muted">Loading…</div> : null}
-
-            <div className="table portalFilesTable">
-              <div className="tr th" style={{ gridTemplateColumns: PORTAL_FILES_GRID }}>
-                <div className="thCell portalFilesTableIconCol" aria-hidden />
-                <div className="thCell">Name</div>
-                <div className="thCell portalFilesTableSizeCol">Size</div>
-                <div className="thCell portalFilesTableActionsCol">Actions</div>
-              </div>
-              {subfolders.map((name) => (
-                <div
-                  key={`dir-${name}`}
-                  className="tr rowbtn portalFilesTableRow"
-                  style={{ gridTemplateColumns: PORTAL_FILES_GRID }}
-                  onClick={() => navigateToSubfolder(name)}
-                >
-                  <div className="td portalFilesTableIconCol">
-                    <span className="docsTypeIcon" aria-hidden>
-                      📁
-                    </span>
-                  </div>
-                  <div className="td">{decodeFolderPathSegment(name)}</div>
-                  <div className="td muted portalFilesTableSizeCol">—</div>
-                  <div className="td muted portalFilesTableActionsCol">Open</div>
-                </div>
-              ))}
-              {files.map((f) => (
-                <div key={f.id} className="tr portalFilesTableRow" style={{ gridTemplateColumns: PORTAL_FILES_GRID }}>
-                  <div className="td portalFilesTableIconCol">
-                    <span className="docsTypeIcon" aria-hidden>
-                      <DocMimeIcon mime={f.mime_type} filename={f.original_filename} />
-                    </span>
-                  </div>
-                  <div className="td portalFilesTableName">
-                    {f.original_filename}
-                    {uploadScanLabel(f) ? <span role="status"> — {uploadScanLabel(f)}</span> : null}
-                    {f.is_new ? (
-                      <span className="portalNewBadge portalNewBadge--inline" title="New since last visit">
-                        New
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="td muted portalFilesTableSizeCol">{formatBytes(f.size_bytes)}</div>
-                  <div className="td portalFilesTableActions">
-                    {activeGrant?.can_download ? (
-                      <>
-                        <button type="button" className="btn" disabled={uploadIsUnavailable(f)} onClick={() => void openFile(f)}>
-                          Open
-                        </button>
-                        <button type="button" className="btn" disabled={uploadIsUnavailable(f)} onClick={() => void downloadFile(f)}>
-                          Download
-                        </button>
-                      </>
-                    ) : (
-                      '—'
-                    )}
-                  </div>
-                </div>
-              ))}
-              {!busy && subfolders.length === 0 && files.length === 0 ? (
-                <div className="muted portalEmptyState">No files in this folder yet.</div>
-              ) : null}
-            </div>
-          </div>
+          <PortalSharedFolder
+            key={`${sessionEpoch.current}:${activeGrantId}:${browseSubfolder}`}
+            grant={activeGrant}
+            grantId={activeGrantId!}
+            subfolder={browseSubfolder}
+            browse={browse}
+            matterTitle={activeMatter?.caseTitle}
+            busy={busy || folderLoading}
+            uploadBusy={uploadBusy}
+            onBackToFolders={backToFolderList}
+            onNavigateToSubfolder={navigateToSubfolder}
+            onNavigateBreadcrumb={navigateBreadcrumb}
+            onOpenFile={openFile}
+            onDownloadFile={downloadFile}
+            onDownloadAll={downloadAllFiles}
+            onUploadFiles={uploadFiles}
+          />
         )}
     </PortalLayout>
   )

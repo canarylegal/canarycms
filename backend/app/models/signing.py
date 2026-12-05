@@ -1,4 +1,4 @@
-"""SQLAlchemy models — signing domain."""
+"""SQLAlchemy models - signing domain."""
 from __future__ import annotations
 
 import enum

@@ -1,0 +1,24 @@
+.caseCanarySignAction [aria-disabled='true'] {
+  cursor: default;
+  color: var(--muted);
+}
+
+.caseCanarySignAction__menuItem {
+  width: 100%;
+  display: block;
+  text-align: left;
+  font: inherit;
+  border: 0;
+  background: transparent;
+}
+
+.caseCanarySignAction__menuItem:focus-visible {
+  outline-offset: -2px;
+}
+
+.caseCanarySignAction__reason {
+  display: block;
+  padding: 0 12px 8px;
+  max-width: 230px;
+  font-size: 0.85rem;
+}

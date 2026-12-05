@@ -1,4 +1,4 @@
-"""Staff support tickets and bug reports — e-mailed to the configured support inbox."""
+"""Staff support tickets and bug reports - e-mailed to the configured support inbox."""
 
 from __future__ import annotations
 
@@ -77,8 +77,8 @@ def submit_support_ticket(
         f"From: {display} <{user.email}>\n"
         f"User id: {user.id}\n"
         f"Initials: {user.initials}\n"
-        f"Job title: {(user.job_title or '').strip() or '—'}\n"
-        f"Phone: {phone or '—'}\n"
+        f"Job title: {(user.job_title or '').strip() or '-'}\n"
+        f"Phone: {phone or '-'}\n"
         f"Urgency: {urgency}/5 ({urgency_label})\n\n"
         f"Subject: {subject}\n\n"
         f"{message}\n"

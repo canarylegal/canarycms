@@ -687,7 +687,7 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
           return
         }
       } catch {
-        /* fall through — server will reject if balances are non-zero */
+        /* fall through - server will reject if balances are non-zero */
       }
       const ok = await askConfirm({
         title: 'Close matter',
@@ -978,11 +978,14 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
           <div className="taskColourLegend" aria-label="Task row colours">
             <span className="taskColourLegendItem">
               <span className="taskColourSwatch taskColourSwatch--overdue" aria-hidden />
-              Red tint — overdue
+              Red tint - overdue
             </span>
             <span className="taskColourLegendItem">
               <span className="taskColourSwatch taskColourSwatch--done" aria-hidden />
-              Green tint — completed
+              Green tint - completed
+            </span>
+            <span className="taskColourLegendHint">
+              Click a task name to edit it. Double-click a row to edit it as well.
             </span>
           </div>
           <TasksTable

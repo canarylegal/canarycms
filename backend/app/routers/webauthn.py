@@ -84,7 +84,7 @@ def _expected_origin(request: Request) -> str:
             pass
     raise HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
-        detail="Missing Origin header — WebAuthn requires a browser origin.",
+        detail="Missing Origin header - WebAuthn requires a browser origin.",
     )
 
 

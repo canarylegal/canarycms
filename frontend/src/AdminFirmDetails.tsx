@@ -353,7 +353,7 @@ export function AdminFirmDetails({ token }: { token: string }) {
             <div style={{ fontWeight: 600, marginTop: 4 }}>Portal background image</div>
             <div className="muted" style={{ fontSize: 13, marginBottom: 4 }}>
               Optional full-bleed image (PNG, JPEG, or WebP, max 5 MB). Used only when no solid background colour is
-              set — a chosen colour always wins over the image.
+              set - a chosen colour always wins over the image.
             </div>
             {row.portal_background_configured ? (
               <div className="stack" style={{ gap: 8 }}>
@@ -425,7 +425,7 @@ export function AdminFirmDetails({ token }: { token: string }) {
                 <span style={{ fontWeight: 600 }}>Also show this background after login</span>
                 <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
                   When ticked, the login background image (and any colour / font settings) also apply on the signed-in
-                  portal. When unticked, only the login screen uses them — after sign-in the portal uses Canary’s
+                  portal. When unticked, only the login screen uses them - after sign-in the portal uses Canary’s
                   default chrome.
                   {!row.portal_background_configured ? ' Upload a background image first.' : ''}
                 </div>
@@ -662,7 +662,7 @@ export function AdminFirmDetails({ token }: { token: string }) {
             </button>
           </div>
         )}
-        {/* Phase 4 stub slot — mounts only if firm bundle exports AdminPage */}
+        {/* Phase 4 stub slot - mounts only if firm bundle exports AdminPage */}
         <FirmModuleAdminPageSlot token={token} />
       </div>
     </div>

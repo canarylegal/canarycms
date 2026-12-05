@@ -129,7 +129,7 @@ def sync_firm_assets_from_seed(db: Session) -> int:
     """Seed missing firm branding slots from package assets. Returns count seeded."""
     seed_dir = _seed_dir_from_env()
     if seed_dir is None:
-        log.info("FIRM_ASSETS_SEED_DIR unset or missing — skipping firm asset seed.")
+        log.info("FIRM_ASSETS_SEED_DIR unset or missing - skipping firm asset seed.")
         return 0
 
     owner = _first_admin(db)

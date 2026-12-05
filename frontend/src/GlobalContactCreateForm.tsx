@@ -225,7 +225,7 @@ export function ContactPersonOrgAddressFields({
             if (next) setTitleOpen(false)
           }}
           disabled={busy}
-          placeholder="— select —"
+          placeholder="- select -"
         />
       )}
       {effectiveType === 'person' ? (
@@ -242,7 +242,7 @@ export function ContactPersonOrgAddressFields({
                 if (next) setTypeOpen(false)
               }}
               disabled={busy}
-              placeholder="—"
+              placeholder="-"
             />
           </div>
           <label className="field" style={{ flex: 1, minWidth: 0 }}>

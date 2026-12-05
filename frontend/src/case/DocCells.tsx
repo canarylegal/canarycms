@@ -69,7 +69,7 @@ export function DocFolderIcon({ shared = false }: { shared?: boolean }) {
         <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" className="docsFolderIconSvg docsSharedFolderIconSvg">
           <path fill="#f0b429" d="M3 7.5V19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-7.2L9.6 5H5a2 2 0 0 0-2 2v.5z" />
           <path fill="#e07b1a" d="M3 7.5h6.4L9.6 5H5a2 2 0 0 0-2 2v.5z" />
-          {/* Badge — bottom-right corner of folder */}
+          {/* Badge - bottom-right corner of folder */}
           <circle cx="18.4" cy="18.4" r="5.35" fill="#fff" />
           {/* Conventional share glyph (opens to the right), centred in badge */}
           <g transform="translate(18.4 18.4)">
@@ -134,11 +134,11 @@ function quotePortalStatusLabel(d: QuotePortalDeliverySummary): string {
     case 'pending':
       return `Awaiting ${d.contact_name}`
     case 'accepted':
-      return `Accepted — ${d.contact_name}`
+      return `Accepted - ${d.contact_name}`
     case 'declined':
-      return d.decline_reason ? `Declined — ${d.contact_name}` : `Declined — ${d.contact_name}`
+      return d.decline_reason ? `Declined - ${d.contact_name}` : `Declined - ${d.contact_name}`
     case 'superseded':
-      return 'Superseded — re-send if needed'
+      return 'Superseded - re-send if needed'
     default:
       return d.status
   }
@@ -147,36 +147,36 @@ function quotePortalStatusLabel(d: QuotePortalDeliverySummary): string {
 function docusignStatusLabel(d: DocusignSigningRequestOut): string {
   switch (d.status) {
     case 'pending':
-      return 'DocuSign — awaiting signature'
+      return 'DocuSign - awaiting signature'
     case 'completed':
-      return 'DocuSign — signed'
+      return 'DocuSign - signed'
     case 'declined':
-      return 'DocuSign — declined'
+      return 'DocuSign - declined'
     case 'voided':
-      return 'DocuSign — voided'
+      return 'DocuSign - voided'
     case 'expired':
-      return 'DocuSign — expired'
+      return 'DocuSign - expired'
     case 'error':
-      return d.status_detail ? `DocuSign — error: ${d.status_detail}` : 'DocuSign — error'
+      return d.status_detail ? `DocuSign - error: ${d.status_detail}` : 'DocuSign - error'
     default:
-      return `DocuSign — ${d.status}`
+      return `DocuSign - ${d.status}`
   }
 }
 
 function canarySignStatusLabel(d: CanarySignSigningRequestOut): string {
   switch (d.status) {
     case 'pending':
-      return 'Canary Sign — outstanding'
+      return 'Canary Sign - outstanding'
     case 'completed':
-      return 'Canary Sign — complete'
+      return 'Canary Sign - complete'
     case 'declined':
-      return 'Canary Sign — declined'
+      return 'Canary Sign - declined'
     case 'voided':
-      return 'Canary Sign — cancelled'
+      return 'Canary Sign - cancelled'
     case 'expired':
-      return 'Canary Sign — expired'
+      return 'Canary Sign - expired'
     default:
-      return `Canary Sign — ${d.status}`
+      return `Canary Sign - ${d.status}`
   }
 }
 

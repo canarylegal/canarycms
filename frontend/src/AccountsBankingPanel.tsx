@@ -469,7 +469,7 @@ export function AccountsBankingPanel({
               {lines.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="muted">
-                    No statement lines — import a CSV/OFX.
+                    No statement lines - import a CSV/OFX.
                   </td>
                 </tr>
               ) : null}
@@ -547,7 +547,7 @@ export function AccountsBankingPanel({
         <ul style={{ margin: 0, paddingLeft: 18 }}>
           {recons.map((r) => (
             <li key={r.id}>
-              {r.period_end_date} — {r.status} — diff {pence(r.difference_pence)}{' '}
+              {r.period_end_date} - {r.status} - diff {pence(r.difference_pence)}{' '}
               {r.status === 'draft' ? (
                 <button type="button" className="btn" disabled={busy} onClick={() => void approveRecon(r.id)}>
                   Approve
@@ -559,7 +559,7 @@ export function AccountsBankingPanel({
         <ul style={{ margin: 0, paddingLeft: 18 }}>
           {eoms.map((e) => (
             <li key={e.id}>
-              {e.period_end_date} — {e.filename}{' '}
+              {e.period_end_date} - {e.filename}{' '}
               <button type="button" className="btn" onClick={() => void downloadEom(e.id, e.filename)}>
                 Download
               </button>
@@ -602,7 +602,7 @@ export function AccountsBankingPanel({
         <ul style={{ margin: 0, paddingLeft: 18 }}>
           {journals.slice(0, 20).map((j) => (
             <li key={j.id}>
-              {pence(j.amount_pence)} — {j.description} ({j.from_case_id.slice(0, 8)} → {j.to_case_id.slice(0, 8)})
+              {pence(j.amount_pence)} - {j.description} ({j.from_case_id.slice(0, 8)} → {j.to_case_id.slice(0, 8)})
             </li>
           ))}
         </ul>

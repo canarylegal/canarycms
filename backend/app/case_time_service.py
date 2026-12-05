@@ -73,7 +73,7 @@ def format_time_invoice_description(entry: CaseTimeEntry) -> str:
     tenths = entry.duration_minutes // TIME_UNIT_MINUTES
     hrs = tenths / 10
     hrs_label = f"{hrs:g}" if hrs == int(hrs) else f"{hrs:.1f}"
-    desc = f"{entry.work_date.isoformat()} — {entry.description.strip()} ({hrs_label} hr)"
+    desc = f"{entry.work_date.isoformat()} - {entry.description.strip()} ({hrs_label} hr)"
     if len(desc) > 500:
         return desc[:497] + "..."
     return desc

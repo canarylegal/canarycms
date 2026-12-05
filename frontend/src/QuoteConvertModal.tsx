@@ -110,7 +110,7 @@ export function QuoteConvertModal({ token, quoteCase, users, onClose, onConverte
         if (!ok) return
       }
     } catch {
-      /* proceed — server will enforce on save if needed */
+      /* proceed - server will enforce on save if needed */
     }
     setPortalEnabled(false)
   }
@@ -200,10 +200,10 @@ export function QuoteConvertModal({ token, quoteCase, users, onClose, onConverte
             open={dropdown.isOpen('head')}
             onOpenChange={(next) => dropdown.setOpen('head', next)}
             disabled={busy}
-            placeholder="— select —"
+            placeholder="- select -"
             emptyMessage={
               matterHeadOptions.length === 0
-                ? 'No matter types available — add them under Admin → Matters.'
+                ? 'No matter types available - add them under Admin → Matters.'
                 : undefined
             }
           />
@@ -216,10 +216,10 @@ export function QuoteConvertModal({ token, quoteCase, users, onClose, onConverte
               open={dropdown.isOpen('sub')}
               onOpenChange={(next) => dropdown.setOpen('sub', next)}
               disabled={busy}
-              placeholder="— select —"
+              placeholder="- select -"
               emptyMessage={
                 matterSubOptions.length === 0
-                  ? 'No sub-types for this matter type — add them under Admin → Matters.'
+                  ? 'No sub-types for this matter type - add them under Admin → Matters.'
                   : undefined
               }
             />

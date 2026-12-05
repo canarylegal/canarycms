@@ -331,7 +331,7 @@ export function AccountantPackBody({ shared, state }: { shared: ReportSectionSha
               {state.packPreview.sections.map((s) => (
                 <tr key={s.key}>
                   <td>{s.label}</td>
-                  <td>{s.row_count ?? (s.key === 'reconcile_doc' ? '—' : '0')}</td>
+                  <td>{s.row_count ?? (s.key === 'reconcile_doc' ? '-' : '0')}</td>
                   <td className="muted">{s.note ?? ''}</td>
                 </tr>
               ))}

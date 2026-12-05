@@ -71,11 +71,11 @@ export function CaseMatterHero({
       <dl className="caseDetailsList caseMatterHeroDetails">
         <div className="caseDetailRow">
           <dt>Client</dt>
-          <dd title={caseDetail.client_name ?? undefined}>{caseDetail.client_name ?? '—'}</dd>
+          <dd title={caseDetail.client_name ?? undefined}>{caseDetail.client_name ?? '-'}</dd>
         </div>
         <div className="caseDetailRow">
           <dt>Fee earner</dt>
-          <dd>{users.find((u) => u.id === caseDetail.fee_earner_user_id)?.display_name ?? '—'}</dd>
+          <dd>{users.find((u) => u.id === caseDetail.fee_earner_user_id)?.display_name ?? '-'}</dd>
         </div>
         {caseDetail.source_name ? (
           <div className="caseDetailRow">

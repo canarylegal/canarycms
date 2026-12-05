@@ -208,7 +208,7 @@ def write_completion_statement_docx(
     # ── Sub-header: matter reference + date ───────────────────────────────────
     matter_line = case_number
     if client_name:
-        matter_line = f"{case_number} — {client_name}"
+        matter_line = f"{case_number} - {client_name}"
     sub_para = doc.add_paragraph()
     sub_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
     sub_run = sub_para.add_run(matter_line)

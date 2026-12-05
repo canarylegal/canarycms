@@ -34,7 +34,7 @@ def normalize_owa_host(url: str) -> str:
 
 
 def owa_origin_for_compose_navigation(owa_base: str | None) -> tuple[str, str]:
-    """OWA host for compose — always the configured base (must match the signed-in OWA session)."""
+    """OWA host for compose - always the configured base (must match the signed-in OWA session)."""
     return owa_origin_and_mail_prefix(owa_base)
 
 
@@ -138,7 +138,7 @@ def extract_item_id_from_graph_message_body(body: dict) -> str:
 
 
 def owa_compose_item_id_from_graph_body(body: dict) -> str:
-    """Item id for OWA deeplinks — must be ``webLink`` ``ItemID`` (REST), not Graph ``id``."""
+    """Item id for OWA deeplinks - must be ``webLink`` ``ItemID`` (REST), not Graph ``id``."""
     return extract_item_id_from_graph_message_body(body)
 
 

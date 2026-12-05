@@ -23,13 +23,13 @@ from app.models.firm_module import FIRM_EXAMPLE_PILOT_SCHEMA
 
 log = logging.getLogger(__name__)
 
-# Published lifecycle event types (versioned contract — do not rename silently).
+# Published lifecycle event types (versioned contract - do not rename silently).
 LIFECYCLE_MATTER_CREATED = "lifecycle.matter.created"
 LIFECYCLE_DOCUMENT_UPLOADED = "lifecycle.document.uploaded"
 LIFECYCLE_MATTER_STATUS_CHANGED = "lifecycle.matter.status_changed"
 LIFECYCLE_MATTER_UPDATED = "lifecycle.matter.updated"  # reserved
 LIFECYCLE_MATTER_CLOSED = "lifecycle.matter.closed"  # reserved alias; use status_changed
-LIFECYCLE_PORTAL_GRANT_CREATED = "lifecycle.portal.grant_created"  # stub — not wired yet
+LIFECYCLE_PORTAL_GRANT_CREATED = "lifecycle.portal.grant_created"  # stub - not wired yet
 
 # Matter statuses excluded from the firm pipeline dashboard (no hard-delete in product).
 _PIPELINE_INACTIVE_STATUSES = frozenset(
@@ -286,7 +286,7 @@ def deliver_lifecycle_event(
             )
         else:
             log.warning(
-                "firm_module %s unknown integration_stub=%s for %s — leaving unprocessed",
+                "firm_module %s unknown integration_stub=%s for %s - leaving unprocessed",
                 module_id,
                 stub,
                 outbox.event_type,
@@ -297,7 +297,7 @@ def deliver_lifecycle_event(
         outbox.processed_at = datetime.now(timezone.utc)
         outbox.error = None
         db.add(outbox)
-    except Exception as exc:  # noqa: BLE001 — record and leave for retry
+    except Exception as exc:  # noqa: BLE001 - record and leave for retry
         outbox.error = str(exc)[:2000]
         db.add(outbox)
         log.exception("firm_module lifecycle delivery failed event=%s", outbox.event_type)

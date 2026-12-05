@@ -27,6 +27,117 @@ from app.timeutil import utcnow
 KINDS = frozenset(("canary_sign_requested", "canary_sign_reminded"))
 log = logging.getLogger(__name__)
 
+# Staff see fixed result codes, never encrypted payloads, bindings, or provider text.
+_STAFF_CODES = frozenset((
+    "transport_unavailable", "transport_disabled_or_unconfigured",
+    "provider_rejected", "transport_outcome_unknown", "stale_attempt",
+    "request_unavailable", "request_inactive", "request_expired", "signing_disabled",
+    "portal_disabled", "recipient_inactive", "recipient_changed", "payload_invalid",
+    "binding_invalid", "invitation_unverified", "document_access_changed",
+    "operator_access_revoked", "operator_cancelled", "waiting_turn",
+))
+
+
+def staff_delivery_history(db, case_id, *, request_id=None):
+    """Fetch at most the two newest mail operations per recipient, with safe metadata only."""
+    outbox = NotificationOutbox
+    filters = [outbox.case_id == case_id, outbox.kind.in_(KINDS)]
+    if request_id is not None:
+        filters.append(outbox.signing_request_id == request_id)
+    else:
+        filters.append(outbox.signing_request_id.in_(
+            select(CanarySignRequest.id).where(CanarySignRequest.case_id == case_id)
+        ))
+    ranked = (
+        select(
+            outbox.id, outbox.signing_request_id, outbox.signing_recipient_id, outbox.kind,
+            outbox.state, outbox.version, outbox.last_code, outbox.created_at,
+            outbox.updated_at, outbox.attempt_id,
+            func.row_number().over(
+                partition_by=(outbox.signing_request_id, outbox.signing_recipient_id),
+                order_by=(outbox.created_at.desc(), outbox.id.desc()),
+            ).label("position"),
+        )
+        .where(*filters)
+        .subquery()
+    )
+    attempt = NotificationAttempt
+    rows = db.execute(
+        select(
+            ranked, attempt.state.label("attempt_state"), attempt.code.label("attempt_code"),
+        )
+        .outerjoin(attempt, (attempt.id == ranked.c.attempt_id) & (attempt.notification_id == ranked.c.id))
+        .where(ranked.c.position <= 2)
+        .order_by(ranked.c.position)
+    ).mappings()
+    result = {}
+    for row in rows:
+        result.setdefault((row["signing_request_id"], row["signing_recipient_id"]), []).append(row)
+    return result
+
+
+def _staff_mail_status(row, now):
+    code = row["last_code"] if row["last_code"] in _STAFF_CODES else None
+    state = {"pending": "queued", "sent": "provider_accepted"}.get(row["state"], row["state"])
+    updated = row["updated_at"]
+    if updated.tzinfo is None:
+        updated = updated.replace(tzinfo=timezone.utc)
+    if state == "sending" and now - updated >= STALE_AFTER:
+        state, code = "uncertain", "stale_attempt"
+    prior = row["attempt_state"]
+    prior_result = None
+    if prior and prior != row["state"]:
+        prior_result = {
+            "state": "provider_accepted" if prior == "sent" else prior,
+            "code": row["attempt_code"] if row["attempt_code"] in _STAFF_CODES else None,
+        }
+    return {
+        "id": row["id"],
+        "kind": "invitation" if row["kind"] == "canary_sign_requested" else "reminder",
+        "state": state,
+        "code": code,
+        "version": row["version"],
+        "created_at": row["created_at"],
+        "updated_at": updated,
+        "prior_attempt": prior_result,
+    }
+
+
+def staff_recipient_delivery(req, recipient, rows, *, current_order, now):
+    latest = _staff_mail_status(rows[0], now) if rows else None
+    previous = _staff_mail_status(rows[1], now) if len(rows) > 1 else None
+    expires = req.expires_at
+    if expires is not None and expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    blocker = None
+    if req.status.value != "pending":
+        blocker = "request_inactive"
+    elif expires is not None and expires <= now:
+        blocker = "request_expired"
+    elif recipient.status.value not in ("pending", "viewed"):
+        blocker = "recipient_inactive"
+    elif current_order is not None and recipient.routing_order != current_order:
+        blocker = "waiting_turn"
+    state = latest["state"] if latest else "not_recorded"
+    code = latest["code"] if latest else None
+    if state == "queued" and blocker:
+        state, code = ("waiting_turn" if blocker == "waiting_turn" else "blocked"), blocker
+    # A reminder rotates the link and creates fresh mail; it isn't a retry of the outbox row.
+    # In particular, administrative cancellation must not erase a retained ambiguous attempt.
+    may_replace_cancelled = state == "cancelled" and (
+        code in ("document_access_changed", "invitation_unverified", "operator_access_revoked", "operator_cancelled")
+        and (latest["prior_attempt"] or {}).get("state") not in ("sending", "uncertain")
+    )
+    return {
+        "state": state,
+        "code": code,
+        "can_remind": blocker is None and (
+            state in ("not_recorded", "provider_accepted") or may_replace_cancelled
+        ),
+        "latest": latest,
+        "previous": previous,
+    }
+
 
 def fingerprint(value):
     return hashlib.sha256(

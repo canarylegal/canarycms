@@ -154,7 +154,7 @@ export function ComposeUpdateProgress({ progress }: { progress: AdminDeployCompo
                   ? 'var(--muted, #71717a)'
                   : 'var(--text-muted, #a1a1aa)'
           const marker =
-            state === 'done' ? '✓' : state === 'active' ? '…' : state === 'skipped' ? '—' : '○'
+            state === 'done' ? '✓' : state === 'active' ? '…' : state === 'skipped' ? '-' : '○'
           return (
             <li key={id} style={{ color, fontWeight: state === 'active' ? 600 : 400 }}>
               <span style={{ marginRight: 6 }}>{marker}</span>

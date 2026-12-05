@@ -79,7 +79,7 @@ def test_search_literals_labels_filter_override_and_quote_split(db, menu_fixture
     # Search includes displayed status and source; inactive staff are displayed as an em dash.
     assert rows[3].id in ids(q='Active '+user.display_name+' '+marker+' Source')
     user.is_active = False; db.flush()
-    assert rows[3].id in ids(q='Active — '+marker+' Source')
+    assert rows[3].id in ids(q='Active - '+marker+' Source')
 
 
 def test_cursor_query_binding_and_deletion_at_boundary(db, menu_fixture):

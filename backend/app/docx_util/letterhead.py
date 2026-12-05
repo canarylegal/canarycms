@@ -41,7 +41,7 @@ _LETTER_SCAFFOLD_PREFIX_TEXT_RE = (
     re.compile(r"^\s*Re:\s*\[MATTER_DESCRIPTION\]\s*$", re.I),
     re.compile(r"^\s*\[SOLICITOR_OUR_CLIENT_LINE\]\s*$", re.I),
     re.compile(r"^\s*\[SOLICITOR_YOUR_CLIENT_LINE\]\s*$", re.I),
-    # Body precedents sometimes still include a full letter shell — strip it so BLANK_LETTER owns spacing.
+    # Body precedents sometimes still include a full letter shell - strip it so BLANK_LETTER owns spacing.
     re.compile(
         r"^\s*\[(?:CONTACT_ORG_AND_ADDRESS_BLOCK|ORG_AND_ADDRESS_BLOCK|PRIMARY_CLIENT_NAME|"
         r"CONTACT_ORG_LINES|ORG_LINES|CONTACT_ADDRESS_BLOCK|ADDRESS_BLOCK)\]\s*$",
@@ -79,7 +79,7 @@ _BLANK_LETTER_SIGN_OFF_RE = re.compile(
 
 def precedent_is_standalone_letter(src_bytes: bytes) -> bool:
     """True when a letter precedent already includes its own shell (date, refs, etc.)."""
-    # Prefer uncompressed document.xml — raw ZIP bytes often hide tokens inside deflate streams.
+    # Prefer uncompressed document.xml - raw ZIP bytes often hide tokens inside deflate streams.
     try:
         import zipfile
         import io
@@ -220,7 +220,7 @@ def _collapse_letter_spacer_paragraphs(body: Any, *, p_tag: str, t_tag: str) -> 
         if text:
             i += 1
             continue
-        # Empty paragraph — decide whether to keep one after a Yours… line.
+        # Empty paragraph - decide whether to keep one after a Yours… line.
         prev_text = ""
         for j in range(i - 1, -1, -1):
             if children[j].tag != p_tag:
@@ -686,7 +686,7 @@ def _merge_letterhead_style_doc_defaults(prec_parts: dict[str, bytes], lh_parts:
     prec_match = _DOC_DEFAULTS_BLOCK_RE.search(prec_text)
     prec_ppr = _PPR_DEFAULT_RE.search(prec_match.group(0)) if prec_match else None
     if prec_ppr is None:
-        # Precedent has no paragraph defaults — fall back to letterhead (same as pre-fix behaviour).
+        # Precedent has no paragraph defaults - fall back to letterhead (same as pre-fix behaviour).
         prec_ppr = _PPR_DEFAULT_RE.search(lh_doc_defaults)
 
     combined = "<w:docDefaults>" + lh_rpr.group(0)

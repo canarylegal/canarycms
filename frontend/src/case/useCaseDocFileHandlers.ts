@@ -152,13 +152,15 @@ export function useCaseDocFileHandlers({
           },
         })
         openOnlyOfficeCaseEditor(caseId, res.id)
+        onRefresh()
+        pushNotification(`Created ${originalFilename}`)
       } catch (e: any) {
         setActionErr(e?.message ?? 'Could not create document')
       } finally {
         setBusy(false)
       }
     },
-    [caseId, setBusy, setActionErr, token, docFolder],
+    [caseId, setBusy, setActionErr, token, docFolder, onRefresh, pushNotification],
   )
 
   const composeEmailMailto = useCallback(
@@ -276,14 +278,14 @@ export function useCaseDocFileHandlers({
         const how = await openEmlViaDesktopToken(caseId, f.id, token, {
           filename: f.original_filename,
         })
-        // Success is silent — the message window is the feedback.
+        // Success is silent - the message window is the feedback.
         if (how === 'needs_addon') {
           pushNotification(
             'Thunderbird did not pick up the e-mail. Confirm “Open Link” / canary-eml if prompted, or open Thunderbird and sign in via the Canary toolbar, then try again.',
           )
         } else if (how === 'launching') {
           pushNotification(
-            'Starting Thunderbird — confirm “Open Link” if your browser prompts for canary-eml.',
+            'Starting Thunderbird - confirm “Open Link” if your browser prompts for canary-eml.',
           )
         }
       } catch (e: unknown) {
@@ -332,14 +334,14 @@ export function useCaseDocFileHandlers({
           }
           return
         }
-        // Popup blocked — fall back to blob preview / download so Open is never silent.
+        // Popup blocked - fall back to blob preview / download so Open is never silent.
         setBusy(true)
         setActionErr(null)
         try {
           await openCaseFileBlobInTab(caseId, file, token)
           pushNotification('Pop-ups are blocked, so the file was opened here instead of the editor.')
         } catch (e: unknown) {
-          setActionErr(formatFileOpError(e, 'Open failed — allow pop-ups for this site, then try again.'))
+          setActionErr(formatFileOpError(e, 'Open failed - allow pop-ups for this site, then try again.'))
         } finally {
           setBusy(false)
         }
@@ -366,7 +368,7 @@ export function useCaseDocFileHandlers({
             if (result === 'opened') return
             await previewEmlFile(file)
             pushNotification(
-              'Showing the Canary copy in preview. This filing has no live Outlook message link — file from Outlook read mode, or open the original from your Sent or Inbox.',
+              'Showing the Canary copy in preview. This filing has no live Outlook message link - file from Outlook read mode, or open the original from your Sent or Inbox.',
             )
           } catch (e: unknown) {
             setActionErr(formatFileOpError(e, 'Open failed'))

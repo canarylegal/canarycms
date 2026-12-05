@@ -1,9 +1,9 @@
 """
 Permissive CORS for /webdav.
 
-ONLYOFFICE Desktop (and similar) may load remote URLs through an embedded web view that applies
-browser CORS rules. The main API keeps a strict allowlist for the SPA; WebDAV uses token-in-path
-auth instead of cookies.
+The in-browser editor may fetch a session URL (print preview and similar) from an origin
+that is not the staff application. The main API keeps a strict allowlist for the SPA.
+These URLs authenticate with the token in the path, not with cookies.
 
 Browsers reject ``Access-Control-Allow-Origin: *`` together with ``Access-Control-Allow-Credentials:
 true``. :class:`CORSMiddleware` sets credentials on responses, so we **drop** credentials for
@@ -21,10 +21,10 @@ from starlette.responses import Response
 _access = logging.getLogger("uvicorn.access")
 
 _WEBDAV_CORS = {
-    "Access-Control-Allow-Methods": "OPTIONS, GET, HEAD, PUT, PROPFIND, LOCK, UNLOCK",
+    "Access-Control-Allow-Methods": "OPTIONS, GET, HEAD",
     "Access-Control-Allow-Headers": "*",
     "Access-Control-Expose-Headers": (
-        "Lock-Token, ETag, Content-Length, Content-Type, Last-Modified, Content-Disposition, DAV"
+        "ETag, Content-Length, Content-Type, Last-Modified, Content-Disposition, Accept-Ranges, Content-Range"
     ),
     "Access-Control-Max-Age": "86400",
 }

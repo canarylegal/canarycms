@@ -99,7 +99,7 @@ def sync_matter_types_from_path(db: Session, seed_path: Path) -> bool:
     """Apply or merge matter types from ``seed_path``. Returns True if processed."""
 
     if not seed_path.is_file():
-        log.info("No matter type seed at %s — skipping.", seed_path)
+        log.info("No matter type seed at %s - skipping.", seed_path)
         return False
 
     raw = json.loads(seed_path.read_text(encoding="utf-8"))
@@ -109,7 +109,7 @@ def sync_matter_types_from_path(db: Session, seed_path: Path) -> bool:
 
     matter_types = raw.get("matter_types") or []
     if not matter_types:
-        log.info("Matter type seed is empty — skipping.")
+        log.info("Matter type seed is empty - skipping.")
         return False
 
     default_menus = default_sub_menu_names_from_seed(raw)
@@ -186,7 +186,7 @@ def sync_matter_types_from_path(db: Session, seed_path: Path) -> bool:
 
 
 def sync_matter_types_from_seed(db: Session) -> bool:
-    """Deprecated product-seed path — no-op. Use firm package seed instead."""
+    """Deprecated product-seed path - no-op. Use firm package seed instead."""
     log.info(
         "Core matter type product seed is disabled (catalogue is firm-layer). "
         "Set FIRM_MATTER_TYPES_SEED_DIR or create types in Admin → Matters."

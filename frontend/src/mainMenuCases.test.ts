@@ -34,9 +34,9 @@ function matter(partial: Partial<CaseOut> = {}): CaseOut {
 describe('mainMenuCases helpers', () => {
   it('builds matter type and fee earner labels', () => {
     expect(matterTypeLabel(matter())).toBe('Conveyancing · Purchase')
-    expect(matterTypeLabel(matter({ matter_head_type_name: null, matter_sub_type_name: null }))).toBe('—')
+    expect(matterTypeLabel(matter({ matter_head_type_name: null, matter_sub_type_name: null }))).toBe('-')
     expect(feeEarnerLabel(matter(), users)).toBe('Ada Lovelace')
-    expect(feeEarnerLabel(matter({ fee_earner_user_id: 'missing' }), users)).toBe('—')
+    expect(feeEarnerLabel(matter({ fee_earner_user_id: 'missing' }), users)).toBe('-')
   })
 
   it('matches search across case fields', () => {

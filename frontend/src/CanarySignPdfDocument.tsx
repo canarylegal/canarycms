@@ -10,6 +10,7 @@ import {
 import * as pdfjsLib from 'pdfjs-dist'
 import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { applyAuthHeaders } from './api'
+import { layoutSignatureInk, type SignatureRaster } from './canarySignMarks'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker
 
@@ -24,10 +25,9 @@ export type CanarySignOverlayField = {
   color?: string
   fill?: string
   selected?: boolean
-  /** plain = printed name/date; script = unused when image present */
-  textStyle?: 'plain' | 'script'
   previewText?: string | null
-  previewImageB64?: string | null
+  signatureInk?: SignatureRaster
+  unappliedPreview?: boolean
 }
 
 /** Interactive AcroForm widgets positioned on the PDF (portal fill-in-place). */
@@ -48,24 +48,6 @@ export type CanarySignFormWidget = {
   export_value?: string
 }
 
-export type SignatureStyle = {
-  id: string
-  label: string
-  /** CSS / canvas font-family primary name */
-  family: string
-  /** Backend TTF filename under app/fonts */
-  file: string
-}
-
-export const SIGNATURE_STYLES: SignatureStyle[] = [
-  // Lead with a restrained hand; decorative fonts remain available via Next style.
-  { id: 'satisfy', label: 'Satisfy', family: 'Satisfy', file: 'Satisfy-Regular.ttf' },
-  { id: 'sacramento', label: 'Sacramento', family: 'Sacramento', file: 'Sacramento-Regular.ttf' },
-  { id: 'allura', label: 'Allura', family: 'Allura', file: 'Allura-Regular.ttf' },
-  { id: 'homemade-apple', label: 'Homemade Apple', family: 'Homemade Apple', file: 'HomemadeApple-Regular.ttf' },
-  { id: 'great-vibes', label: 'Great Vibes', family: 'Great Vibes', file: 'GreatVibes-Regular.ttf' },
-]
-
 /** DocuSign-like distinct signer colours (border + translucent fill). */
 export const CANARY_SIGN_SIGNER_PALETTE = [
   { border: '#2563eb', fill: 'rgba(37, 99, 235, 0.22)' },
@@ -82,11 +64,15 @@ type PageView = {
   page: number
   width: number
   height: number
+  widthPt: number
+  heightPt: number
   dataUrl: string
+  fitWidth: number
 }
 
 export type CanarySignPdfDocumentHandle = {
   scrollToPage: (page: number) => void
+  scrollToField: (id: string) => void
   pageCount: number
   visiblePage: number
 }
@@ -111,6 +97,8 @@ type Props = {
   onError?: (message: string) => void
   onVisiblePageChange?: (page: number, pageCount: number) => void
   className?: string
+  portalControls?: boolean
+  isSessionCurrent?: () => boolean
   documentRef?: MutableRefObject<CanarySignPdfDocumentHandle | null>
 }
 
@@ -162,6 +150,8 @@ export function CanarySignPdfDocument({
   onError,
   onVisiblePageChange,
   className,
+  portalControls = false,
+  isSessionCurrent,
   documentRef,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
@@ -170,12 +160,15 @@ export function CanarySignPdfDocument({
   onErrorRef.current = onError
   const onVisiblePageChangeRef = useRef(onVisiblePageChange)
   onVisiblePageChangeRef.current = onVisiblePageChange
+  const isSessionCurrentRef = useRef(isSessionCurrent)
+  isSessionCurrentRef.current = isSessionCurrent
   const [pages, setPages] = useState<PageView[]>([])
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState<string | null>(null)
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [retryKey, setRetryKey] = useState(0)
   const [visiblePage, setVisiblePage] = useState(1)
+  const [zoom, setZoom] = useState(100)
 
   useEffect(() => {
     if (!documentRef) return
@@ -183,6 +176,12 @@ export function CanarySignPdfDocument({
       scrollToPage: (page: number) => {
         const el = hostRef.current?.querySelector(`.canarySignPdfPage[data-page="${page}"]`) as HTMLElement | null
         el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      },
+      scrollToField: (id: string) => {
+        const el = Array.from(hostRef.current?.querySelectorAll<HTMLButtonElement>('[data-sign-field]') ?? [])
+          .find((field) => field.dataset.signField === id)
+        el?.focus({ preventScroll: true })
+        el?.scrollIntoView({ block: 'center', inline: 'center' })
       },
       pageCount: pages.length,
       visiblePage,
@@ -203,6 +202,8 @@ export function CanarySignPdfDocument({
 
   useEffect(() => {
     let cancelled = false
+    const controller = new AbortController()
+    let task: ReturnType<typeof pdfjsLib.getDocument> | undefined
     setPages([])
     setErr(null)
     setLoading(true)
@@ -212,30 +213,34 @@ export function CanarySignPdfDocument({
       try {
         const headers = new Headers()
         applyAuthHeaders(headers, authToken)
-        const res = await fetch(pdfUrl, { headers })
+        const res = await fetch(pdfUrl, { headers, signal: controller.signal })
+        if (cancelled || isSessionCurrentRef.current?.() === false) return
         if (!res.ok) {
           if (!cancelled) {
             reportError(
-              res.status === 503
+              !portalControls && res.status === 503
                 ? 'Could not convert this document for signing. Try a PDF, or check ONLYOFFICE is available.'
-                : 'Could not load the document for preview. Check the file and try again.',
+                : portalControls
+                  ? 'Could not load the document preview. Try again or contact the sender.'
+                  : 'Could not load the document for preview. Check the file and try again.',
             )
           }
           return
         }
         const buf = await res.arrayBuffer()
         if (cancelled) return
-        const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise
+        task = pdfjsLib.getDocument({ data: new Uint8Array(buf) })
+        const pdf = await task.promise
         if (cancelled) return
 
         const hostWidth = hostRef.current?.clientWidth || 720
-        const dpr = Math.min(window.devicePixelRatio || 1, 2)
+        const dpr = Math.min((window.devicePixelRatio || 1) * (portalControls ? 1.5 : 1), 2)
         const next: PageView[] = []
         for (let p = 1; p <= pdf.numPages; p += 1) {
           const page = await pdf.getPage(p)
           const base = page.getViewport({ scale: 1 })
           const screenScale = Math.min(1.15, (hostWidth - 8) / base.width)
-          const cssScale = Math.max(0.5, screenScale)
+          const cssScale = Math.max(portalControls ? 0.75 : 0.5, screenScale)
           const viewport = page.getViewport({ scale: cssScale * dpr })
           const canvas = document.createElement('canvas')
           canvas.width = viewport.width
@@ -251,7 +256,10 @@ export function CanarySignPdfDocument({
             page: p,
             width: viewport.width / dpr,
             height: viewport.height / dpr,
+            widthPt: base.width,
+            heightPt: base.height,
             dataUrl: canvas.toDataURL('image/png'),
+            fitWidth: base.width * 1.15,
           })
         }
         if (!cancelled) {
@@ -262,7 +270,9 @@ export function CanarySignPdfDocument({
           }
         }
       } catch {
-        if (!cancelled) reportError('Could not display this document. Try again, or use a PDF.')
+        if (!cancelled) reportError(portalControls
+          ? 'Could not display the document preview. Try again or contact the sender.'
+          : 'Could not display this document. Try again, or use a PDF.')
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -270,14 +280,16 @@ export function CanarySignPdfDocument({
 
     return () => {
       cancelled = true
+      controller.abort()
+      void task?.destroy().catch(() => {})
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- retryKey forces reload
-  }, [pdfUrl, authToken, retryKey])
+  }, [pdfUrl, authToken, retryKey, portalControls])
 
   useEffect(() => {
     if (pages.length <= 1) return
     const root = hostRef.current
     if (!root) return
+    if (typeof IntersectionObserver === 'undefined') return
     const ratios = new Map<number, number>()
     const observer = new IntersectionObserver(
       (entries) => {
@@ -310,7 +322,7 @@ export function CanarySignPdfDocument({
     function onPointerMove(e: PointerEvent) {
       const drag = dragRef.current
       if (!drag) return
-      const pageEl = document.querySelector(`.canarySignPdfPage[data-page="${drag.page}"]`) as HTMLElement | null
+      const pageEl = hostRef.current?.querySelector(`.canarySignPdfPage[data-page="${drag.page}"]`) as HTMLElement | null
       if (!pageEl) return
       const { x_pct, y_pct } = pctFromEvent(pageEl, e.clientX, e.clientY)
       drag.moved = true
@@ -363,7 +375,6 @@ export function CanarySignPdfDocument({
   function startMove(e: React.PointerEvent<HTMLButtonElement>, o: CanarySignOverlayField) {
     if (!onOverlayMove) {
       e.stopPropagation()
-      onOverlayClick?.(o.id)
       return
     }
     e.preventDefault()
@@ -412,10 +423,24 @@ export function CanarySignPdfDocument({
   return (
     <div
       ref={hostRef}
-      className={className}
+      className={[className, portalControls && 'portalSignPdf'].filter(Boolean).join(' ')}
       style={{ cursor: placing ? 'crosshair' : undefined, minHeight: 120, position: 'relative' }}
     >
-      {numPages > 1 ? (
+      {portalControls && numPages > 0 ? (
+        <div className="portalSignPdfToolbar" aria-label="Document view controls">
+          <span className="muted" aria-live="polite">Page {visiblePage} of {numPages}</span>
+          <div className="portalSignControls">
+            <button type="button" className="btn" aria-label="Zoom out" disabled={zoom === 100}
+              onClick={() => setZoom((value) => Math.max(100, value - 25))}>−</button>
+            <button type="button" className="btn" aria-pressed={zoom === 100} onClick={() => setZoom(100)}>
+              Fit width
+            </button>
+            <button type="button" className="btn" aria-label="Zoom in" disabled={zoom === 200}
+              onClick={() => setZoom((value) => Math.min(200, value + 25))}>+</button>
+            {zoom !== 100 ? <span className="muted" role="status">{zoom}%</span> : null}
+          </div>
+        </div>
+      ) : numPages > 1 ? (
         <div
           className="muted"
           style={{
@@ -451,6 +476,13 @@ export function CanarySignPdfDocument({
       {!loading && !err && numPages === 0 ? (
         <div className="muted">No pages to show for this document.</div>
       ) : null}
+      <div
+        className={portalControls ? 'portalSignPdfViewport' : undefined}
+        tabIndex={portalControls && zoom > 100 ? 0 : undefined}
+        aria-label={portalControls ? 'PDF pages' : undefined}
+        role={portalControls ? 'region' : undefined}
+      >
+      <div style={portalControls ? { width: `${zoom}%` } : undefined}>
       {pages.map((p) => (
         <div
           key={p.page}
@@ -460,8 +492,9 @@ export function CanarySignPdfDocument({
           style={{
             position: 'relative',
             margin: '0 auto 12px',
-            width: p.width,
-            height: p.height,
+            width: portalControls ? `min(100%, ${(p.fitWidth * zoom) / 100}px)` : p.width,
+            height: portalControls ? undefined : p.height,
+            aspectRatio: portalControls ? p.width / p.height : undefined,
           }}
         >
           <img
@@ -470,8 +503,8 @@ export function CanarySignPdfDocument({
             draggable={false}
             style={{
               display: 'block',
-              width: p.width,
-              height: p.height,
+              width: portalControls ? '100%' : p.width,
+              height: portalControls ? '100%' : p.height,
               boxShadow: '0 1px 4px rgba(15, 23, 42, 0.12)',
               borderRadius: 4,
               pointerEvents: 'none',
@@ -496,6 +529,7 @@ export function CanarySignPdfDocument({
               }
               if (w.field_type === 'checkbox' || (w.field_type === 'radio' && w.export_value)) {
                 const exportValue = (w.export_value || '').trim()
+                const radio = w.field_type === 'radio'
                 const checked = exportValue
                   ? String(w.value ?? '') === exportValue ||
                     (w.value === true && exportValue.toLowerCase() === 'included')
@@ -519,8 +553,8 @@ export function CanarySignPdfDocument({
                     onClick={(e) => e.stopPropagation()}
                   >
                     <input
-                      type={exportValue ? 'radio' : 'checkbox'}
-                      name={exportValue ? `acro:${w.name}` : undefined}
+                      type={radio ? 'radio' : 'checkbox'}
+                      name={radio ? `acro:${w.name}` : undefined}
                       checked={checked}
                       disabled={!w.editable}
                       aria-label={w.label || exportValue || w.name}
@@ -614,11 +648,16 @@ export function CanarySignPdfDocument({
             .map((o) => {
               const border = o.color || '#2563eb'
               const fill = o.fill || hexToFill(border)
-              const hasContent = Boolean(o.previewImageB64 || o.previewText)
+              const ink = o.signatureInk && layoutSignatureInk(
+                p.widthPt * o.w_pct / 100, p.heightPt * o.h_pct / 100, o.signatureInk,
+              )
+              const signature = o.signatureInk && ink
               return (
                 <button
                   key={o.id}
                   type="button"
+                  aria-label={o.unappliedPreview ? `${o.label} (unapplied preview)` : o.label}
+                  data-sign-field={o.id}
                   className={`canarySignFieldOverlay${o.selected ? ' canarySignFieldOverlay--selected' : ''}${
                     draggingId === o.id ? ' canarySignFieldOverlay--dragging' : ''
                   }`}
@@ -629,31 +668,35 @@ export function CanarySignPdfDocument({
                     height: `${o.h_pct}%`,
                     zIndex: 4,
                     borderColor: border,
-                    background: hasContent ? 'rgba(255,255,255,0.96)' : fill,
-                    boxShadow: o.selected ? `0 0 0 2px ${border}` : undefined,
+                    borderWidth: signature ? 0 : undefined,
+                    outline: signature ? `${o.selected ? 2 : 1}px ${o.unappliedPreview ? 'dashed' : 'solid'} ${border}` : undefined,
+                    background: signature ? 'transparent' : o.previewText ? 'rgba(255,255,255,0.96)' : fill,
+                    boxShadow: !signature && o.selected ? `0 0 0 2px ${border}` : undefined,
                     cursor: onOverlayMove ? 'grab' : 'pointer',
                   }}
-                  title={onOverlayMove ? `${o.label} — drag to move${resizable ? ', corner to resize' : ''}` : o.label}
+                  title={onOverlayMove ? `${o.label} - drag to move${resizable ? ', corner to resize' : ''}` : o.label}
                   onPointerDown={(e) => startMove(e, o)}
-                  onClick={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    if (!onOverlayMove || e.detail === 0) onOverlayClick?.(o.id)
+                  }}
                 >
-                  {o.previewImageB64 ? (
+                  {o.signatureInk && ink ? (
                     <img
-                      key={`${o.id}-${o.previewImageB64.slice(0, 48)}`}
-                      src={`data:image/png;base64,${o.previewImageB64}`}
+                      src={`data:image/png;base64,${o.signatureInk.image_b64}`}
                       alt=""
-                      className={
-                        o.textStyle === 'script'
-                          ? 'canarySignFieldOverlay__img canarySignFieldOverlay__img--signature'
-                          : 'canarySignFieldOverlay__img'
-                      }
+                      draggable={false}
+                      style={{
+                        position: 'absolute',
+                        left: `${ink.left * 100}%`,
+                        top: `${ink.top * 100}%`,
+                        width: `${ink.width * 100}%`,
+                        height: `${ink.height * 100}%`,
+                        pointerEvents: 'none',
+                      }}
                     />
                   ) : o.previewText ? (
-                    <span
-                      className={`canarySignFieldOverlay__value${
-                        o.textStyle === 'script' ? ' canarySignFieldOverlay__value--script' : ' canarySignFieldOverlay__value--plain'
-                      }`}
-                    >
+                    <span className="canarySignFieldOverlay__value canarySignFieldOverlay__value--plain">
                       {o.previewText}
                     </span>
                   ) : (
@@ -671,6 +714,8 @@ export function CanarySignPdfDocument({
             })}
         </div>
       ))}
+      </div>
+      </div>
     </div>
   )
 }
@@ -678,7 +723,7 @@ export function CanarySignPdfDocument({
 export function defaultFieldSize(fieldType: string): { w_pct: number; h_pct: number } {
   switch (fieldType) {
     case 'signature':
-      // Wider than tall — matches typical signature lines and avoids stamp stretch.
+      // Wider than tall - matches typical signature lines and avoids stamp stretch.
       return { w_pct: 28, h_pct: 4.5 }
     case 'initials':
       return { w_pct: 10, h_pct: 4 }
@@ -712,45 +757,4 @@ export function fieldTypeLabel(fieldType: string): string {
 
 export function formatUkDate(d = new Date()): string {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
-}
-
-/** Render a typed signature in the chosen script style to PNG base64 (no data: prefix). */
-export async function renderTypedSignaturePng(
-  name: string,
-  opts?: { width?: number; height?: number; styleIndex?: number },
-): Promise<string> {
-  const text = name.trim()
-  if (!text) throw new Error('Name is required')
-  const width = opts?.width ?? 900
-  const height = opts?.height ?? 220
-  const style = SIGNATURE_STYLES[(opts?.styleIndex ?? 0) % SIGNATURE_STYLES.length]
-  const fontUrl = `/canary-fonts/${style.file}`
-  try {
-    // Explicit FontFace load — CSS @font-face alone is unreliable for canvas measure/draw.
-    const face = new FontFace(style.family, `url(${fontUrl})`)
-    await face.load()
-    document.fonts.add(face)
-    await document.fonts.load(`96px "${style.family}"`)
-    await document.fonts.ready
-  } catch {
-    // Fall through; canvas may still use a loaded CSS face or generic cursive
-  }
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('Canvas unavailable')
-  ctx.clearRect(0, 0, width, height)
-  ctx.fillStyle = '#0f172a'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  let size = Math.min(110, Math.floor(height * 0.72))
-  // Do not fall back across signature families — that made every style look identical.
-  ctx.font = `${size}px "${style.family}", cursive`
-  while (size > 22 && ctx.measureText(text).width > width - 36) {
-    size -= 3
-    ctx.font = `${size}px "${style.family}", cursive`
-  }
-  ctx.fillText(text, width / 2, height / 2)
-  return canvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '')
 }

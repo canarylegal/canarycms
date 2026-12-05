@@ -70,7 +70,7 @@ export function CaseContactPortalSection({
       <div className="stack" style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
         <h4 style={{ margin: 0 }}>Client portal access</h4>
         <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>
-          Global client login — link this matter contact to a global contact card before enabling portal access.
+          Global client login - link this matter contact to a global contact card before enabling portal access.
         </p>
       </div>
     )
@@ -113,7 +113,7 @@ export function CaseContactPortalSection({
     setErr(null)
     setNotice(null)
     try {
-      // Resolve login conflicts before offering to e-mail — never mail a code that may then be revoked/joined away.
+      // Resolve login conflicts before offering to e-mail - never mail a code that may then be revoked/joined away.
       let out: ContactPortalAccessCreateOut
       try {
         out = await postGrant({})
@@ -192,7 +192,7 @@ export function CaseContactPortalSection({
       ) : loadFailed && !access ? (
         <>
           <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>
-            Could not load portal status for {contactName}. The access code was not changed — try again.
+            Could not load portal status for {contactName}. The access code was not changed - try again.
           </p>
           <button type="button" className="btn" disabled={busy} onClick={() => void reload()}>
             {busy ? 'Loading…' : 'Retry'}

@@ -9,7 +9,7 @@ from app.request_diagnostics import RequestDiagnosticsMiddleware, configure_requ
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import models  # noqa: F401
-from app import portal_grant_views  # noqa: F401 — register ContactPortalGrantView on metadata
+from app import portal_grant_views  # noqa: F401 - register ContactPortalGrantView on metadata
 from app.build_metadata import effective_build_commit
 from app.canary_version import canary_product_version
 from app.canary_public_url import get_canary_public_base
@@ -223,7 +223,7 @@ def _cors_allow_origins() -> list[str]:
     return merged
 
 
-# Optional LAN / Tailscale HTTP origins (private IPv4 + CGNAT). Off by default — enable with
+# Optional LAN / Tailscale HTTP origins (private IPv4 + CGNAT). Off by default - enable with
 # CANARY_CORS_ALLOW_PRIVATE_HTTP=1. Prefer explicit CANARY_PUBLIC_URL / CANARY_CORS_ORIGINS.
 _LAN_HTTP_ORIGIN_REGEX = (
     r"^http://(192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|"
@@ -308,8 +308,8 @@ _cors_origin_regex = _cors_allow_origin_regex()
 if _cors_origin_regex:
     _cors_kwargs["allow_origin_regex"] = _cors_origin_regex
 app.add_middleware(CORSMiddleware, **_cors_kwargs)
-# After CORS: append WebDAV-specific headers (token auth; no cookies). Helps ONLYOFFICE Desktop
-# embedded views that enforce CORS on PROPFIND/GET.
+# After CORS: append session-download headers (token auth; no cookies) so the browser
+# editor can fetch a /webdav URL for print preview and similar client-side reads.
 app.add_middleware(WebdavPublicCORSMiddleware)
 _install_proxy_headers_middleware(app)
 

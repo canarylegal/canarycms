@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useActionMenuKeyboard } from './useActionMenuKeyboard'
 import { buildCaseContextMenuActions, scrollCaseRowIntoView, type CaseContextMenuActionKind } from './caseListKeyboard'
 import type { CaseOpenDocPanel } from './case/CaseDetail'
@@ -14,6 +14,7 @@ export function CasesTable({
   loading = false,
   hasMore = false,
   onLoadMore,
+  emptyState = <div className="muted" style={{ padding: 12 }}>No cases match.</div>,
   users,
   search,
   filterMatterTypes,
@@ -38,6 +39,7 @@ export function CasesTable({
   loading?: boolean
   hasMore?: boolean
   onLoadMore?: () => void
+  emptyState?: ReactNode
   users: UserSummary[]
   search: string
   filterMatterTypes: string[]
@@ -334,11 +336,11 @@ export function CasesTable({
                 ) : null}
                 {c.case_number}
               </div>
-              <div className="td">{c.client_name ?? '—'}</div>
+              <div className="td">{c.client_name ?? '-'}</div>
               <div className="td">{c.matter_description}</div>
-              <div className="td">{c.fee_earner_user_id == null ? '—' : feeEarnerLabels.get(c.fee_earner_user_id) ?? '—'}</div>
+              <div className="td">{c.fee_earner_user_id == null ? '-' : feeEarnerLabels.get(c.fee_earner_user_id) ?? '-'}</div>
               {showSourceColumn ? (
-                <div className="td">{c.source_name ?? '—'}</div>
+                <div className="td">{c.source_name ?? '-'}</div>
               ) : (
                 <div className="td">
                   <span className={`caseStatusBadge caseStatusBadge--${c.status}`}>
@@ -349,7 +351,7 @@ export function CasesTable({
             </div>
           )
         })}
-        {!loading && rows.length === 0 ? <div className="muted" style={{ padding: 12 }}>No cases match.</div> : null}
+        {!loading && rows.length === 0 ? emptyState : null}
         <div ref={sentinelRef} style={{height: 1}} aria-hidden />
         {loading ? <div className="muted" role="status" style={{padding: 12}}>Loading matters…</div> : null}
         </div>

@@ -5,6 +5,7 @@ import { MatterSearchPicker } from './MatterSearchPicker'
 import { SingleSelectDropdown } from './SingleSelectDropdown'
 import type { MatterSubTypeStandardTaskOut, UserSummary } from './types'
 import { CANARY_FOLLOW_UP_STANDARD_TASK_ID } from './standardTasks'
+import { UkDateInput } from './UkDateInput'
 import { useExclusiveDropdownOpen } from './useExclusiveDropdownOpen'
 
 export function TaskCreateModal({
@@ -112,7 +113,8 @@ export function TaskCreateModal({
           return
         }
         setStandardId((prev) => {
-          if (prev !== '__custom__' && list.some((x) => x.id === prev)) return prev
+          if (prev === '__custom__') return prev
+          if (list.some((x) => x.id === prev)) return prev
           return list.length > 0 ? list[0]!.id : '__custom__'
         })
       } catch {
@@ -192,7 +194,7 @@ export function TaskCreateModal({
             open={dropdown.isOpen('task')}
             onOpenChange={(next) => dropdown.setOpen('task', next)}
             disabled={busy}
-            placeholder="— select —"
+            placeholder="- select -"
           />
           {titleOverride !== null ? (
             <label className="field">
@@ -213,7 +215,7 @@ export function TaskCreateModal({
           ) : null}
           <label className="field">
             <span>Date</span>
-            <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} disabled={busy} />
+            <UkDateInput value={dueDate} onChange={setDueDate} disabled={busy} />
           </label>
           <SingleSelectDropdown
             label="Assigned to"
@@ -223,7 +225,7 @@ export function TaskCreateModal({
             open={dropdown.isOpen('assign')}
             onOpenChange={(next) => dropdown.setOpen('assign', next)}
             disabled={busy}
-            placeholder="— Unassigned —"
+            placeholder="- Unassigned -"
           />
           <SingleSelectDropdown
             label="Priority"
@@ -233,12 +235,12 @@ export function TaskCreateModal({
             open={dropdown.isOpen('priority')}
             onOpenChange={(next) => dropdown.setOpen('priority', next)}
             disabled={busy}
-            placeholder="— select —"
+            placeholder="- select -"
           />
           <label className="row" style={{ alignItems: 'flex-start', gap: 8 }}>
             <input type="checkbox" checked={isPrivate} disabled={busy} onChange={(e) => setIsPrivate(e.target.checked)} />
             <span className="muted" style={{ lineHeight: 1.4 }}>
-              Private — only you and the assignee (if any) can see this task on the matter.
+              Private - only you and the assignee (if any) can see this task on the matter.
             </span>
           </label>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>

@@ -116,7 +116,7 @@ export async function composeMatterEmail({
           }
         }
         pushNotification(
-          `Draft created with ${attachLabel} attached. If Outlook is open with the Canary add-in signed in, a compose window should appear shortly — otherwise open Drafts in Outlook or use Compose from matter in the add-in.`,
+          `Draft created with ${attachLabel} attached. If Outlook is open with the Canary add-in signed in, a compose window should appear shortly - otherwise open Drafts in Outlook or use Compose from matter in the add-in.`,
         )
       }
       return
@@ -126,7 +126,7 @@ export async function composeMatterEmail({
         throw e
       }
       pushNotification(
-        'Microsoft Graph drafts are unavailable — opening compose without automatic attachment.',
+        'Microsoft Graph drafts are unavailable - opening compose without automatic attachment.',
       )
     }
   }

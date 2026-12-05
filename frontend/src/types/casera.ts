@@ -75,7 +75,7 @@ export type CaseraConveyancingDetails = {
   county?: string | null
   postcode?: string | null
   uprn?: string | null
-  /** Not collected in Canary — Casera map iframe is not embeddable. */
+  /** Not collected in Canary - Casera map iframe is not embeddable. */
   centroid?: number[] | null
   polygons?: number[][][] | null
   hectares?: number | null

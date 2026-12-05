@@ -61,6 +61,21 @@ def add_contact_snapshot_from_global(
     if not contact:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Global contact not found")
 
+    cc = stage_contact_snapshot(db, case_id, contact, payload, actor_user_id=user.id)
+    sync_case_client_name(db, case_id)
+    db.commit()
+    return CaseContactOut.model_validate(cc, from_attributes=True)
+
+
+def stage_contact_snapshot(
+    db: Session,
+    case_id: uuid.UUID,
+    contact: Contact,
+    payload: CaseContactCreateFromGlobal,
+    *,
+    actor_user_id: uuid.UUID,
+) -> CaseContact:
+    """Write a snapshot to the caller's transaction; the caller syncs the client summary."""
     ensure_lawyer_contact_is_organisation(payload.matter_contact_type.strip(), contact.type)
 
     matter_type = payload.matter_contact_type.strip()
@@ -112,18 +127,15 @@ def add_contact_snapshot_from_global(
         db.delete(block)
     db.add(cc)
     db.flush()
-    db.refresh(cc)
-    sync_case_client_name(db, case_id)
     log_event(
         db,
-        actor_user_id=user.id,
+        actor_user_id=actor_user_id,
         action="case.contact.snapshot.create",
         entity_type="case_contact",
         entity_id=str(cc.id),
         meta={"case_id": str(case_id), "contact_id": str(contact.id)},
     )
-    db.commit()
-    return CaseContactOut.model_validate(cc, from_attributes=True)
+    return cc
 
 
 @router.patch("/{case_contact_id}", response_model=CaseContactOut)

@@ -61,7 +61,7 @@ test('allocation correction survives a lost response and the existing dialog can
   await page.locator('.ledgerActions').getByRole('button', { name: 'Refresh', exact: true }).click()
   await expect(row.getByRole('button', { name: 'Allocate', exact: true })).toBeVisible()
   await row.getByRole('button', { name: 'Allocate', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: `Allocate — ${invoice.invoice_number}` })
+  const dialog = page.getByRole('dialog', { name: `Allocate - ${invoice.invoice_number}` })
   await dialog.getByLabel('Ledger pair id').fill(pair)
   await dialog.getByLabel('Amount (£)').fill('60')
   await dialog.getByRole('button', { name: 'Allocate', exact: true }).click()

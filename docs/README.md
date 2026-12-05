@@ -7,7 +7,6 @@ Guides for the current Canary CMS 2.x line. Classic 1.x documentation remains on
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Firm IT / hosting | Production deploy: DNS, TLS, reverse proxy, WAF, bootstrap, go-live, Outlook & Thunderbird |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Developers | Docker dev: 502 on Vite proxy, LAN access, firewall |
 | [ONLYOFFICE_BROWSER_EDIT.md](ONLYOFFICE_BROWSER_EDIT.md) | Firm IT / developers | In-browser editing with ONLYOFFICE Document Server |
-| [WEBDAV_DESKTOP_EDIT.md](WEBDAV_DESKTOP_EDIT.md) | Firm IT / developers | Desktop editing via WebDAV checkout |
 | [TESTING.md](TESTING.md) | Developers | Pytest, portal smoke (`make smoke-portal`), CI workflows |
 
 **Component guides** (live next to the code they describe):

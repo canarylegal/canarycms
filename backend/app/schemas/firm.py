@@ -11,6 +11,7 @@ from app.models import (
     CaseStatus,
     LetterheadStyle,
 )
+from app.schemas.contact import ContactCreate
 
 class FirmSettingsOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -136,23 +137,6 @@ class MatterSubTypeUpdate(BaseModel):
     prefix: str | None = None
     portal_enabled_default: bool | None = None
 
-class CaseCreate(BaseModel):
-    matter_description: str = Field(min_length=1, max_length=300)
-    status: CaseStatus = CaseStatus.open
-    practice_area: str | None = Field(default=None, max_length=200)
-    matter_sub_type_id: uuid.UUID
-    fee_earner_user_id: uuid.UUID
-    source_id: uuid.UUID | None = None
-    source_name: str | None = Field(default=None, max_length=200)
-    portal_enabled: bool = False
-
-    @field_validator("status")
-    @classmethod
-    def new_matter_status_open_or_quote_only(cls, v: CaseStatus) -> CaseStatus:
-        if v not in (CaseStatus.open, CaseStatus.quote):
-            raise ValueError("New matters may only be created as Active (open) or Quote.")
-        return v
-
 class CaseUpdate(BaseModel):
     matter_description: str | None = Field(default=None, min_length=1, max_length=300)
     fee_earner_user_id: uuid.UUID | None = None
@@ -248,3 +232,44 @@ class CasePropertyDetailsOut(BaseModel):
     has_details: bool
     payload: CasePropertyPayload
     updated_at: datetime | None = None
+
+
+class CaseCreateClient(BaseModel):
+    contact_id: uuid.UUID | None = None
+    new_contact: ContactCreate | None = None
+
+    @model_validator(mode="after")
+    def exactly_one_contact(self) -> CaseCreateClient:
+        if (self.contact_id is None) == (self.new_contact is None):
+            raise ValueError("Provide either an existing contact ID or a new contact.")
+        return self
+
+
+class CaseCreate(BaseModel):
+    matter_description: str = Field(min_length=1, max_length=300)
+    status: CaseStatus = CaseStatus.open
+    practice_area: str | None = Field(default=None, max_length=200)
+    matter_sub_type_id: uuid.UUID
+    fee_earner_user_id: uuid.UUID
+    source_id: uuid.UUID | None = None
+    source_name: str | None = Field(default=None, max_length=200)
+    portal_enabled: bool = False
+    # Optional for legacy callers. The wizard supplies a stable key and all related data.
+    creation_key: uuid.UUID | None = None
+    clients: list[CaseCreateClient] | None = Field(default=None, min_length=1)
+    property_details: CasePropertyPayload | None = None
+
+    @field_validator("status")
+    @classmethod
+    def new_matter_status_open_or_quote_only(cls, v: CaseStatus) -> CaseStatus:
+        if v not in (CaseStatus.open, CaseStatus.quote):
+            raise ValueError("New matters may only be created as Active (open) or Quote.")
+        return v
+
+    @field_validator("clients")
+    @classmethod
+    def unique_existing_clients(cls, clients: list[CaseCreateClient] | None) -> list[CaseCreateClient] | None:
+        ids = [row.contact_id for row in clients or [] if row.contact_id is not None]
+        if len(set(ids)) != len(ids):
+            raise ValueError("Each existing client contact may only be added once.")
+        return clients

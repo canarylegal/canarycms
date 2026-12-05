@@ -70,7 +70,7 @@ def register_commercial_routers(app: Any) -> list[str]:
     """Register commercial routers on the FastAPI app when attached + compatible."""
     global _REGISTERED_PRODUCTS
     if not ensure_commercial_path():
-        log.info("commercial package not loaded — DocuSign/Casera/HMLR routers omitted")
+        log.info("commercial package not loaded - DocuSign/Casera/HMLR routers omitted")
         _REGISTERED_PRODUCTS = []
         return []
     mod = importlib.import_module("canary_commercial.register")

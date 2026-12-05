@@ -87,7 +87,7 @@ export function CaseSourceField({
         open={open}
         onOpenChange={setOpen}
         disabled={disabled}
-        placeholder="— select —"
+        placeholder="- select -"
       />
       {sourceId === CASE_SOURCE_CUSTOM ? (
         <label className="field">

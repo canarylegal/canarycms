@@ -159,7 +159,7 @@ export function WipReportBody({ shared, state }: { shared: ReportSectionShared; 
                       <td>{r.work_date}</td>
                       <td>{(r.duration_minutes / 60).toFixed(1)}</td>
                       <td>{r.description}</td>
-                      <td>{r.value_pence != null ? formatMoneyPence(r.value_pence) : '—'}</td>
+                      <td>{r.value_pence != null ? formatMoneyPence(r.value_pence) : '-'}</td>
                       <td>{r.age_days}d</td>
                       <td>{r.age_bucket}</td>
                     </tr>

@@ -60,7 +60,7 @@ export function CaseContactMatterPortalSection({
       <div className="stack" style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
         <h4 style={{ margin: 0 }}>Matter document exchange</h4>
         <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>
-          This matter only — link to a global contact card before issuing an exchange access code.
+          This matter only - link to a global contact card before issuing an exchange access code.
         </p>
       </div>
     )
@@ -165,7 +165,7 @@ export function CaseContactMatterPortalSection({
     <div className="stack" style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
       <h4 style={{ margin: 0 }}>Matter document exchange</h4>
       <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>
-        This matter only — for third parties (other solicitors, lenders, brokers). Not a global client login. Share
+        This matter only - for third parties (other solicitors, lenders, brokers). Not a global client login. Share
         folders via Documents → folder ⋯ actions (or right-click) → Portal → Share.
       </p>
       {err ? <div className="error">{err}</div> : null}

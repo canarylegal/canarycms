@@ -201,7 +201,7 @@ for (const status of [200, 401]) {
     release()
     await response
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
-    await expect(page.getByText('Thank you — your form has been submitted.', {exact:true})).toHaveCount(0)
+    await expect(page.getByText('Thank you - your form has been submitted.', {exact:true})).toHaveCount(0)
     await expect(page.getByRole('button', {name:'Sign in',exact:true})).toHaveCount(0)
     await expect(page.getByText('Old form session expired', {exact:true})).toHaveCount(0)
   })

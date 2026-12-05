@@ -26,7 +26,7 @@ def test_portal_form_sent_html_uses_form_link():
         matter_label="Purchase of 682 Park Avenue",
         portal_url=portal_url,
     )
-    assert subject.startswith("Form to complete — ")
+    assert subject.startswith("Form to complete - ")
     assert "Complete form:" in body
     assert f'href="{portal_url}"' in html
     assert "Complete form" in html

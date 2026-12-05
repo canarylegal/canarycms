@@ -89,7 +89,7 @@ def _load_seed_manifest(seed_dir: Path | None = None) -> dict[str, Any] | None:
     directory = seed_dir if seed_dir is not None else DEFAULT_SEED_DIR
     manifest_path = directory / "manifest.json"
     if not manifest_path.is_file():
-        log.info("No precedent seed manifest at %s — skipping.", manifest_path)
+        log.info("No precedent seed manifest at %s - skipping.", manifest_path)
         return None
     raw = json.loads(manifest_path.read_text(encoding="utf-8"))
     if raw.get("version") != 1:
@@ -113,7 +113,7 @@ def _precedent_reference_exists(db: Session, reference: str) -> bool:
 def _validate_seed_precedent_kind(reference: str, kind: PrecedentKind) -> bool:
     if reference == BLANK_LETTER_PRECEDENT_REFERENCE:
         if kind != PrecedentKind.letter:
-            log.warning("Precedent seed: %s must be kind=letter — got %s", reference, kind)
+            log.warning("Precedent seed: %s must be kind=letter - got %s", reference, kind)
             return False
     elif reference in (
         INVOICE_TEMPLATE_PRECEDENT_REFERENCE,
@@ -121,15 +121,15 @@ def _validate_seed_precedent_kind(reference: str, kind: PrecedentKind) -> bool:
         QUOTE_TEMPLATE_PRECEDENT_REFERENCE,
     ):
         if kind != PrecedentKind.document:
-            log.warning("Precedent seed: %s must be kind=document — got %s", reference, kind)
+            log.warning("Precedent seed: %s must be kind=document - got %s", reference, kind)
             return False
     elif reference == QUOTE_EMAIL_PRECEDENT_REFERENCE:
         if kind != PrecedentKind.email:
-            log.warning("Precedent seed: %s must be kind=email — got %s", reference, kind)
+            log.warning("Precedent seed: %s must be kind=email - got %s", reference, kind)
             return False
     elif reference == BLANK_EMAIL_PRECEDENT_REFERENCE:
         if kind != PrecedentKind.email:
-            log.warning("Precedent seed: %s must be kind=email — got %s", reference, kind)
+            log.warning("Precedent seed: %s must be kind=email - got %s", reference, kind)
             return False
     return True
 
@@ -148,7 +148,7 @@ def _import_precedent_from_seed(
     directory = seed_dir if seed_dir is not None else DEFAULT_SEED_DIR
     src = directory / fname
     if not src.is_file():
-        log.warning("Precedent seed: missing file %s — skip %r", fname, payload.get("name"))
+        log.warning("Precedent seed: missing file %s - skip %r", fname, payload.get("name"))
         return False
 
     is_global = bool(payload.get("global"))
@@ -164,7 +164,7 @@ def _import_precedent_from_seed(
         cat_name = (payload.get("category_name") or "").strip()
         cid = cat_key_to_id.get((head_name, sub_name, cat_name))
         if not cid:
-            log.warning("Precedent seed: skip precedent %r — category not resolved.", payload.get("name"))
+            log.warning("Precedent seed: skip precedent %r - category not resolved.", payload.get("name"))
             return False
         pc = db.get(PrecedentCategory, cid)
         ms_id = pc.matter_sub_type_id if pc else None
@@ -239,7 +239,7 @@ def _build_category_map(db: Session, categories_payload: list[dict[str, Any]]) -
         sid = _resolve_sub_type_id(db, matter_head_type_name=head_name, matter_sub_type_name=sub_name)
         if not sid:
             log.warning(
-                "Precedent seed: unknown matter type %s / %s — skip category %s",
+                "Precedent seed: unknown matter type %s / %s - skip category %s",
                 head_name,
                 sub_name,
                 cat_name,
@@ -279,7 +279,7 @@ def sync_missing_global_precedents_from_seed(db: Session) -> int:
 
     admin_id = _first_admin_id(db)
     if admin_id is None:
-        log.warning("No admin user — cannot sync global precedents from seed.")
+        log.warning("No admin user - cannot sync global precedents from seed.")
         return 0
 
     inserted = 0
@@ -315,7 +315,7 @@ def sync_missing_precedents_from_firm_seed(db: Session, *, seed_dir: Path | None
 
     admin_id = _first_admin_id(db)
     if admin_id is None:
-        log.warning("No admin user — cannot sync firm precedents from seed.")
+        log.warning("No admin user - cannot sync firm precedents from seed.")
         return 0
 
     inserted = 0
@@ -352,12 +352,12 @@ def apply_precedent_seed_if_empty(db: Session) -> bool:
 
     admin_id = _first_admin_id(db)
     if not admin_id:
-        log.warning("No admin user — cannot apply precedent seed.")
+        log.warning("No admin user - cannot apply precedent seed.")
         return False
 
     prec_list = raw.get("precedents") or []
     if not prec_list:
-        log.info("Precedent seed manifest has no precedents — skipping.")
+        log.info("Precedent seed manifest has no precedents - skipping.")
         return False
 
     try:

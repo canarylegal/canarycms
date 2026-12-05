@@ -63,10 +63,10 @@ export function openOutlookWebAppFromGraphWebLink(
 
 /**
  * Append ``login_hint`` / ``domain_hint`` so Microsoft identity can pick the right work account without an extra prompt.
- * (Consumer @outlook.com addresses skip ``domain_hint`` — it can confuse live.com / personal flows.)
+ * (Consumer @outlook.com addresses skip ``domain_hint`` - it can confuse live.com / personal flows.)
  */
 /**
- * Append auth hints without ``URLSearchParams`` — re-serializing the query turns ``%20`` into ``+``,
+ * Append auth hints without ``URLSearchParams`` - re-serializing the query turns ``%20`` into ``+``,
  * which Outlook shows literally in subject/body.
  */
 export function appendOutlookWebAuthHintsForNav(url: string, loginHint: string | null | undefined): string {

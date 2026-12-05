@@ -98,7 +98,7 @@ export function SecondFactorSessionGate({
             <div className="error" role="alert">
               <p style={{ marginTop: 0 }}>
                 Your organisation requires a verified second factor at sign-in. Use{' '}
-                <strong>Sign in with passkey</strong>, or sign out and sign in with your password — you will be prompted
+                <strong>Sign in with passkey</strong>, or sign out and sign in with your password - you will be prompted
                 for your authenticator code after your password.
               </p>
             </div>
@@ -139,8 +139,8 @@ export function SecondFactorSessionGate({
   )
 }
 
-/** Main menu cases table — default column widths live in ``userUiPreferences``; grid uses pixel widths when resized. */
+/** Main menu cases table - default column widths live in ``userUiPreferences``; grid uses pixel widths when resized. */
 
-/** Contacts page table — default column widths live in ``userUiPreferences``. */
+/** Contacts page table - default column widths live in ``userUiPreferences``. */
 
 

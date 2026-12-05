@@ -11,7 +11,7 @@ export type UserPublic = {
   is_active: boolean
   is_2fa_enabled: boolean
   is_master_recovery?: boolean
-  /** TOTP setup was started but not confirmed — resume requires Canary password. */
+  /** TOTP setup was started but not confirmed - resume requires Canary password. */
   pending_authenticator_setup?: boolean
   /** Organisation policy: user must enable TOTP or register at least one passkey (non-admin enforcement). */
   organization_requires_second_factor?: boolean
@@ -21,20 +21,20 @@ export type UserPublic = {
   /** When ``email_launch_preference`` is ``desktop``: Outlook (M365 handoff) vs Thunderbird/other (mailto). */
   email_desktop_client?: 'outlook' | 'other'
   email_outlook_web_url?: string | null
-  /** Org-wide: Admin → E-mail — desktop mailto vs Microsoft 365 Graph drafts. */
+  /** Org-wide: Admin → E-mail - desktop mailto vs Microsoft 365 Graph drafts. */
   email_integration_mode?: 'mailto' | 'microsoft_graph'
   /** True when mode is Graph and tenant/client/secret resolve (DB or env). */
   m365_graph_drafts_configured?: boolean
-  /** From GET /auth/me — category Admin or built-in admin role. */
+  /** From GET /auth/me - category Admin or built-in admin role. */
   admin_console_access?: boolean
   has_signature?: boolean
   signature_original_filename?: string | null
   /** 1–10; 7 ≈ 2 inches wide in composed documents. */
   signature_scale?: number
-  /** From GET /auth/me — firm-wide Accounts desk (admin or cashier approve permissions). */
+  /** From GET /auth/me - firm-wide Accounts desk (admin or cashier approve permissions). */
   accounts_workspace_access?: boolean
   /**
-   * From GET /auth/me — false when org mandates a second factor but this JWT did not verify one at sign-in
+   * From GET /auth/me - false when org mandates a second factor but this JWT did not verify one at sign-in
    * (e.g. password-only session). Omitted on older APIs (treat as unrestricted).
    */
   session_second_factor_verified?: boolean
@@ -120,7 +120,7 @@ export type UserAppearanceOut = {
   page_bg: string
 }
 
-/** POST /auth/2fa/verify — new JWT after enrolment (org mandate / session upgrade). */
+/** POST /auth/2fa/verify - new JWT after enrolment (org mandate / session upgrade). */
 
 export type Verify2FASessionResponse = TokenResponse & {
   user: UserPublic

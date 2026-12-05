@@ -22,6 +22,7 @@ from app.auth_rate_limit import (
 from app.canary_sign_service import (
     get_recipient_by_sign_token as get_canary_recipient_by_sign_token,
     portal_signing_view as canary_portal_signing_view,
+    record_view as canary_record_view,
 )
 from app.client_ip import client_ip_from_request
 from app.models import CanarySignRequest, Contact, ContactPortalAccess
@@ -359,7 +360,13 @@ def portal_form_exchange(payload: PortalFormExchangeIn, db: Session) -> PortalFo
     )
 
 
-def portal_canary_sign_exchange(payload: PortalCanarySignExchangeIn, db: Session) -> PortalCanarySignExchangeOut:
+def portal_canary_sign_exchange(
+    payload: PortalCanarySignExchangeIn,
+    db: Session,
+    *,
+    ip: str | None = None,
+    ua: str | None = None,
+) -> PortalCanarySignExchangeOut:
     """Exchange a Canary Sign e-mail link token for a portal session and signing view."""
     recipient = get_canary_recipient_by_sign_token(db, payload.sign_token)
     if recipient is None or not recipient.contact_id:
@@ -387,6 +394,7 @@ def portal_canary_sign_exchange(payload: PortalCanarySignExchangeIn, db: Session
     token = create_portal_session_token(contact_id=str(contact.id), session_version=1,
         case_id=str(req.case_id), signing_request_id=str(req.id), invitation=invitation,
         resource_kind="sign", resource_id=str(recipient.id))
+    canary_record_view(db, req, recipient, ip=ip, ua=ua, commit=False)
     log_event(
         db,
         actor_user_id=None,

@@ -401,7 +401,7 @@ export function CaseDetailLeftNav({
                         <div>
                           Existing lender:{' '}
                           {caseContacts.find((c) => c.id === propertyDetails.payload.existing_lender_case_contact_id)
-                            ?.name ?? '—'}
+                            ?.name ?? '-'}
                         </div>
                       ) : null}
                       {propertyDetails.payload.charge_date ? (

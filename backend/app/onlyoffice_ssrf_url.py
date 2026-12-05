@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 
 _DEFAULT_DOCKER = "http://backend:8000"
 
-# Shared Address Space (RFC 6598, 100.64.0.0/10) — used by Tailscale and carrier NAT.
+# Shared Address Space (RFC 6598, 100.64.0.0/10) - used by Tailscale and carrier NAT.
 # Python's ipaddress module does NOT classify this range as ip.is_private (it's not RFC 1918),
 # so we check it explicitly. OO DS's request-filtering-agent blocks these IPs even when
 # allowPrivateIPAddress=true, because it treats them as a separate "shared" category.
@@ -52,7 +52,7 @@ def default_internal_base_for_ds() -> str:
     - Else default to ``http://backend:8000`` (normalized). ONLYOFFICE treats JWT-signed ``document.url``
       as trusted; using the Compose DNS name matches their guidance and avoids odd literal-IP paths.
     - If ``ONLYOFFICE_PREFER_IPV4_FOR_DS`` is true, use ``http://<ipv4>:8000`` for ``backend`` (or
-      ``ONLYOFFICE_DOCKER_PEER_SERVICE``) when resolution succeeds — opt-in for broken Docker DNS.
+      ``ONLYOFFICE_DOCKER_PEER_SERVICE``) when resolution succeeds - opt-in for broken Docker DNS.
     """
     explicit = (os.getenv("ONLYOFFICE_APP_URL_INTERNAL") or "").strip().rstrip("/")
     if explicit:
@@ -111,7 +111,7 @@ def normalize_onlyoffice_ssrf_base(url: str) -> str:
 
         if host == "localhost":
             log.warning(
-                "onlyoffice_ssrf: ONLYOFFICE URL host is localhost — from inside the onlyoffice container "
+                "onlyoffice_ssrf: ONLYOFFICE URL host is localhost - from inside the onlyoffice container "
                 "that is usually wrong. Using %s. Set ONLYOFFICE_ALLOW_LAN_INTERNAL=1 to force %s.",
                 _DEFAULT_DOCKER,
                 u,
@@ -136,7 +136,7 @@ def normalize_onlyoffice_ssrf_base(url: str) -> str:
                 )
                 return _DEFAULT_DOCKER
         except ValueError:
-            # Not an IP literal — e.g. public DNS name; keep as-is.
+            # Not an IP literal - e.g. public DNS name; keep as-is.
             pass
     except Exception:
         return u

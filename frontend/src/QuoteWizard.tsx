@@ -25,10 +25,10 @@ type Props = {
   onCaseCreatedRefresh: () => void | Promise<void>
   pendingNewCaseId: string | null
   onClearPendingNewCase: () => void
-  /** When set, skip matter search — quote is for this matter (e.g. opened from case view). */
+  /** When set, skip matter search - quote is for this matter (e.g. opened from case view). */
   presetCase?: CaseOut | null
   onQuoteCreated?: () => void
-  /** Quote file opened in OnlyOffice — parent listens for save/publish before offering send options. */
+  /** Quote file opened in OnlyOffice - parent listens for save/publish before offering send options. */
   onAwaitingQuoteSave?: (ctx: QuoteAwaitingSaveContext) => void
 }
 
@@ -106,7 +106,7 @@ export function QuoteWizard({
     }
   }, [presetCase, caseId, token])
 
-  /** Reset wizard only when the dialog opens — not when parent case data refreshes mid-flow. */
+  /** Reset wizard only when the dialog opens - not when parent case data refreshes mid-flow. */
   useEffect(() => {
     if (!open) {
       wasOpenRef.current = false
@@ -195,11 +195,11 @@ export function QuoteWizard({
   async function composeQuote() {
     if (!caseId) return
     if (feeScaleId !== 'none' && !quotePreview) {
-      setErr('Fee preview is still loading — wait a moment and try again.')
+      setErr('Fee preview is still loading - wait a moment and try again.')
       return
     }
     if (quotePreview?.needs_property_value && poundsToPence(propertyValueStr) == null) {
-      setErr('Enter the property value (£) before creating the quote — it is required for banded fees and VAT.')
+      setErr('Enter the property value (£) before creating the quote - it is required for banded fees and VAT.')
       return
     }
     setBusy(true)
@@ -221,7 +221,7 @@ export function QuoteWizard({
       const res = await apiFetch<{ id: string }>(`/cases/${caseId}/files/compose-quote`, {
         token,
         json: {
-          original_filename: `Quote — ${matterDescription.replace(/[/\\]/g, '_').slice(0, 120)}.docx`,
+          original_filename: `Quote - ${matterDescription.replace(/[/\\]/g, '_').slice(0, 120)}.docx`,
           folder: '',
           fee_scale_id: feeScaleId === 'none' ? null : feeScaleId,
           case_contact_id: caseContactId,
@@ -419,7 +419,7 @@ export function QuoteWizard({
                 />
               ) : (
                 <p className="muted" style={{ fontSize: 12 }}>
-                  No fee table — only letterhead merge codes will be applied.
+                  No fee table - only letterhead merge codes will be applied.
                 </p>
               )}
               <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12, gap: 8 }}>

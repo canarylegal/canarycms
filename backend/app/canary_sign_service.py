@@ -22,8 +22,13 @@ from app.alert_dispatch import (
     portal_public_url,
 )
 from app.audit import log_event
-from app.canary_sign_pdf import (
+from app.canary_sign_certificate import (
+    CONSENT_VERSION,
+    CertificateEvent,
+    CertificateSigner,
     build_audit_certificate_pdf,
+)
+from app.canary_sign_pdf import (
     ensure_snapshot_pdf_bytes,
     extract_acroform_fields,
     fill_and_flatten_acroform,
@@ -32,6 +37,7 @@ from app.canary_sign_pdf import (
     strip_acroform_fields,
     stamp_from_field_value,
     stamp_signed_pdf,
+    validate_visible_signature_png,
 )
 from app.deps import get_case_if_accessible
 from app.file_storage import FILES_ROOT, ensure_files_root
@@ -50,9 +56,13 @@ from app.models import (
     CaseNote,
     File as DbFile,
     FileCategory,
+    FirmSettings,
+    NotificationAttempt,
+    NotificationOutbox,
     User,
 )
 from app.portal_activity import log_portal_activity
+from app.portal_branding import firm_display_name
 from app.portal_case import require_case_portal_enabled
 from app.portal_notifications import list_portal_staff_recipient_users
 from app.portal_service import (
@@ -131,9 +141,15 @@ def _fields_for_request(db: Session, request_id: uuid.UUID) -> list[CanarySignFi
     )
 
 
-def signing_request_out(db: Session, req: CanarySignRequest) -> dict[str, Any]:
+def signing_request_out(db: Session, req: CanarySignRequest, *, delivery_history=None) -> dict[str, Any]:
+    from app.canary_sign_delivery import staff_delivery_history, staff_recipient_delivery
+
     recipients = _recipients_for_request(db, req.id)
     fields = _fields_for_request(db, req.id)
+    if delivery_history is None:
+        delivery_history = staff_delivery_history(db, req.case_id, request_id=req.id)
+    current_order = _next_sequential_order(recipients) if req.order_mode == CanarySignOrderMode.sequential else None
+    now = utcnow()
     source_name = ""
     source = db.get(DbFile, req.source_file_id)
     if source:
@@ -173,6 +189,10 @@ def signing_request_out(db: Session, req: CanarySignRequest) -> dict[str, Any]:
                 "viewed_at": r.viewed_at.isoformat() if r.viewed_at else None,
                 "contact_id": str(r.contact_id) if r.contact_id else None,
                 "case_contact_id": str(r.case_contact_id) if r.case_contact_id else None,
+                "delivery": staff_recipient_delivery(
+                    req, r, delivery_history.get((req.id, r.id), ()),
+                    current_order=current_order, now=now,
+                ),
             }
             for r in recipients
         ],
@@ -209,6 +229,7 @@ def _add_audit(
     ip: str | None = None,
     user_agent: str | None = None,
     event_id: uuid.UUID | None = None,
+    created_at: datetime | None = None,
 ) -> None:
     db.add(
         CanarySignAuditEvent(
@@ -219,7 +240,7 @@ def _add_audit(
             detail=detail,
             ip=(ip or None) and str(ip)[:64],
             user_agent=(user_agent or None) and str(user_agent)[:500],
-            created_at=utcnow(),
+            created_at=created_at if created_at is not None else utcnow(),
         )
     )
 
@@ -785,7 +806,9 @@ def remind_signing_request(
     recipient_ids: list[uuid.UUID] | None = None,
     operation_key: uuid.UUID | None = None,
 ) -> None:
-    from app.canary_sign_delivery import operation, fingerprint
+    from app.canary_sign_delivery import (
+        operation, fingerprint, staff_delivery_history, staff_recipient_delivery,
+    )
     operation_payload = dict(request_id=str(req.id), recipients=sorted(str(r) for r in recipient_ids) if recipient_ids else None, action="remind")
     operation_id, replay = operation(db, operation_key, actor.id, operation_payload)
     if replay is not None: return
@@ -801,15 +824,20 @@ def remind_signing_request(
         )
     db.flush()
     all_recipients = _recipients_for_request(db, req.id)
-    outstanding = [
+    eligible_order = (
+        _next_sequential_order(all_recipients)
+        if req.order_mode == CanarySignOrderMode.sequential else None
+    )
+    history = staff_delivery_history(db, req.case_id, request_id=req.id)
+    now = utcnow()
+    eligible = [
         r
         for r in all_recipients
-        if r.status
-        in (CanarySignRecipientStatus.pending, CanarySignRecipientStatus.viewed)
+        if staff_recipient_delivery(
+            req, r, history.get((req.id, r.id), ()),
+            current_order=eligible_order, now=now,
+        )["can_remind"]
     ]
-    if req.order_mode == CanarySignOrderMode.sequential:
-        eligible_order = _next_sequential_order(all_recipients)
-        outstanding = [r for r in outstanding if r.routing_order == eligible_order]
 
     if recipient_ids:
         wanted = {rid for rid in recipient_ids}
@@ -819,26 +847,19 @@ def remind_signing_request(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="One or more recipients are not on this signing request.",
             )
-        blocked = [
-            r
-            for r in all_recipients
-            if r.id in wanted
-            and r.status
-            not in (CanarySignRecipientStatus.pending, CanarySignRecipientStatus.viewed)
-        ]
-        if blocked:
+        if wanted - {r.id for r in eligible}:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot remind recipients who have already signed or are no longer outstanding.",
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A selected recipient cannot receive a reminder. Refresh and check their signing and e-mail delivery status.",
             )
-        recipients = [r for r in outstanding if r.id in wanted]
+        recipients = [r for r in eligible if r.id in wanted]
     else:
-        recipients = outstanding
+        recipients = eligible
 
     if not recipients:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No outstanding recipients to remind.",
+            detail="No recipients are eligible for a reminder. Check their signing and e-mail delivery status.",
         )
     event_id = operation_id or uuid.uuid4()
     _notify_recipients(db, req, recipients, kind=AlertKind.canary_sign_reminded, event_key=str(event_id))
@@ -1233,6 +1254,7 @@ def record_view(
     *,
     ip: str | None = None,
     ua: str | None = None,
+    commit: bool = True,
 ) -> None:
     from app.portal_policy import authorize
 
@@ -1254,7 +1276,8 @@ def record_view(
             ip=ip,
             user_agent=ua,
         )
-        db.commit()
+        if commit:
+            db.commit()
 
 
 def _validate_field_value(field: CanarySignField, value: dict[str, Any] | None) -> dict[str, Any]:
@@ -1264,9 +1287,17 @@ def _validate_field_value(field: CanarySignField, value: dict[str, Any] | None) 
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Field value must be an object")
     ft = field.field_type
     if ft in (CanarySignFieldType.signature, CanarySignFieldType.initials):
-        has_img = bool(value.get("image_b64") or value.get("png_b64"))
-        has_text = bool(str(value.get("text") or "").strip())
-        if field.required and not has_img and not has_text:
+        image = value.get("image_b64") or value.get("png_b64")
+        text = value.get("text")
+        if image or value.get("mode") == "draw":
+            try:
+                validate_visible_signature_png(image)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Add a visible mark for {field.label or ft.value}, or use Type.",
+                ) from exc
+        elif field.required and (not isinstance(text, str) or not text.strip()):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Missing {ft.value}")
     elif ft == CanarySignFieldType.checkbox:
         if field.required and "checked" not in value:
@@ -1300,6 +1331,8 @@ def submit_signature(
     ua: str | None = None,
     consent: bool = True,
     form_responses: dict[str, Any] | None = None,
+    consent_version: str | None = None,
+    access_method: str | None = None,
 ) -> CanarySignRequest:
     from app.portal_policy import authorize
 
@@ -1436,14 +1469,20 @@ def submit_signature(
     if recipient.viewed_at is None:
         recipient.viewed_at = now
     db.add(recipient)
+    evidence = {"name": recipient.name}
+    if consent_version == CONSENT_VERSION:
+        evidence["consent_version"] = CONSENT_VERSION
+    if access_method in ("signing invitation", "client portal session"):
+        evidence["access_method"] = access_method
     _add_audit(
         db,
         req=req,
         event_type=CanarySignAuditEventType.signed,
         recipient_id=recipient.id,
-        detail={"name": recipient.name},
+        detail=evidence,
         ip=ip,
         user_agent=ua,
+        created_at=now,
     )
 
     db.flush()
@@ -1549,6 +1588,80 @@ def _notify_staff_declined(
         )
 
 
+def _completion_certificate(
+    db: Session,
+    req: CanarySignRequest,
+    recipients: list[CanarySignRecipient],
+    *,
+    completed_at: datetime,
+    signed_filename: str,
+    signed_bytes: bytes,
+) -> bytes:
+    # This file is shared with every signer. Emails, raw IP addresses and browser
+    # details remain in the staff-side records rather than being distributed.
+    events: list[CertificateEvent] = []
+    signed_details: dict[uuid.UUID, dict[str, Any]] = {}
+    names = {recipient.id: recipient.name for recipient in recipients}
+    for row in db.scalars(
+        select(CanarySignAuditEvent).where(
+            CanarySignAuditEvent.signing_request_id == req.id,
+            CanarySignAuditEvent.event_type.in_((
+                CanarySignAuditEventType.created,
+                CanarySignAuditEventType.viewed,
+                CanarySignAuditEventType.signed,
+            )),
+        ).order_by(CanarySignAuditEvent.created_at, CanarySignAuditEvent.id)
+    ):
+        if row.event_type == CanarySignAuditEventType.created:
+            events.append(CertificateEvent(row.created_at, "Signing request created"))
+        elif row.recipient_id in names:
+            if row.event_type == CanarySignAuditEventType.viewed:
+                events.append(CertificateEvent(row.created_at, f"First opened by {names[row.recipient_id]}"))
+            elif row.event_type == CanarySignAuditEventType.signed:
+                signed_details[row.recipient_id] = row.detail or {}
+
+    for recipient_id, finished_at in db.execute(
+        select(NotificationOutbox.signing_recipient_id, NotificationAttempt.finished_at)
+        .join(NotificationAttempt, NotificationAttempt.notification_id == NotificationOutbox.id)
+        .where(
+            NotificationOutbox.signing_request_id == req.id,
+            NotificationOutbox.kind == "canary_sign_requested",
+            NotificationAttempt.state == "sent",
+            NotificationAttempt.finished_at.is_not(None),
+            NotificationAttempt.finished_at <= completed_at,
+        )
+    ):
+        if recipient_id in names:
+            events.append(CertificateEvent(finished_at, f"Invitation accepted by mail provider for {names[recipient_id]}"))
+
+    signer_records = []
+    for recipient in recipients:
+        detail = signed_details.get(recipient.id, {})
+        access_method = detail.get("access_method")
+        signer_records.append(CertificateSigner(
+            name=recipient.name,
+            signed_at=recipient.signed_at,
+            access_method=access_method if access_method in ("signing invitation", "client portal session") else None,
+            consent_version=detail.get("consent_version"),
+        ))
+        if recipient.signed_at is not None:
+            events.append(CertificateEvent(recipient.signed_at, f"Signed by {recipient.name}"))
+    events.append(CertificateEvent(completed_at, "Signing request completed"))
+
+    case = db.get(Case, req.case_id)
+    return build_audit_certificate_pdf(
+        subject=req.subject,
+        matter_label=client_matter_description(case) if case else "",
+        signers=signer_records,
+        events=events,
+        completed_at=completed_at,
+        request_id=str(req.id),
+        signed_filename=signed_filename,
+        signed_sha256=hashlib.sha256(signed_bytes).hexdigest(),
+        firm_name=firm_display_name(db.get(FirmSettings, 1)),
+    )
+
+
 def complete_signing_request(
     db: Session, req: CanarySignRequest, *, detail: str | None = None
 ) -> None:
@@ -1625,7 +1738,7 @@ def complete_signing_request(
             stamps.append(stamp)
 
     try:
-        signed_bytes = stamp_signed_pdf(pdf_bytes, stamps)
+        signed_bytes = stamp_signed_pdf(pdf_bytes, stamps, require_all=True)
     except Exception as e:
         log.exception("Canary Sign stamp failed for %s", req.id)
         raise http_exception_for_pdf_prepare_failure(e) from e
@@ -1639,37 +1752,34 @@ def complete_signing_request(
         )
 
     stem = Path(source.original_filename if source else req.subject).stem or "document"
+    signed_filename = f"{stem} (signed).pdf"
+    now = utcnow()
+    try:
+        cert_bytes = _completion_certificate(
+            db, req, recipients,
+            completed_at=now,
+            signed_filename=signed_filename,
+            signed_bytes=signed_bytes,
+        )
+    except Exception as e:
+        log.exception("Canary Sign certificate generation failed for %s", req.id)
+        raise HTTPException(
+            status_code=503,
+            detail="Could not create the completion certificate. Please try again.",
+        ) from e
+
     signed = _save_case_file(
         db,
         case_id=req.case_id,
         owner_id=owner_id,
         folder_path=folder_path,
-        filename=f"{stem} (signed).pdf",
+        filename=signed_filename,
         mime_type="application/pdf",
         raw=signed_bytes,
         category=FileCategory.case_document,
         parent_file_id=source.id if source else None,
     )
 
-    recipients = _recipients_for_request(db, req.id)
-    case = db.get(Case, req.case_id)
-    matter = client_matter_description(case) if case else ""
-    cert_bytes = build_audit_certificate_pdf(
-        subject=req.subject,
-        matter_label=matter,
-        signers=[
-            {
-                "name": r.name,
-                "email": r.email,
-                "signed_at": r.signed_at.isoformat() if r.signed_at else None,
-                "ip": r.signed_ip,
-                "user_agent": r.signed_user_agent,
-            }
-            for r in recipients
-        ],
-        completed_at=utcnow(),
-        request_id=str(req.id),
-    )
     cert_file = _save_case_file(
         db,
         case_id=req.case_id,
@@ -1682,7 +1792,6 @@ def complete_signing_request(
         parent_file_id=source.id if source else None,
     )
 
-    now = utcnow()
     req.status = CanarySignStatus.completed
     req.signed_file_id = signed.id
     req.certificate_file_id = cert_file.id
@@ -1699,6 +1808,7 @@ def complete_signing_request(
             "signed_file_id": str(signed.id),
             "certificate_file_id": str(cert_file.id),
         },
+        created_at=now,
     )
 
     # Case note for fee earner visibility

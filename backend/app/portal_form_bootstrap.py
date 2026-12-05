@@ -57,7 +57,7 @@ def _first_admin(db: Session) -> User | None:
 def _load_manifest(seed_dir: Path) -> dict[str, Any] | None:
     manifest_path = seed_dir / "manifest.json"
     if not manifest_path.is_file():
-        log.info("No portal forms seed manifest at %s — skipping.", manifest_path)
+        log.info("No portal forms seed manifest at %s - skipping.", manifest_path)
         return None
     raw = json.loads(manifest_path.read_text(encoding="utf-8"))
     if raw.get("version") != 1:
@@ -83,7 +83,7 @@ def _resolve_scope(
         elif key == "residential_head":
             head_name, sub_name = "Conveyancing, Residential", None
         else:
-            log.warning("Portal forms seed: unknown scope %r — treating as global.", key)
+            log.warning("Portal forms seed: unknown scope %r - treating as global.", key)
             return None, None
 
     if not head_name:
@@ -115,7 +115,7 @@ def sync_portal_forms_from_seed(db: Session, *, seed_dir: Path | None = None) ->
 
     owner = _first_admin(db)
     if owner is None:
-        log.warning("No admin user — cannot apply portal forms seed.")
+        log.warning("No admin user - cannot apply portal forms seed.")
         return 0
 
     repair = os.getenv("PORTAL_FORMS_SEED_REPAIR", "").strip().lower() in ("1", "true", "yes")

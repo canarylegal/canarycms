@@ -659,7 +659,7 @@ export function UserSettingsPage({
         {fullSettings && settingsTab === 'appearance' ? (
           <section className="card" style={{ padding: 16 }}>
             <h3 className="mutedFlush">Appearance</h3>
-            <p className="muted mutedFlush">Font, navigation colour, and light or dark mode — saved to your account.</p>
+            <p className="muted mutedFlush">Font, navigation colour, and light or dark mode - saved to your account.</p>
             <div className="stack" style={{ maxWidth: 520, gap: 12 }}>
               <SingleSelectDropdown
                 label="Font"
@@ -869,7 +869,7 @@ export function UserSettingsPage({
               {passwordChangeRequiredOnly
                 ? 'Choose a new password (at least 12 characters).'
                 : securitySetupOnly
-                  ? 'Enable an authenticator app or register a passkey — either satisfies the requirement.'
+                  ? 'Enable an authenticator app or register a passkey - either satisfies the requirement.'
                   : 'Password, optional 2FA, and passkeys for sign-in.'}
             </p>
 
@@ -1029,7 +1029,7 @@ export function UserSettingsPage({
                           disabled={busy || secBusy}
                           onClick={() =>
                             void copyTextToClipboard(faSetup.secret).then((ok) =>
-                              setFaErr(ok ? null : 'Could not copy — select the secret and copy manually.'),
+                              setFaErr(ok ? null : 'Could not copy - select the secret and copy manually.'),
                             )
                           }
                         >
@@ -1184,7 +1184,7 @@ export function UserSettingsPage({
           <section className="card" style={{ padding: 16 }}>
             <h3 className="mutedFlush">Calendar (CalDAV)</h3>
             <p className="muted mutedFlush">
-              Subscribe in Apple Calendar, Thunderbird, etc. Use the CalDAV app password — not your Canary login.
+              Subscribe in Apple Calendar, Thunderbird, etc. Use the CalDAV app password - not your Canary login.
             </p>
             <details style={{ marginBottom: 12 }}>
               <summary className="muted" style={{ cursor: 'pointer' }}>
@@ -1219,7 +1219,7 @@ export function UserSettingsPage({
                     onClick={() => {
                       void copyTextToClipboard(caldav.caldav_url).then((ok) =>
                         setCaldavCopyHint(
-                          ok ? 'Copied URL.' : 'Could not copy automatically — select and copy the URL.',
+                          ok ? 'Copied URL.' : 'Could not copy automatically - select and copy the URL.',
                         ),
                       )
                     }}
@@ -1233,7 +1233,7 @@ export function UserSettingsPage({
                     onClick={() => {
                       void copyTextToClipboard(caldav.caldav_username).then((ok) =>
                         setCaldavCopyHint(
-                          ok ? 'Copied username.' : 'Could not copy — select and copy the username.',
+                          ok ? 'Copied username.' : 'Could not copy - select and copy the username.',
                         ),
                       )
                     }}
@@ -1266,7 +1266,7 @@ export function UserSettingsPage({
                     onClick={() => {
                       void copyTextToClipboard(caldavProvision.caldav_password).then((ok) =>
                         setCaldavCopyHint(
-                          ok ? 'Copied password.' : 'Could not copy — select the password field manually.',
+                          ok ? 'Copied password.' : 'Could not copy - select the password field manually.',
                         ),
                       )
                     }}

@@ -137,7 +137,7 @@ export function EventsReportFilters({ state, chrome }: { state: State; chrome: F
                 {t.name}
                 <span className="muted" style={{ fontSize: 12 }}>
                   {' '}
-                  — {t.matter_sub_type_name}
+                  - {t.matter_sub_type_name}
                 </span>
               </span>
             </label>

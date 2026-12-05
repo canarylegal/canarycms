@@ -402,13 +402,13 @@ export function QuoteReviewEditor({
                               style={{ width: '100%', textAlign: 'right' }}
                               value={amountStr}
                               disabled={isCalculated}
-                              placeholder={isCalculated ? '—' : '0.00'}
+                              placeholder={isCalculated ? '-' : '0.00'}
                               onChange={(e) =>
                                 setAmountOverrides((prev) => ({ ...prev, [ln.key]: e.target.value }))
                               }
                             />
                           ) : (
-                            <span className="muted">—</span>
+                            <span className="muted">-</span>
                           )}
                         </td>
                         <td className="feeScaleVatTreatmentCol">
@@ -425,14 +425,14 @@ export function QuoteReviewEditor({
                               }
                             />
                           ) : (
-                            <span className="muted">—</span>
+                            <span className="muted">-</span>
                           )}
                         </td>
                         <td className="finAmtCell" style={{ textAlign: 'right' }}>
                           {showAmount && vatStr ? (
                             <span>{vatStr}</span>
                           ) : (
-                            <span className="muted">—</span>
+                            <span className="muted">-</span>
                           )}
                         </td>
                         <td className="finActCell">

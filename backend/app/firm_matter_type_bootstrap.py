@@ -29,6 +29,6 @@ def _seed_path_from_env() -> Path | None:
 def sync_matter_types_from_firm_seed(db: Session) -> bool:
     path = _seed_path_from_env()
     if path is None:
-        log.info("FIRM_MATTER_TYPES_SEED_DIR unset or seed.json missing — skipping firm matter types.")
+        log.info("FIRM_MATTER_TYPES_SEED_DIR unset or seed.json missing - skipping firm matter types.")
         return False
     return sync_matter_types_from_path(db, path)

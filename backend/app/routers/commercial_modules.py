@@ -1,4 +1,4 @@
-"""Commercial module APIs — active manifest + UI bundle serve."""
+"""Commercial module APIs - active manifest + UI bundle serve."""
 
 from __future__ import annotations
 

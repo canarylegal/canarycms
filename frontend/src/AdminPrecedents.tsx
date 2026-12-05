@@ -61,7 +61,7 @@ export function AdminPrecedents({ token }: { token: string }) {
 
   const uploadHeadTypeDropdownOptions = useMemo(
     () => [
-      { value: '', label: '— select —' },
+      { value: '', label: '- select -' },
       { value: GLOBAL_PRECEDENT_SCOPE, label: 'Global (all cases)' },
       ...matterTypeOptions.map((o) => ({ value: o.id, label: o.label })),
     ],
@@ -73,7 +73,7 @@ export function AdminPrecedents({ token }: { token: string }) {
     if (headIsGlobal) return [{ value: GLOBAL_PRECEDENT_SCOPE, label: 'Global' }]
     if (uploadSubTypeOptions.length === 0) return [{ value: '', label: 'No sub-types for this matter type' }]
     return [
-      { value: '', label: '— select —' },
+      { value: '', label: '- select -' },
       { value: GLOBAL_PRECEDENT_SCOPE, label: 'Global (all sub-types under this matter type)' },
       ...uploadSubTypeOptions.map((o) => ({ value: o.id, label: o.label })),
     ]
@@ -222,7 +222,7 @@ export function AdminPrecedents({ token }: { token: string }) {
           />
           <AdminMergeCodesPanel token={token} onError={setErr} />
           <details className="card" style={{ padding: 12 }}>
-            <summary style={{ cursor: 'pointer', fontWeight: 650 }}>Help — system templates</summary>
+            <summary style={{ cursor: 'pointer', fontWeight: 650 }}>Help - system templates</summary>
             <div className="muted" style={{ marginTop: 8 }}>
               Universal templates (e.g. <strong>Blank (no precedent)</strong> for letters,{' '}
               <strong>Blank e-mail (no precedent)</strong> for e-mails, <strong>Invoice template</strong>,{' '}
@@ -236,7 +236,7 @@ export function AdminPrecedents({ token }: { token: string }) {
       {precedentsTab === 'upload' ? (
       <div className="card" style={{ padding: 12 }}>
         <details style={{ marginBottom: 8 }}>
-          <summary style={{ cursor: 'pointer', fontWeight: 650 }}>Help — upload scope</summary>
+          <summary style={{ cursor: 'pointer', fontWeight: 650 }}>Help - upload scope</summary>
           <div className="muted" style={{ marginTop: 8 }}>
           Upload a template. Choose <strong>Global</strong> at any level to widen availability: <strong>Matter type</strong>{' '}
           Global = all cases; <strong>Sub-type</strong> Global = all sub-types under the chosen matter type;{' '}
@@ -306,7 +306,7 @@ export function AdminPrecedents({ token }: { token: string }) {
               setUploadCategoryId(GLOBAL_PRECEDENT_SCOPE)
             }}
             disabled={busy}
-            placeholder="— select —"
+            placeholder="- select -"
           />
           <SingleSelectDropdown
             label="Sub-type"
@@ -317,7 +317,7 @@ export function AdminPrecedents({ token }: { token: string }) {
               setUploadCategoryId(GLOBAL_PRECEDENT_SCOPE)
             }}
             disabled={busy || !uploadHeadTypeId || headIsGlobal}
-            placeholder="— select —"
+            placeholder="- select -"
           />
           {uploadHeadTypeId &&
           !headIsGlobal &&

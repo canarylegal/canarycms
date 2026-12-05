@@ -4,20 +4,27 @@ import { useDialogs } from './DialogProvider'
 import { apiFetch } from './api'
 import { SingleSelectDropdown } from './SingleSelectDropdown'
 import type { CaseTaskOut, MatterSubTypeStandardTaskOut, TaskMenuRow, UserSummary } from './types'
+import { UkDateInput } from './UkDateInput'
 import { useExclusiveDropdownOpen } from './useExclusiveDropdownOpen'
 
 export { TASKS_MENU_TABLE_GRID }
 
 /**
  * Tasks menu: Date · Priority · Assigned · Task · Description · Client · Reference.
- * Description is 30% of row width (30fr of 100fr); other columns scale with prior proportions on the remaining 70%.
+ * The task title column is wider than the matter description.
  */
 
 const TASK_PRI_ORDER: Record<string, number> = { high: 2, normal: 1, low: 0 }
 
 function formatTaskMenuDate(iso: string) {
   const d = new Date(iso)
-  return isNaN(d.getTime()) ? iso : d.toLocaleDateString()
+  if (isNaN(d.getTime())) return iso
+  return d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'Europe/London',
+  })
 }
 
 function priorityLabel(p: string): string {
@@ -534,6 +541,7 @@ export function TasksTable({
                 tabIndex={0}
                 className={`tr rowbtn taskMenuRow ${rowCls} ${rowActive ? 'active' : ''}`}
                 style={{ gridTemplateColumns: listGrid }}
+                title="Double-click to edit"
                 onClick={() => setTaskRowFocusId(r.id)}
                 onDoubleClick={() => void openEdit(r)}
                 onKeyDown={(e) => {
@@ -552,7 +560,7 @@ export function TasksTable({
                 <div className="td">
                   <PriorityBadge priority={r.priority ?? 'normal'} />
                 </div>
-                <div className="td">{r.assigned_display_name ?? '—'}</div>
+                <div className="td">{r.assigned_display_name ?? '-'}</div>
                 <div className="td">
                   <button
                     type="button"
@@ -566,8 +574,8 @@ export function TasksTable({
                     {r.is_private ? <span className="muted"> (private)</span> : null}
                   </button>
                 </div>
-                <div className="td">{r.matter_description ?? '—'}</div>
-                <div className="td">{r.client_name ?? '—'}</div>
+                <div className="td">{r.matter_description ?? '-'}</div>
+                <div className="td">{r.client_name ?? '-'}</div>
                 <div className="td mono">{r.case_number}</div>
               </div>
             )
@@ -696,7 +704,7 @@ export function TasksTable({
                 open={editDropdown.isOpen('category')}
                 onOpenChange={(next) => editDropdown.setOpen('category', next)}
                 disabled={editBusy}
-                placeholder="— select —"
+                placeholder="- select -"
               />
               <label className="field">
                 <span>Title</span>
@@ -704,7 +712,7 @@ export function TasksTable({
               </label>
               <label className="field">
                 <span>Due date</span>
-                <input type="date" value={editDue} onChange={(e) => setEditDue(e.target.value)} disabled={editBusy} />
+                <UkDateInput value={editDue} onChange={setEditDue} disabled={editBusy} />
               </label>
               <SingleSelectDropdown
                 label="Priority"
@@ -714,7 +722,7 @@ export function TasksTable({
                 open={editDropdown.isOpen('priority')}
                 onOpenChange={(next) => editDropdown.setOpen('priority', next)}
                 disabled={editBusy}
-                placeholder="— select —"
+                placeholder="- select -"
               />
               <SingleSelectDropdown
                 label="Assigned to"
@@ -724,7 +732,7 @@ export function TasksTable({
                 open={editDropdown.isOpen('assign')}
                 onOpenChange={(next) => editDropdown.setOpen('assign', next)}
                 disabled={editBusy}
-                placeholder="— Unassigned —"
+                placeholder="- Unassigned -"
               />
               <label className="row taskEditCheckboxRow" style={{ gap: 8 }}>
                 <input
@@ -744,7 +752,7 @@ export function TasksTable({
                     onChange={(e) => setEditPrivate(e.target.checked)}
                   />
                   <span>
-                    Private — only you and the assignee (if any) can see this task on the matter.
+                    Private - only you and the assignee (if any) can see this task on the matter.
                   </span>
                 </label>
               ) : null}

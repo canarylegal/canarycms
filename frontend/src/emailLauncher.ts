@@ -5,7 +5,7 @@ export const DEFAULT_OUTLOOK_WEB_MAIL_URL = 'https://outlook.office.com/mail'
 
 export type EmailDesktopClient = 'outlook' | 'other'
 
-/** Admin → E-mail Graph mode with resolvable Entra credentials (OWA links, Outlook categories — not compose). */
+/** Admin → E-mail Graph mode with resolvable Entra credentials (OWA links, Outlook categories - not compose). */
 export function isOrgMicrosoftGraphConfigured(user: UserPublic | null | undefined): boolean {
   return (
     user?.email_integration_mode === 'microsoft_graph' && user?.m365_graph_drafts_configured === true
@@ -263,7 +263,7 @@ export function canOpenEmlInOutlookWebMailbox(file: {
  */
 const OWA_COMPOSE_DEEPLINK_PATH = '/mail/0/deeplink/compose'
 
-/** Outlook treats ``+`` in compose query values as a literal plus, not a space — normalize to ``%20``. */
+/** Outlook treats ``+`` in compose query values as a literal plus, not a space - normalize to ``%20``. */
 export function normalizeComposeQueryPlusAsSpaces(url: string): string {
   const q = url.indexOf('?')
   if (q < 0) return url

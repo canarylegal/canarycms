@@ -92,7 +92,7 @@ def _format_case_status_label(status: CaseStatus) -> str:
 def _matter_type_display_line(*, sub_name: str | None, head_name: str | None) -> str:
     def _clean(s: str | None) -> str:
         t = (s or "").strip()
-        if not t or t in ("—", "-", "–"):
+        if not t or t in ("-", "-", "–"):
             return ""
         return t
 
@@ -101,17 +101,17 @@ def _matter_type_display_line(*, sub_name: str | None, head_name: str | None) ->
     if head and sub and head.lower() == sub.lower():
         return head
     if head and sub:
-        marker = " — "
+        marker = " - "
         j = head.find(marker)
         if j >= 0:
             tail = head[j + len(marker) :].strip()
             if tail and tail.lower() == sub.lower():
                 return head
     parts = [p for p in (head, sub) if p]
-    out = " — ".join(parts)
-    while " — — " in out:
-        out = out.replace(" — — ", " — ")
-    return out or "—"
+    out = " - ".join(parts)
+    while " - - " in out:
+        out = out.replace(" - - ", " - ")
+    return out or "-"
 
 
 def _case_lock_display(*, lock_mode: CaseLockMode, is_locked: bool) -> str:
@@ -138,12 +138,12 @@ def _matter_names_for_case(case: CaseRow, db: Session) -> tuple[str | None, str 
 def _case_details_export_text(case: CaseRow, db: Session) -> str:
     sub_name, head_name = _matter_names_for_case(case, db)
     fee_earner = db.get(User, case.fee_earner_user_id)
-    fee_label = (fee_earner.display_name if fee_earner else "") or "—"
+    fee_label = (fee_earner.display_name if fee_earner else "") or "-"
     lines = [
         "Case details",
         "",
         f"Reference: {case.case_number}",
-        f"Client: {case.client_name or '—'}",
+        f"Client: {case.client_name or '-'}",
         f"Matter type: {_matter_type_display_line(sub_name=sub_name, head_name=head_name)}",
         f"Description: {case.title}",
         f"Status: {_format_case_status_label(case.status)}",

@@ -4,7 +4,7 @@ import type { CaseContactOut, FileSummary } from '../types'
 import { penceGb } from './financeTotals'
 
 export function fileDocOwnerLabel(f: FileSummary): string {
-  return f.owner_initials ?? f.owner_display_name ?? f.owner_email ?? '—'
+  return f.owner_initials ?? f.owner_display_name ?? f.owner_email ?? '-'
 }
 
 /** Abort same-origin file GETs so a stuck server/proxy cannot leave the UI on “Loading” indefinitely. */
@@ -31,7 +31,7 @@ export async function fetchCaseFileResponse(caseId: string, fileId: string, toke
 
 export function fetchTimedOutMessage(e: unknown): string | null {
   const err = e as { name?: string }
-  return err?.name === 'AbortError' ? 'Request timed out — try again or use Download.' : null
+  return err?.name === 'AbortError' ? 'Request timed out - try again or use Download.' : null
 }
 
 /** Preview only: read up to this cap (octets preserved via ISO-8859-1) so we never wait on multi‑GB .eml bodies. */

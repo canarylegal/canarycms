@@ -4,7 +4,7 @@ import DOMPurify from 'dompurify'
 import type { FileSummary } from '../types'
 
 /**
- * Square dialog size in px from the real window (not CSS vmin alone — avoids cascade / iframe quirks).
+ * Square dialog size in px from the real window (not CSS vmin alone - avoids cascade / iframe quirks).
  * ~70% of the shorter edge, clamped so the box stays on screen.
  */
 function computeEmlPreviewSidePx(): number {
@@ -363,7 +363,7 @@ function headerDisplay(headers: Record<string, string>, key: string): string {
 }
 
 let domPurifyEmlHooksAdded = false
-/** Set only while sanitizeEmlHtml runs — controls remote resource stripping. */
+/** Set only while sanitizeEmlHtml runs - controls remote resource stripping. */
 let emlSanitizeAllowRemote = false
 
 function isSafeLocalOrSchemeUrl(raw: string): boolean {
@@ -508,7 +508,7 @@ export function parseEmlForPreview(raw: string): EmlPreviewData {
   const topCt = (topHeaders['content-type'] || '').toLowerCase()
   const topIsMultipart = topCt.includes('multipart/')
 
-  // Single-part messages only — never decode a multipart tree as one blob (dumps base64 attachments).
+  // Single-part messages only - never decode a multipart tree as one blob (dumps base64 attachments).
   if (!bodyHtml && !bodyText && !topIsMultipart) {
     const dec = decodeBodyPayload(topHeaders, body)
     if (topCt.includes('text/html') && isLikelyHtml(dec)) {
@@ -539,7 +539,7 @@ export function parseEmlForPreview(raw: string): EmlPreviewData {
   }
 
   if (truncated) {
-    const note = '[Preview truncated — file is very large. Use Download for the full message.]\n\n'
+    const note = '[Preview truncated - file is very large. Use Download for the full message.]\n\n'
     bodyText = bodyHtml ? bodyText : note + bodyText
     if (bodyHtml) {
       bodyHtml = `<p class="muted">${note.trim()}</p>${bodyHtml}`
@@ -689,7 +689,7 @@ export function EmlPreviewModal({
                   srcDoc={iframeDoc}
                 />
               ) : (
-                <pre className="emlPreviewBody">{data.bodyText || '—'}</pre>
+                <pre className="emlPreviewBody">{data.bodyText || '-'}</pre>
               )}
             </div>
           </div>

@@ -111,11 +111,11 @@ export function AdminBankAccounts({ token }: { token: string }) {
               <td>
                 {r.name}
                 {r.is_default ? ' (default)' : ''}
-                {!r.is_active ? ' — inactive' : ''}
+                {!r.is_active ? ' - inactive' : ''}
               </td>
               <td>{r.account_kind}</td>
-              <td>{r.sort_code || '—'}</td>
-              <td>{r.account_number_last4 ? `•••• ${r.account_number_last4}` : '—'}</td>
+              <td>{r.sort_code || '-'}</td>
+              <td>{r.account_number_last4 ? `•••• ${r.account_number_last4}` : '-'}</td>
               <td className="row" style={{ gap: 8 }}>
                 {!r.is_default && r.is_active ? (
                   <button type="button" className="btn" disabled={busy} onClick={() => void makeDefault(r)}>
@@ -131,7 +131,7 @@ export function AdminBankAccounts({ token }: { token: string }) {
           {rows.length === 0 ? (
             <tr>
               <td colSpan={5} className="muted">
-                No bank accounts yet — add a client account below.
+                No bank accounts yet - add a client account below.
               </td>
             </tr>
           ) : null}

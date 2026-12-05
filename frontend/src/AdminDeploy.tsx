@@ -93,7 +93,7 @@ export function AdminDeploy({ token }: { token: string }) {
               {updateCheck.build_commit_unknown ? (
                 <span>
                   {' '}
-                  — image was built without the <code>GIT_COMMIT</code> build-arg, so updates cannot be detected.
+                  - image was built without the <code>GIT_COMMIT</code> build-arg, so updates cannot be detected.
                 </span>
               ) : null}
             </li>
@@ -103,7 +103,7 @@ export function AdminDeploy({ token }: { token: string }) {
                   Remote ref: <strong>{updateCheck.remote_ref || '(default)'}</strong>
                 </li>
                 <li>
-                  Remote tip: <strong>{updateCheck.remote_commit_short || '—'}</strong>
+                  Remote tip: <strong>{updateCheck.remote_commit_short || '-'}</strong>
                 </li>
                 <li>
                   Update available:{' '}
@@ -190,12 +190,12 @@ export function AdminDeploy({ token }: { token: string }) {
                 <li>
                   Package:{' '}
                   <strong>
-                    {status.firm_package.label || status.firm_package.package_id || '—'}
+                    {status.firm_package.label || status.firm_package.package_id || '-'}
                     {status.firm_package.package_version ? ` ${status.firm_package.package_version}` : ''}
                   </strong>
                 </li>
                 <li>
-                  Requires Canary: <strong>{status.firm_package.requires_canary || '—'}</strong>
+                  Requires Canary: <strong>{status.firm_package.requires_canary || '-'}</strong>
                 </li>
                 <li>
                   Compatible:{' '}

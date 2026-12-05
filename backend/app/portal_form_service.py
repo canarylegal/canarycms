@@ -179,7 +179,7 @@ def _form_submission_file_list_item(
 
 
 def _form_list_filename(*, template: PortalFormTemplate, contact: Contact) -> str:
-    return f"{template.name} — {contact_display_name(contact)}.docx"
+    return f"{template.name} - {contact_display_name(contact)}.docx"
 
 
 def _create_form_list_file(
@@ -197,7 +197,7 @@ def _create_form_list_file(
         doc.add_heading(template.name, level=1)
         if awaiting_completion:
             doc.add_paragraph(
-                f"Sent to {contact_display_name(contact)} — awaiting completion via the client portal."
+                f"Sent to {contact_display_name(contact)} - awaiting completion via the client portal."
             )
         bio = BytesIO()
         doc.save(bio)
@@ -264,7 +264,7 @@ def send_form_to_contact(
     _cc, contact, email = recipient(db, case_id, contact_id)
 
 
-    # Forms are delivery-scoped — folder grants are optional (used for portal navigation when present).
+    # Forms are delivery-scoped - folder grants are optional (used for portal navigation when present).
     grant = pick_portal_grant_for_case(db, case_id=case_id, contact_id=contact_id)
 
     existing = _active_pending(db, case_id=case_id, template_id=template_id, contact_id=contact_id)
@@ -519,7 +519,7 @@ def _coerce_checkbox_value(raw: Any) -> bool | None:
 def _format_date_response(val: Any) -> str:
     """Render stored ISO dates as UK DD/MM/YYYY for the matter DOCX snapshot."""
     if val in (None, ""):
-        return "—"
+        return "-"
     s = str(val).strip()
     m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", s)
     if m:
@@ -574,7 +574,12 @@ def download_submission_snapshot(
     )
 
 
-def _validate_responses(fields: list[PortalFormTemplateField], responses: dict[str, Any]) -> dict[str, Any]:
+def _validate_responses(
+    fields: list[PortalFormTemplateField],
+    responses: dict[str, Any],
+    *,
+    require_complete: bool = True,
+) -> dict[str, Any]:
     clean: dict[str, Any] = {}
     for field in fields:
         if field.field_type == PortalFormFieldType.section:
@@ -585,7 +590,7 @@ def _validate_responses(fields: list[PortalFormTemplateField], responses: dict[s
             checked = _coerce_checkbox_value(raw)
             if checked is None:
                 checked = False
-            if field.required and not checked:
+            if require_complete and field.required and not checked:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                     detail=f"Required field missing: {field.label}",
@@ -593,7 +598,7 @@ def _validate_responses(fields: list[PortalFormTemplateField], responses: dict[s
             clean[key] = checked
             continue
         if raw is None or (isinstance(raw, str) and not raw.strip()):
-            if field.required:
+            if require_complete and field.required:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                     detail=f"Required field missing: {field.label}",
@@ -617,14 +622,14 @@ def _validate_responses(fields: list[PortalFormTemplateField], responses: dict[s
             clean[key] = val
         elif field.field_type == PortalFormFieldType.file:
             if not isinstance(raw, dict) or not raw.get("file_id"):
-                if field.required:
+                if require_complete and field.required:
                     raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"File required: {field.label}")
                 continue
             clean[key] = {"file_id": str(raw["file_id"]), "filename": str(raw.get("filename") or "upload")}
         elif field.field_type == PortalFormFieldType.files:
             items = _normalize_files_response(raw)
             if not items:
-                if field.required:
+                if require_complete and field.required:
                     raise HTTPException(
                         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                         detail=f"File required: {field.label}",
@@ -666,23 +671,23 @@ def _render_submission_docx(
         val = responses.get(field.field_key)
         if field.field_type == PortalFormFieldType.file:
             if isinstance(val, dict):
-                display = str(val.get("filename") or val.get("file_id") or "—")
+                display = str(val.get("filename") or val.get("file_id") or "-")
             else:
-                display = "—"
+                display = "-"
         elif field.field_type == PortalFormFieldType.files:
             items = _normalize_files_response(val)
-            display = ", ".join(i["filename"] for i in items) if items else "—"
+            display = ", ".join(i["filename"] for i in items) if items else "-"
         elif field.field_type == PortalFormFieldType.checkbox:
             if val is True:
                 display = "Yes"
             elif val is False:
                 display = "No"
             else:
-                display = "—"
+                display = "-"
         elif field.field_type == PortalFormFieldType.date:
             display = _format_date_response(val)
         else:
-            display = str(val) if val not in (None, "") else "—"
+            display = str(val) if val not in (None, "") else "-"
         doc.add_paragraph(f"{field.label}: {display}")
     bio = BytesIO()
     doc.save(bio)
@@ -910,6 +915,32 @@ def remove_submission_file(
     return {"files": kept}
 
 
+def save_draft_responses(
+    db: Session,
+    *,
+    submission: PortalFormSubmission,
+    contact: Contact,
+    responses_in: dict[str, Any],
+) -> PortalFormSubmission:
+    """Store unfinished answers without completing the form or notifying staff."""
+    submission = _lock_pending_submission(db, submission, contact)
+    template = db.get(PortalFormTemplate, submission.template_id)
+    if template is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found")
+    fields = load_template_fields(db, template.id)
+    file_keys = {
+        field.field_key
+        for field in fields
+        if field.field_type in (PortalFormFieldType.file, PortalFormFieldType.files)
+    }
+    current = dict(submission.responses or {})
+    preserved = {key: current[key] for key in file_keys if key in current}
+    answers = {key: value for key, value in responses_in.items() if key not in file_keys}
+    submission.responses = {**_validate_responses(fields, answers, require_complete=False), **preserved}
+    db.add(submission)
+    return submission
+
+
 def complete_submission(
     db: Session,
     *,
@@ -937,7 +968,7 @@ def complete_submission(
             current = merged.get(field.field_key)
             if supplied != current and not (not supplied and not current):
                 raise HTTPException(
-                    409, "Attachments changed — refresh the form before submitting"
+                    409, "Attachments changed - refresh the form before submitting"
                 )
     merged.update(responses_in)
     validated = _validate_responses(fields, merged)
@@ -1062,7 +1093,7 @@ def _scope_summary(db: Session, template: PortalFormTemplate) -> str:
         sub = db.get(MatterSubType, template.matter_sub_type_id)
         head = db.get(MatterHeadType, template.matter_head_type_id) if template.matter_head_type_id else None
         parts = [p for p in [(head.name if head else None), (sub.name if sub else None)] if p]
-        return " — ".join(parts) if parts else "Sub-type"
+        return " - ".join(parts) if parts else "Sub-type"
     head = db.get(MatterHeadType, template.matter_head_type_id)
     return f"{head.name} (all sub-types)" if head else "Matter type"
 

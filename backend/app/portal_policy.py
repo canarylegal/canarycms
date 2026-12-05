@@ -52,7 +52,7 @@ def authorize(db, case_id, *, signing_request_id=None, resource_kind=None, resou
     if principal is None:
         return
     if principal.expires_at is not None and time() >= principal.expires_at:
-        raise HTTPException(401, "Session expired — sign in again.")
+        raise HTTPException(401, "Session expired - sign in again.")
     if principal.audience == "exchange" and (client_only or signing_request_id):
         raise HTTPException(
             403, "This action is not available for matter exchange access"
@@ -126,7 +126,7 @@ def authorize(db, case_id, *, signing_request_id=None, resource_kind=None, resou
         or not active(access)
         or access.session_version != principal.session_version
     ):
-        raise HTTPException(401, "Session expired — sign in again.")
+        raise HTTPException(401, "Session expired - sign in again.")
     if principal.signing_request_id:
         from app.models import CanarySignRequest, CanarySignRecipient
         from app.timeutil import utcnow

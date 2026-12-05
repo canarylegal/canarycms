@@ -17,12 +17,13 @@ from app.canary_sign_service import (
     active_signing_for_file,
     list_case_requests,
     list_signing_menu_rows,
+    mark_expired_if_needed,
     remind_signing_request,
     send_signing_request,
     signing_request_out,
     void_signing_request,
 )
-from app.canary_sign_delivery import dispatch_request
+from app.canary_sign_delivery import dispatch_request, staff_delivery_history
 from app.db import get_db
 from app.deps import get_current_user, require_case_access
 from app.download_headers import content_disposition_headers
@@ -160,7 +161,27 @@ def list_case_canary_sign_requests(
     db: Session = Depends(get_db),
 ) -> list[CanarySignSigningRequestOut]:
     require_case_access(case_id, user, db)
-    return [CanarySignSigningRequestOut(**signing_request_out(db, r)) for r in list_case_requests(db, case_id)]
+    requests = list_case_requests(db, case_id)
+    history = staff_delivery_history(db, case_id) if requests else {}
+    return [
+        CanarySignSigningRequestOut(**signing_request_out(db, req, delivery_history=history))
+        for req in requests
+    ]
+
+
+@case_router.get("/requests/{request_id}", response_model=CanarySignSigningRequestOut)
+def get_case_canary_sign_request(
+    case_id: uuid.UUID,
+    request_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> CanarySignSigningRequestOut:
+    require_case_access(case_id, user, db)
+    req = db.get(CanarySignRequest, request_id)
+    if not req or req.case_id != case_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Signing request not found")
+    mark_expired_if_needed(db, req)
+    return CanarySignSigningRequestOut(**signing_request_out(db, req))
 
 
 @case_router.post("/send", response_model=CanarySignSigningRequestOut, status_code=status.HTTP_201_CREATED)

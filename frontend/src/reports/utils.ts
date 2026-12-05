@@ -53,7 +53,7 @@ export async function downloadReportXlsx(path: string, body: unknown, token: str
 export function feeEarnerSummary(selected: Set<string>, feeEarners: FeeEarnerPick[], lockedSingle: boolean): string {
   if (lockedSingle && feeEarners.length === 1) {
     const u = feeEarners[0]
-    return u ? `${u.display_name}` : '—'
+    return u ? `${u.display_name}` : '-'
   }
   const n = selected.size
   if (n === 0) return 'None selected'
@@ -80,7 +80,7 @@ export function formatLedgerLegs(client?: string | null, office?: string | null)
   const parts: string[] = []
   if (client) parts.push(`client ${client}`)
   if (office) parts.push(`office ${office}`)
-  return parts.join(' / ') || '—'
+  return parts.join(' / ') || '-'
 }
 
 export function dateRangeSummary(from: string, to: string, emptyLabel = 'All dates'): string {

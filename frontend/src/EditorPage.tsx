@@ -21,7 +21,7 @@ type OoConfig = {
   document_type: string
   document: Record<string, unknown>
   editor_config: Record<string, unknown>
-  /** Case compose-office: file is hidden until Save publishes it — closing should still confirm save. */
+  /** Case compose-office: file is hidden until Save publishes it - closing should still confirm save. */
   oo_compose_pending?: boolean
   folder_path?: string
   original_filename?: string
@@ -187,7 +187,7 @@ function loadOoScript(base: string): Promise<void> {
 
 /**
  * ONLYOFFICE `onDocumentStateChange`: `true` while the user is actively editing; `false` once
- * changes are synced to the document server — not “nothing to save”. Parse defensively because
+ * changes are synced to the document server - not “nothing to save”. Parse defensively because
  * embedders may stringify or wrap `data`.
  */
 function parseOnlyofficeDocumentStateEvent(event: unknown): boolean | null {
@@ -248,14 +248,14 @@ export default function EditorPage() {
   const [saving, setSaving] = useState(false)
   const saveInFlight = useRef(false)
   const [closing, setClosing] = useState(false)
-  /** Save from the “unsaved changes” strip — separate from ``closing`` so Cancel stays enabled (no soft-lock). */
+  /** Save from the “unsaved changes” strip - separate from ``closing`` so Cancel stays enabled (no soft-lock). */
   const [unsavedSaveBusy, setUnsavedSaveBusy] = useState(false)
   /**
    * Session has edits that are not committed via our Save path yet. Latched when ONLYOFFICE reports
-   * active editing; not cleared on DS sync (`event.data === false` — that is not “saved to Canary”).
+   * active editing; not cleared on DS sync (`event.data === false` - that is not “saved to Canary”).
    */
   const [documentDirty, setDocumentDirty] = useState(false)
-  /** New compose document not yet published — treat like unsaved for Close even if OO reports no edits. */
+  /** New compose document not yet published - treat like unsaved for Close even if OO reports no edits. */
   const [composePublishPending, setComposePublishPending] = useState(false)
   const hasUncommittedOoEditsRef = useRef(false)
   const [unsavedCloseOpen, setUnsavedCloseOpen] = useState(false)
@@ -284,7 +284,7 @@ export default function EditorPage() {
   // (React Strict Mode remount, fast tab switches) minting extra WebDAV sessions server-side.
   useEffect(() => {
     if (!params) {
-      setErr('Invalid editor URL — expected /editor/{caseId}/{fileId}, /editor/precedent/{precedentId}, /editor/fee-scale/{feeScaleId}, /editor/firm-letterhead, or /editor/firm-quote-letterhead')
+      setErr('Invalid editor URL - expected /editor/{caseId}/{fileId}, /editor/precedent/{precedentId}, /editor/fee-scale/{feeScaleId}, /editor/firm-letterhead, or /editor/firm-quote-letterhead')
       return
     }
     const ac = new AbortController()
@@ -335,7 +335,7 @@ export default function EditorPage() {
       )
       printTabRef.current = w
       if (!w) {
-        setErr('Print needs a new window — allow pop-ups for this site, then try again.')
+        setErr('Print needs a new window - allow pop-ups for this site, then try again.')
         return
       }
       pendingDownloadAsRef.current = 'print'
@@ -381,7 +381,7 @@ export default function EditorPage() {
         if (!active) return
         const host = document.getElementById('oo-editor-page')
         if (!host) {
-          if (active) setErr('Editor mount point missing — reload this tab.')
+          if (active) setErr('Editor mount point missing - reload this tab.')
           return
         }
         const g = window as Window & {
@@ -427,7 +427,7 @@ export default function EditorPage() {
               }
             },
             onDocumentReady: () => {
-              console.info('[ONLYOFFICE] onDocumentReady — document rendered OK')
+              console.info('[ONLYOFFICE] onDocumentReady - document rendered OK')
               if (active) {
                 ooEditorBusyRef.current = false
                 hasUncommittedOoEditsRef.current = false
@@ -778,7 +778,7 @@ export default function EditorPage() {
     setErr(null)
     const fileType = String((cfg.document as { fileType?: string }).fileType ?? '').toLowerCase()
     const dlFormat = fileType === 'pdf' ? 'pdf' : fileType || 'docx'
-    /** Compose drafts (quotes, letters) are already on disk — publishing is enough if the user did not edit. */
+    /** Compose drafts (quotes, letters) are already on disk - publishing is enough if the user did not edit. */
     const composePublishOnly =
       params.mode === 'case' &&
       composePublishPending &&
@@ -813,7 +813,7 @@ export default function EditorPage() {
               })
             }
           } catch {
-            /* optional — publish without notify prompt */
+            /* optional - publish without notify prompt */
           }
         }
         await apiFetch(`/cases/${params.caseId}/files/${params.fileId}/publish-compose`, {
@@ -988,7 +988,7 @@ export default function EditorPage() {
             )
             printTabRef.current = w
             if (!w) {
-              setErr('Print needs a new window — allow pop-ups for this site, then try again.')
+              setErr('Print needs a new window - allow pop-ups for this site, then try again.')
               return
             }
             pendingDownloadAsRef.current = 'print'
@@ -1041,7 +1041,7 @@ export default function EditorPage() {
               : canUseSaveAsPdf
                 ? 'Save a PDF copy to this matter (does not replace the open document).'
                 : isPdfOoConfig(cfg)
-                  ? 'Already a PDF — use Save Changes to update this file.'
+                  ? 'Already a PDF - use Save Changes to update this file.'
                   : 'Save as PDF is only available for matter documents.'
           }
           onClick={() => {

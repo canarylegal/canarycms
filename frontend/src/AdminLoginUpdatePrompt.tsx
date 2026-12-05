@@ -110,7 +110,7 @@ export function AdminLoginUpdatePrompt({
         </h2>
         <p className="muted" style={{ margin: '0 0 12px', lineHeight: 1.45 }}>
           A newer version is available on GitHub ({data.remote_ref}, tip <code>{data.remote_commit_short}</code>).
-          Apply it on the server over SSH or CI — Canary does not update itself from the browser.
+          Apply it on the server over SSH or CI - Canary does not update itself from the browser.
         </p>
         {data.note ? (
           <p className="muted" style={{ margin: '0 0 12px', fontSize: 13 }}>

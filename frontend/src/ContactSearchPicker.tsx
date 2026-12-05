@@ -19,6 +19,7 @@ type Props = {
   /** Extra filter applied client-side after server results (e.g. exclude ids). */
   filterContact?: (c: ContactOut) => boolean
   renderActions?: (contact: ContactOut) => ReactNode
+  selectLabel?: string
 }
 
 export function ContactSearchPicker({
@@ -32,6 +33,7 @@ export function ContactSearchPicker({
   listMaxHeight,
   filterContact,
   renderActions,
+  selectLabel = 'Select',
 }: Props) {
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebouncedValue(search.trim(), 300)
@@ -107,7 +109,7 @@ export function ContactSearchPicker({
                 <div className="listTitle">
                   {c.name} <span className="muted">· {c.type}</span>
                 </div>
-                <div className="muted">{c.email ?? c.phone ?? '—'}</div>
+                <div className="muted">{c.email ?? c.phone ?? '-'}</div>
               </div>
               <div className="row" style={{ gap: 6, alignItems: 'center', flexShrink: 0 }}>
                 {renderActions?.(c)}
@@ -117,7 +119,7 @@ export function ContactSearchPicker({
                   disabled={disabled}
                   onClick={() => onChange(c.id, c)}
                 >
-                  {value === c.id ? 'Selected' : 'Select'}
+                  {value === c.id ? 'Selected' : selectLabel}
                 </button>
               </div>
             </div>

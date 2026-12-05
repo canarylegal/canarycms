@@ -30,7 +30,7 @@ def sort_value(file, owner, sort):
         return case((and_(file.parent_file_id.is_(None), mail, file.source_mail_date.isnot(None)), file.source_mail_date), else_=file.created_at)
     if sort == 'user':
         value = case((file.uploaded_via_portal.is_(True), 'Portal'),
-                     else_=func.coalesce(owner.initials, owner.display_name, owner.email, '—'))
+                     else_=func.coalesce(owner.initials, owner.display_name, owner.email, '-'))
     else:
         value = file.original_filename
     return value.collate('und-x-icu')

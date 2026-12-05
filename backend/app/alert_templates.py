@@ -125,7 +125,7 @@ def _html_email_shell(*, inner_html: str, firm_name: str) -> str:
         f'<tr><td style="padding:16px 28px 24px;border-top:1px solid {_EMAIL_ACCENT_SOFT};'
         "font-family:system-ui,-apple-system,'Segoe UI',sans-serif;\">"
         f"{footer_logo}"
-        f'<p style="margin:0;font-size:13px;color:{_EMAIL_MUTED};">— {_escape_html(firm)}</p>'
+        f'<p style="margin:0;font-size:13px;color:{_EMAIL_MUTED};">- {_escape_html(firm)}</p>'
         "</td></tr>"
         "</table>"
         "</td></tr></table>"
@@ -159,7 +159,7 @@ def portal_staff_upload(
     matter_url: str = "",
 ) -> tuple[str, str, str]:
     matter = (matter_label or "").strip() or "matter"
-    subject = f"Portal upload — {matter}: {filename}"
+    subject = f"Portal upload - {matter}: {filename}"
     next_step = "Review the upload on the matter in Canary."
     body_lines = [
         f"{contact_name} uploaded a file via Canary Portal.",
@@ -172,7 +172,7 @@ def portal_staff_upload(
     ]
     if matter_url:
         body_lines.extend(["", f"Open matter: {matter_url}"])
-    body_lines.extend(["", f"— {_firm_line(firm_name)}"])
+    body_lines.extend(["", f"- {_firm_line(firm_name)}"])
     body = "\n".join(body_lines)
     info = [f"Matter: {matter}", f"Area: {area_label}", f"File: {filename}"]
     html_inner = _html_info_block(
@@ -207,7 +207,7 @@ def portal_contact_access_granted(
             "",
             "If the code does not work, use Forgotten access code on the portal sign-in page, or contact the firm.",
             "",
-            f"— {_firm_line(firm_name)}",
+            f"- {_firm_line(firm_name)}",
         ]
     )
     html = _html_email_shell(
@@ -239,7 +239,7 @@ def portal_matter_exchange_shared(
     portal_url: str,
     access_code: str,
 ) -> tuple[str, str, str]:
-    subject = f"Documents shared — {matter_label} — {_firm_line(firm_name)}"
+    subject = f"Documents shared - {matter_label} - {_firm_line(firm_name)}"
     cta_label = "Open client portal"
     body = "\n".join(
         [
@@ -255,7 +255,7 @@ def portal_matter_exchange_shared(
             "",
             "If the code does not work, reply to this e-mail or contact the firm and ask them to send a new code.",
             "",
-            f"— {_firm_line(firm_name)}",
+            f"- {_firm_line(firm_name)}",
         ]
     )
     html = _html_email_shell(
@@ -285,7 +285,7 @@ def password_reset_email(
     display_name: str,
     reset_url: str,
 ) -> tuple[str, str]:
-    subject = f"Reset your password — {_firm_line(firm_name)}"
+    subject = f"Reset your password - {_firm_line(firm_name)}"
     body = "\n".join(
         [
             f"Dear {display_name},",
@@ -296,7 +296,7 @@ def password_reset_email(
             "",
             "If you did not request this, you can ignore this e-mail. Your password will not change until you use the link above.",
             "",
-            f"— {_firm_line(firm_name)}",
+            f"- {_firm_line(firm_name)}",
         ]
     )
     return subject, body
@@ -309,7 +309,7 @@ def portal_contact_folder_granted(
     area_label: str,
     portal_url: str,
 ) -> tuple[str, str, str]:
-    subject = f"Documents shared with you — {_firm_line(firm_name)}"
+    subject = f"Documents shared with you - {_firm_line(firm_name)}"
     cta_label = "View documents"
     body = "\n".join(
         [
@@ -323,7 +323,7 @@ def portal_contact_folder_granted(
             "Sign in with your personal access code. If you cannot sign in, use Forgotten access code on the portal "
             "sign-in page, or contact the firm.",
             "",
-            f"— {_firm_line(firm_name)}",
+            f"- {_firm_line(firm_name)}",
         ]
     )
     html = _html_email_shell(
@@ -351,7 +351,7 @@ def portal_contact_files_added(
     filenames: list[str],
     portal_url: str,
 ) -> tuple[str, str, str]:
-    subject = f"New documents — {area_label} — {_firm_line(firm_name)}"
+    subject = f"New documents - {area_label} - {_firm_line(firm_name)}"
     cta_label = "View documents"
     lines = [
         f"Dear {contact_name},",
@@ -369,7 +369,7 @@ def portal_contact_files_added(
             "Sign in with your access code. If you cannot sign in, use Forgotten access code on the portal "
             "sign-in page, or contact the firm.",
             "",
-            f"— {_firm_line(firm_name)}",
+            f"- {_firm_line(firm_name)}",
         ]
     )
     body = "\n".join(lines)
@@ -400,7 +400,7 @@ def portal_form_completed_staff(
     matter_url: str = "",
 ) -> tuple[str, str, str]:
     matter = (matter_label or "").strip() or "matter"
-    subject = f"Portal form completed — {matter}: {form_name}"
+    subject = f"Portal form completed - {matter}: {form_name}"
     next_step = "Open the matter in Canary to review the completed form."
     body_lines = [
         f"{contact_name} completed a portal form.",
@@ -412,7 +412,7 @@ def portal_form_completed_staff(
     ]
     if matter_url:
         body_lines.extend(["", f"Open matter: {matter_url}"])
-    body_lines.extend(["", f"— {_firm_line(firm_name)}"])
+    body_lines.extend(["", f"- {_firm_line(firm_name)}"])
     body = "\n".join(body_lines)
     html_inner = _html_info_block(
         title=f"{contact_name} completed a portal form",
@@ -456,7 +456,7 @@ def portal_form_sent(
     portal_url: str,
     access_code: str | None = None,
 ) -> tuple[str, str, str]:
-    subject = f"Form to complete — {matter_label} — {_firm_line(firm_name)}"
+    subject = f"Form to complete - {matter_label} - {_firm_line(firm_name)}"
     cta_label = "Complete form"
     code_lines, code_html = _optional_access_code_blocks(access_code)
     body = "\n".join(
@@ -472,7 +472,7 @@ def portal_form_sent(
             "",
             "If you cannot open the link, reply to this e-mail or contact the firm.",
             "",
-            f"— {_firm_line(firm_name)}",
+            f"- {_firm_line(firm_name)}",
         ]
     )
     html = _html_email_shell(
@@ -502,7 +502,7 @@ def portal_quote_sent(
     portal_url: str,
     access_code: str | None = None,
 ) -> tuple[str, str, str]:
-    subject = f"Quote — {matter_label} — {_firm_line(firm_name)}"
+    subject = f"Quote - {matter_label} - {_firm_line(firm_name)}"
     cta_label = "View your quote"
     code_lines, code_html = _optional_access_code_blocks(access_code)
     body = "\n".join(
@@ -517,7 +517,7 @@ def portal_quote_sent(
             "",
             "If you cannot open the link, reply to this e-mail or contact the firm.",
             "",
-            f"— {_firm_line(firm_name)}",
+            f"- {_firm_line(firm_name)}",
         ]
     )
     html = _html_email_shell(
@@ -547,7 +547,7 @@ def portal_quote_accepted(
     matter_url: str = "",
 ) -> tuple[str, str, str]:
     matter = (matter_label or "").strip() or "matter"
-    subject = f"Quote accepted — {matter}: {quote_filename}"
+    subject = f"Quote accepted - {matter}: {quote_filename}"
     next_step = "Open the matter in Canary to continue the next steps."
     body_lines = [
         f"{contact_name} accepted the quote via Canary Portal.",
@@ -559,7 +559,7 @@ def portal_quote_accepted(
     ]
     if matter_url:
         body_lines.extend(["", f"Open matter: {matter_url}"])
-    body_lines.extend(["", f"— {_firm_line(firm_name)}"])
+    body_lines.extend(["", f"- {_firm_line(firm_name)}"])
     body = "\n".join(body_lines)
     html_inner = _html_info_block(
         title=f"{contact_name} accepted the quote via Canary Portal",
@@ -581,7 +581,7 @@ def portal_quote_declined(
     matter_url: str = "",
 ) -> tuple[str, str, str]:
     matter = (matter_label or "").strip() or "matter"
-    subject = f"Quote declined — {matter}: {quote_filename}"
+    subject = f"Quote declined - {matter}: {quote_filename}"
     next_step = "Open the matter in Canary to follow up with the client."
     lines = [
         f"{contact_name} declined the quote via Canary Portal.",
@@ -596,7 +596,7 @@ def portal_quote_declined(
     lines.extend(["", next_step])
     if matter_url:
         lines.extend(["", f"Open matter: {matter_url}"])
-    body = "\n".join(lines + ["", f"— {_firm_line(firm_name)}"])
+    body = "\n".join(lines + ["", f"- {_firm_line(firm_name)}"])
     html_inner = _html_info_block(
         title=f"{contact_name} declined the quote via Canary Portal",
         lines=info_lines,
@@ -615,7 +615,7 @@ def portal_login_otp(
     otp_code: str,
 ) -> tuple[str, str, str]:
     """E-mail verification code for Forgotten access code (not a login credential)."""
-    subject = f"Reset your Canary Portal access code — {_firm_line(firm_name)}"
+    subject = f"Reset your Canary Portal access code - {_firm_line(firm_name)}"
     cta_label = "Open portal"
     body = "\n".join(
         [
@@ -631,7 +631,7 @@ def portal_login_otp(
             "",
             "If you did not request a reset, you can ignore this e-mail.",
             "",
-            f"— {_firm_line(firm_name)}",
+            f"- {_firm_line(firm_name)}",
         ]
     )
     html = _html_email_shell(
@@ -658,7 +658,7 @@ def portal_access_code_reset(
     portal_url: str,
     access_code: str,
 ) -> tuple[str, str, str]:
-    subject = f"Your new Canary Portal access code — {_firm_line(firm_name)}"
+    subject = f"Your new Canary Portal access code - {_firm_line(firm_name)}"
     cta_label = "Open client portal"
     body = "\n".join(
         [
@@ -671,7 +671,7 @@ def portal_access_code_reset(
             "",
             "Sign in with this access code. Your previous code no longer works.",
             "",
-            f"— {_firm_line(firm_name)}",
+            f"- {_firm_line(firm_name)}",
         ]
     )
     html = _html_email_shell(
@@ -698,7 +698,7 @@ def docusign_sign_requested(
     matter_label: str,
     sign_url: str,
 ) -> tuple[str, str, str]:
-    subject = f"Please sign — {matter_label}"
+    subject = f"Please sign - {matter_label}"
     body = "\n".join(
         [
             f"Dear {recipient_name},",
@@ -708,7 +708,7 @@ def docusign_sign_requested(
             "",
             f"Sign here: {sign_url}",
             "",
-            f"— {_firm_line(firm_name)}",
+            f"- {_firm_line(firm_name)}",
         ]
     )
     html = _html_email(
@@ -736,7 +736,7 @@ def docusign_sign_sent_staff(
             "",
             document_name,
             "",
-            f"— {_firm_line(firm_name)}",
+            f"- {_firm_line(firm_name)}",
         ]
     )
     html = _html_email(
@@ -761,7 +761,7 @@ def docusign_sign_completed_staff(
             "",
             "The signed document has been filed on the matter in Canary.",
             "",
-            f"— {_firm_line(firm_name)}",
+            f"- {_firm_line(firm_name)}",
         ]
     )
     html = _html_email(
@@ -783,7 +783,7 @@ def canary_sign_requested(
     sign_url: str,
     access_code: str | None = None,
 ) -> tuple[str, str, str]:
-    subject = f"Please sign — {matter_label}"
+    subject = f"Please sign - {matter_label}"
     cta_label = "Review and sign"
     code_lines, code_html = _optional_access_code_blocks(access_code)
     body = "\n".join(
@@ -796,7 +796,7 @@ def canary_sign_requested(
             f"{cta_label}: {sign_url}",
             *code_lines,
             "",
-            f"— {_firm_line(firm_name)}",
+            f"- {_firm_line(firm_name)}",
         ]
     )
     html = _html_email_shell(
@@ -821,7 +821,7 @@ def canary_sign_reminded(
     matter_label: str,
     sign_url: str,
 ) -> tuple[str, str, str]:
-    subject = f"Reminder: please sign — {matter_label}"
+    subject = f"Reminder: please sign - {matter_label}"
     cta_label = "Review and sign"
     body = "\n".join(
         [
@@ -833,7 +833,7 @@ def canary_sign_reminded(
             "",
             f"{cta_label}: {sign_url}",
             "",
-            f"— {_firm_line(firm_name)}",
+            f"- {_firm_line(firm_name)}",
         ]
     )
     html = _html_email_shell(
@@ -864,7 +864,7 @@ def canary_sign_sent_staff(
             "",
             document_name,
             "",
-            f"— {_firm_line(firm_name)}",
+            f"- {_firm_line(firm_name)}",
         ]
     )
     html = _html_email_shell(
@@ -892,7 +892,7 @@ def canary_sign_completed_staff(
             "",
             "The signed document has been filed on the matter in Canary.",
             "",
-            f"— {_firm_line(firm_name)}",
+            f"- {_firm_line(firm_name)}",
         ]
     )
     html = _html_email_shell(
@@ -927,7 +927,7 @@ def canary_sign_declined_staff(
     if reason:
         body_lines.extend(["", "Reason:", reason])
         info_lines.append(f"Reason: {reason}")
-    body_lines.extend(["", f"— {_firm_line(firm_name)}"])
+    body_lines.extend(["", f"- {_firm_line(firm_name)}"])
     body = "\n".join(body_lines)
     html = _html_email_shell(
         firm_name=firm_name,
@@ -967,7 +967,7 @@ def anticipated_payment_approved(
     reference: str,
 ) -> tuple[str, str, str]:
     ref = (reference or "").strip()
-    subject = f"Anticipated payment accepted — {case_number or matter_label or 'matter'}"
+    subject = f"Anticipated payment accepted - {case_number or matter_label or 'matter'}"
     body_lines = [
         f"Hello {staff_name},",
         "",
@@ -980,7 +980,7 @@ def anticipated_payment_approved(
         body_lines.append(f"Reference: {ref}")
     body_lines.extend(_matter_lines(case_number=case_number, matter_label=matter_label))
     body_lines.append("")
-    body_lines.append(f"— {_firm_line(firm_name)}")
+    body_lines.append(f"- {_firm_line(firm_name)}")
     body = "\n".join(body_lines)
     html_lines = [
         f"{decider_name} has accepted your anticipated payment.",
@@ -1010,7 +1010,7 @@ def anticipated_payment_rejected(
     comment: str,
 ) -> tuple[str, str, str]:
     ref = (reference or "").strip()
-    subject = f"Anticipated payment not accepted — {case_number or matter_label or 'matter'}"
+    subject = f"Anticipated payment not accepted - {case_number or matter_label or 'matter'}"
     body_lines = [
         f"Hello {staff_name},",
         "",
@@ -1024,7 +1024,7 @@ def anticipated_payment_rejected(
     body_lines.extend(_matter_lines(case_number=case_number, matter_label=matter_label))
     body_lines.extend(_optional_comment_lines(comment))
     body_lines.append("")
-    body_lines.append(f"— {_firm_line(firm_name)}")
+    body_lines.append(f"- {_firm_line(firm_name)}")
     body = "\n".join(body_lines)
     html_lines = [
         f"{decider_name} has not accepted your anticipated payment.",
@@ -1057,7 +1057,7 @@ def anticipated_payment_amended(
     reference: str,
 ) -> tuple[str, str, str]:
     ref = (reference or "").strip()
-    subject = f"Anticipated payment amended — {case_number or matter_label or 'matter'}"
+    subject = f"Anticipated payment amended - {case_number or matter_label or 'matter'}"
     body_lines = [
         f"Hello {staff_name},",
         "",
@@ -1071,7 +1071,7 @@ def anticipated_payment_amended(
         body_lines.append(f"Reference: {ref}")
     body_lines.extend(_matter_lines(case_number=case_number, matter_label=matter_label))
     body_lines.append("")
-    body_lines.append(f"— {_firm_line(firm_name)}")
+    body_lines.append(f"- {_firm_line(firm_name)}")
     body = "\n".join(body_lines)
     html_lines = [
         f"{editor_name} has amended an anticipated payment originally posted by {poster_name}.",
@@ -1107,7 +1107,7 @@ def invoice_approved_staff(
     ]
     body_lines.extend(_matter_lines(case_number=case_number, matter_label=matter_label))
     body_lines.append("")
-    body_lines.append(f"— {_firm_line(firm_name)}")
+    body_lines.append(f"- {_firm_line(firm_name)}")
     body = "\n".join(body_lines)
     html_lines = [
         f"{decider_name} has approved invoice {invoice_number}.",
@@ -1142,7 +1142,7 @@ def invoice_rejected_staff(
     body_lines.extend(_matter_lines(case_number=case_number, matter_label=matter_label))
     body_lines.extend(_optional_comment_lines(comment))
     body_lines.append("")
-    body_lines.append(f"— {_firm_line(firm_name)}")
+    body_lines.append(f"- {_firm_line(firm_name)}")
     body = "\n".join(body_lines)
     html_lines = [
         f"{decider_name} has not approved invoice {invoice_number}.",
@@ -1170,7 +1170,7 @@ def casera_search_result_ready(
     """Staff alert when a Casera search result file has landed on the matter."""
     matter = (matter_label or "").strip() or "matter"
     product = (product_name or "").strip() or "Search"
-    subject = f"Search result ready — {matter}: {product}"
+    subject = f"Search result ready - {matter}: {product}"
     files_note = "The result is on the matter in Searches."
     if file_count > 1:
         files_note = f"{file_count} result files are on the matter in Searches."
@@ -1186,7 +1186,7 @@ def casera_search_result_ready(
     ]
     if matter_url:
         body_lines.extend(["", f"Open matter: {matter_url}"])
-    body_lines.extend(["", f"— {_firm_line(firm_name)}"])
+    body_lines.extend(["", f"- {_firm_line(firm_name)}"])
     body = "\n".join(body_lines)
     html_inner = _html_info_block(
         title="A Casera search result is ready",

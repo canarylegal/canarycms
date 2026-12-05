@@ -3,18 +3,18 @@
 Used so the Outlook add-in can apply ``item.categories`` without each user creating the
 category manually in Outlook first.
 
-**Pros (Canary API + Graph helper)** — server calls Graph to seed each mailbox’s master list;
+**Pros (Canary API + Graph helper)** - server calls Graph to seed each mailbox’s master list;
 the add-in still tags the open message via Office.js after a successful file.
 
 - One admin-consented app registration; same env vars as draft mail (``CANARY_MS_GRAPH_*``).
 - Idempotent: skips if the category name already exists (case-insensitive).
-- No need to store “category applied” in Canary — Outlook keeps that on the message.
+- No need to store “category applied” in Canary - Outlook keeps that on the message.
 - Optional to reduce failures when ``masterCategories.addAsync`` is flaky in the client.
 
 **Cons**
 
 - Requires **Application** permission **MailboxSettings.ReadWrite** (in addition to whatever
-  you use for Mail) plus **admin consent** — broad access to mailbox settings per user.
+  you use for Mail) plus **admin consent** - broad access to mailbox settings per user.
 - Canary only provisions for ``mailbox`` when it **matches the signed-in user’s email**
   (prevents arbitrary mailbox targeting).
 - If a user’s **Canary login email ≠ their M365 mailbox** (shared mailbox, aliases), this
@@ -79,7 +79,7 @@ def ensure_master_category_for_mailbox(mailbox: str, db: Session) -> dict[str, A
                 res = client.get(next_url, headers=headers)
                 if res.status_code == 404:
                     raise RuntimeError(
-                        "Graph returned 404 for this mailbox — check the user exists in Entra ID "
+                        "Graph returned 404 for this mailbox - check the user exists in Entra ID "
                         "and the app has MailboxSettings.ReadWrite (application).",
                     )
                 if res.status_code >= 400:
@@ -259,7 +259,7 @@ def _merge_categories_once(mailbox: str, message_id: str, display: str, token: s
 
     if res.status_code == 404:
         raise RuntimeError(
-            "Graph could not find this message by id — try converting itemId with convertToRestId in the add-in, "
+            "Graph could not find this message by id - try converting itemId with convertToRestId in the add-in, "
             "or rely on internet_message_id fallback.",
         )
     if res.status_code >= 400:

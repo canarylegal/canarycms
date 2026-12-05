@@ -158,7 +158,7 @@ def preflight_detach(db: Session) -> FirmDetachResult:
             message=(
                 "Detach blocked: firm layer still has dependents. "
                 "Clear or reassign matter types on cases, remove firm module case state, "
-                "and void/remove portal submissions — or force-detach in a sandbox."
+                "and void/remove portal submissions - or force-detach in a sandbox."
             ),
             blockers=blockers,
         )
@@ -254,7 +254,7 @@ def _catalogue_schema_exists(db: Session) -> bool:
 def _wipe_firm_catalogue(db: Session, cleared: dict[str, int]) -> None:
     """Delete all firm-catalogue rows (schema-aware). Re-seed system precedents on next boot."""
     if not _catalogue_schema_exists(db):
-        # Legacy: catalogue still in public — wipe firm-owned public tables.
+        # Legacy: catalogue still in public - wipe firm-owned public tables.
         _wipe_legacy_public_catalogue(db, cleared)
         return
 

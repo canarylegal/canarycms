@@ -8,7 +8,7 @@ from fastapi import Request, Response
 
 from app.security import JWT_TTL_SECONDS
 
-# Readable by JS must remain false — mail add-ins still use Authorization Bearer from their own storage.
+# Readable by JS must remain false - mail add-ins still use Authorization Bearer from their own storage.
 SESSION_COOKIE_NAME = "canary_session"
 
 

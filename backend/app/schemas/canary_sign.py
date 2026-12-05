@@ -49,8 +49,8 @@ class CanarySignVoidIn(BaseModel):
 class CanarySignRemindIn(BaseModel):
     """Optional recipient filter for remind/resend.
 
-    When omitted or empty, all outstanding (pending/viewed) recipients are reminded.
-    Signed / declined recipients are never eligible.
+    When omitted or empty, all eligible outstanding recipients are reminded.
+    An explicit selection must be eligible in full.
     """
 
     recipient_ids: list[uuid.UUID] | None = None
@@ -71,6 +71,33 @@ class CanarySignFieldOut(BaseModel):
     value: dict | None = None
     filled_at: datetime | None = None
 
+CanarySignMailState = Literal[
+    "queued", "sending", "provider_accepted", "failed", "uncertain", "cancelled",
+]
+
+
+class CanarySignMailAttemptOut(BaseModel):
+    state: CanarySignMailState
+    code: str | None = None
+
+
+class CanarySignMailOut(CanarySignMailAttemptOut):
+    id: uuid.UUID
+    kind: Literal["invitation", "reminder"]
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    prior_attempt: CanarySignMailAttemptOut | None = None
+
+
+class CanarySignRecipientDeliveryOut(BaseModel):
+    state: CanarySignMailState | Literal["not_recorded", "waiting_turn", "blocked"]
+    code: str | None = None
+    can_remind: bool
+    latest: CanarySignMailOut | None = None
+    previous: CanarySignMailOut | None = None
+
+
 class CanarySignRecipientOut(BaseModel):
     id: uuid.UUID
     name: str
@@ -82,6 +109,7 @@ class CanarySignRecipientOut(BaseModel):
     viewed_at: datetime | None = None
     contact_id: uuid.UUID | None = None
     case_contact_id: uuid.UUID | None = None
+    delivery: CanarySignRecipientDeliveryOut | None = None
 
 class CanarySignSigningRequestOut(BaseModel):
     id: uuid.UUID
@@ -191,6 +219,7 @@ class PortalCanarySignSubmitIn(BaseModel):
     field_values: dict = Field(default_factory=dict)
     form_responses: dict | None = None
     consent: bool = True
+    consent_version: Literal["england-wales-v1"] | None = None
 
 class PortalCanarySignFormResponsesIn(BaseModel):
     responses: dict = Field(default_factory=dict)

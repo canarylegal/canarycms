@@ -239,7 +239,7 @@ def test_no_provider_call_after_eligibility_changes(change, code):
         if change == "email":
             r.email = "changed@example.com"
         if change == "token":
-            r.sign_token = "changed"
+            r.sign_token = uuid.uuid4().hex
         if change == "disable":
             access.enabled = False
         if change == "rotate":
@@ -544,12 +544,14 @@ def test_http_send_commits_before_fake_provider_and_replays(monkeypatch):
                 f"/cases/{cid}/canary-sign/send", json=payload, headers=headers
             )
             assert first.status_code == 201, first.text
+            assert first.json()["recipients"][0]["delivery"]["state"] == "queued"
             second = client.post(
                 f"/cases/{cid}/canary-sign/send", json=payload, headers=headers
             )
             assert (
                 second.status_code == 201 and second.json()["id"] == first.json()["id"]
             )
+            assert second.json()["recipients"][0]["delivery"]["state"] == "provider_accepted"
             assert len(calls) == 1
             reminder_headers = {"X-Document-Operation-ID": str(uuid.uuid4())}
             reminder_path = (
@@ -649,3 +651,139 @@ def test_diagnostics_bound_details_and_report_totals():
         assert len(result["deliveries"]) == 1 and result["states"] == {"pending": 2}
         with pytest.raises(ValueError):
             mail.diagnostics(db, limit=0)
+
+
+def _staff_recipient(db, request_id, recipient_id):
+    req = db.get(CanarySignRequest, request_id)
+    return next(
+        row for row in sign.signing_request_out(db, req)["recipients"]
+        if row["id"] == str(recipient_id)
+    )
+
+
+def test_staff_delivery_status_tracks_queue_order_and_does_not_create_reminders():
+    rid, uid, _, recips, fields = fixture(2)
+    with SessionLocal() as db:
+        db.get(CanarySignRequest, rid).order_mode = CanarySignOrderMode.sequential
+        db.commit()
+        assert _staff_recipient(db, rid, recips[0])["delivery"]["state"] == "not_recorded"
+        assert not _staff_recipient(db, rid, recips[1])["delivery"]["can_remind"]
+    queue(rid)
+    with SessionLocal() as db:
+        first = _staff_recipient(db, rid, recips[0])["delivery"]
+        second = _staff_recipient(db, rid, recips[1])["delivery"]
+        assert first["state"] == "queued" and second["state"] == "waiting_turn"
+        assert not first["can_remind"] and not second["can_remind"]
+        with pytest.raises(HTTPException) as exc:
+            sign.remind_signing_request(
+                db, req=db.get(CanarySignRequest, rid), actor=db.get(User, uid),
+                recipient_ids=recips,
+            )
+        assert exc.value.status_code == 409
+        db.rollback()
+    assert submit(rid, recips[0], fields[0]) == "pending"
+    with SessionLocal() as db:
+        assert _staff_recipient(db, rid, recips[0])["delivery"]["state"] == "blocked"
+        assert _staff_recipient(db, rid, recips[1])["delivery"]["state"] == "queued"
+
+
+def test_staff_delivery_status_keeps_previous_acceptance_separate_from_uncertain_reminder():
+    rid, uid, _, recips, _ = fixture()
+    invitation_id = queue(rid)[0]
+    assert mail.deliver(invitation_id, actor_id=uid, sender=lambda *_: "smtp")["state"] == "sent"
+    with SessionLocal() as db:
+        assert _staff_recipient(db, rid, recips[0])["delivery"]["can_remind"]
+        sign.remind_signing_request(db, req=db.get(CanarySignRequest, rid), actor=db.get(User, uid))
+        reminder_id = _staff_recipient(db, rid, recips[0])["delivery"]["latest"]["id"]
+
+    def unknown(*_):
+        raise TimeoutError("Synthetic provider response must remain private")
+
+    outcome = mail.deliver(reminder_id, actor_id=uid, sender=unknown)
+    with SessionLocal() as db:
+        delivery = _staff_recipient(db, rid, recips[0])["delivery"]
+        assert delivery["state"] == "uncertain" and not delivery["can_remind"]
+        assert delivery["latest"]["kind"] == "reminder"
+        assert delivery["previous"]["state"] == "provider_accepted"
+        assert delivery["previous"]["id"] == invitation_id
+        assert "Synthetic provider response" not in repr(delivery)
+        with pytest.raises(HTTPException) as exc:
+            sign.remind_signing_request(
+                db, req=db.get(CanarySignRequest, rid), actor=db.get(User, uid),
+                recipient_ids=recips,
+            )
+        assert exc.value.status_code == 409
+        db.rollback()
+        outbox.review(
+            db, reminder_id, actor_id=uid, expected_version=outcome["version"],
+            action="retry", reason="Reviewed synthetic evidence", acknowledge_uncertain=True,
+        )
+        db.commit()
+        reset = _staff_recipient(db, rid, recips[0])["delivery"]
+        assert reset["state"] == "queued" and not reset["can_remind"]
+        assert reset["latest"]["id"] == reminder_id
+        assert reset["latest"]["prior_attempt"]["state"] == "uncertain"
+
+
+def test_stale_send_claim_is_reported_as_uncertain_without_mutating_the_outbox():
+    rid, _, _, recips, _ = fixture()
+    delivery_id = queue(rid)[0]
+    with SessionLocal() as db:
+        row = db.get(NotificationOutbox, delivery_id)
+        row.state = "sending"
+        row.updated_at = utcnow() - outbox.STALE_AFTER - timedelta(seconds=1)
+        db.commit()
+        delivery = _staff_recipient(db, rid, recips[0])["delivery"]
+        assert delivery["state"] == "uncertain" and delivery["code"] == "stale_attempt"
+        assert not delivery["can_remind"]
+        db.refresh(row)
+        assert row.state == "sending"
+
+
+def test_staff_request_delivery_routes_enforce_matter_access_and_do_not_expose_payload(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.deps import get_current_user
+    from app.models import CaseLockMode, UserRole
+    from tests.ledger_test_helpers import add_case, add_user
+
+    rid, uid, cid, recips, _ = fixture()
+    delivery_id = queue(rid)[0]
+    monkeypatch.setattr(mail, "resolve_alert_transport", lambda db: None)
+    mail.deliver(delivery_id, actor_id=uid, sender=lambda *_: pytest.fail("No mail"))
+    with SessionLocal() as db:
+        stranger = add_user(db, role=UserRole.user)
+        other_case_id = add_case(db, fee_earner_user_id=stranger.id).id
+        staff_id = stranger.id
+        db.get(Case, cid).lock_mode = CaseLockMode.allow_list
+        token = db.get(CanarySignRecipient, recips[0]).sign_token
+        db.commit()
+
+    active_user = uid
+    def user():
+        with SessionLocal() as db:
+            yield db.get(User, active_user)
+
+    previous = dict(app.dependency_overrides)
+    app.dependency_overrides[get_current_user] = user
+    try:
+        with TestClient(app) as client:
+            case_path = f"/cases/{cid}/canary-sign/requests"
+            res = client.get(f"{case_path}/{rid}")
+            assert res.status_code == 200
+            delivery = res.json()["recipients"][0]["delivery"]
+            assert delivery == client.get(case_path).json()[0]["recipients"][0]["delivery"]
+            assert delivery["state"] == "failed"
+            assert delivery["code"] == "transport_disabled_or_unconfigured"
+            assert delivery["latest"]["id"] == str(delivery_id)
+            assert not delivery["can_remind"]
+            assert token not in res.text
+            assert "signer0@example.com" not in json.dumps(delivery)
+            assert all(key not in res.text for key in ("sign_token", "payload_enc", "binding_enc", "sign_url", "to_email"))
+            assert client.get(f"/cases/{other_case_id}/canary-sign/requests/{rid}").status_code == 404
+            active_user = staff_id
+            assert client.get(f"{case_path}/{rid}").status_code == 403
+            assert client.get(case_path).status_code == 403
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous)

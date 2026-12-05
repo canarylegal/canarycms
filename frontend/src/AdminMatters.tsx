@@ -301,7 +301,7 @@ export function AdminMatters({ token }: { token: string }) {
         {/* Sub matter types */}
         <div className="card" style={{ flex: 1 }}>
           <h3 style={{ marginTop: 0 }}>
-            Sub matter types{selectedHead ? ` — ${selectedHead.name}` : ''}
+            Sub matter types{selectedHead ? ` - ${selectedHead.name}` : ''}
           </h3>
           {!selectedHead ? (
             <div className="muted">Select a head type on the left to manage its sub types.</div>
@@ -372,7 +372,7 @@ export function AdminMatters({ token }: { token: string }) {
       {selectedSub && (
         <div className="card">
           <h3 style={{ marginTop: 0 }}>
-            Sub type config — <span style={{ fontWeight: 400 }}>{selectedSub.name}</span>
+            Sub type config - <span style={{ fontWeight: 400 }}>{selectedSub.name}</span>
           </h3>
           <div className="row" style={{ gap: 24, alignItems: 'flex-start' }}>
 
@@ -478,7 +478,7 @@ export function AdminMatters({ token }: { token: string }) {
                     value={newMenuName}
                     onChange={setNewMenuName}
                     disabled={busy}
-                    placeholder="— select menu —"
+                    placeholder="- select menu -"
                     emptyMessage="All menus already added."
                   />
                 </div>
@@ -650,7 +650,7 @@ export function AdminMatters({ token }: { token: string }) {
                 </div>
               ))}
               {subPrecCats.length === 0 ? (
-                <div className="muted" style={{ padding: 8 }}>No categories yet — add one before uploading precedents for this sub-type.</div>
+                <div className="muted" style={{ padding: 8 }}>No categories yet - add one before uploading precedents for this sub-type.</div>
               ) : null}
             </div>
           </div>

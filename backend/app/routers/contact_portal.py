@@ -13,7 +13,12 @@ from app.audit import log_event
 from app.db import get_db
 from app.deps import get_current_user, require_case_access
 from app.alert_dispatch import AlertKind, dispatch_alert, firm_alerts_configured, portal_public_url
-from app.portal_notifications import ALERTS_NOT_CONFIGURED_MSG, contact_wants_notification
+from app.portal_notifications import (
+    ALERTS_NOT_CONFIGURED_MSG,
+    apply_contact_notification_prefs,
+    contact_notification_access,
+    contact_wants_notification,
+)
 from app.portal_case import require_case_portal_enabled
 from app.models import Case, CaseContact, Contact, ContactPortalAccess, ContactPortalGrant, User
 from app.portal_email_conflict import (
@@ -205,19 +210,10 @@ def update_contact_portal_notification_prefs(
 ) -> ContactPortalNotificationPrefsOut:
     _get_contact_or_404(db, contact_id)
     require_contact_portal_access(db, user, contact_id)
-    row = db.execute(select(ContactPortalAccess).where(ContactPortalAccess.contact_id == contact_id)).scalar_one_or_none()
+    row = contact_notification_access(db, contact_id)
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Portal access is not set up for this contact")
-    data = payload.model_dump(exclude_unset=True)
-    for key, value in data.items():
-        setattr(row, key, value)
-    row.updated_at = utcnow()
-    db.add(row)
-    db.commit()
-    return ContactPortalNotificationPrefsOut(
-        notify_files_added=bool(row.notify_files_added),
-        notify_folder_shared=bool(row.notify_folder_shared),
-    )
+    return apply_contact_notification_prefs(db, row, payload)
 
 
 def _require_conflict_access(db: Session, user: User, contact_id: uuid.UUID) -> None:
@@ -233,7 +229,7 @@ def _require_matter_portal_for_access_action(
     contact_id: uuid.UUID,
     case_id: uuid.UUID | None,
 ) -> None:
-    """Matter contact UI passes case_id — refuse if that matter's portal is off."""
+    """Matter contact UI passes case_id - refuse if that matter's portal is off."""
     if case_id is None:
         return
     require_case_access(case_id, user, db)

@@ -1,4 +1,4 @@
-"""Ledger service — double-entry posting logic adhering to SAR 2019."""
+"""Ledger service - double-entry posting logic adhering to SAR 2019."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ from app.timeutil import utcnow
 
 _INVOICE_PENDING = "pending_approval"
 _INVOICE_PAIR_LEDGER_MSG = (
-    "This posting belongs to a pending invoice. Approve or void it from Invoices — "
+    "This posting belongs to a pending invoice. Approve or void it from Invoices - "
     "not via ledger approval."
 )
 # Separate from folder-ops lock namespace (CL-05/CL-09).

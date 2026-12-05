@@ -68,7 +68,7 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
     () => [
       {
         value: '',
-        label: editRole === 'admin' ? '— None —' : '— Select category —',
+        label: editRole === 'admin' ? '- None -' : '- Select category -',
       },
       ...permissionCategoryOptions,
     ],
@@ -77,12 +77,12 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
 
   const supervisorOptionsForCreate = useMemo(
     () => [
-      { value: '', label: '— None —' },
+      { value: '', label: '- None -' },
       ...users
         .filter((u) => u.is_active)
         .map((u) => ({
           value: u.id,
-          label: `${u.display_name} (${u.initials ?? '—'})`,
+          label: `${u.display_name} (${u.initials ?? '-'})`,
         })),
     ],
     [users],
@@ -90,12 +90,12 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
 
   const supervisorOptionsForEdit = useMemo(
     () => [
-      { value: '', label: '— None —' },
+      { value: '', label: '- None -' },
       ...users
         .filter((u) => u.id !== editingUser?.id)
         .map((u) => ({
           value: u.id,
-          label: `${u.display_name} (${u.initials ?? '—'})${u.is_active ? '' : ' · inactive'}`,
+          label: `${u.display_name} (${u.initials ?? '-'})${u.is_active ? '' : ' · inactive'}`,
         })),
     ],
     [users, editingUser?.id],
@@ -172,7 +172,7 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
         <h3>User categories</h3>
         <p className="muted" style={{ marginTop: 0 }}>
           Assign each user to a category to control fee-earner status, ledger posting, and approvals.{' '}
-          <strong>Fee earner</strong> and <strong>Cashier</strong> are default templates on every deployment — you
+          <strong>Fee earner</strong> and <strong>Cashier</strong> are default templates on every deployment - you
           may edit their permissions or delete them (reassign users first).
         </p>
         <div className="stack" style={{ gap: 10, maxWidth: 720 }}>
@@ -390,7 +390,7 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
         <h3>Security</h3>
         <p className="muted" style={{ marginTop: 0 }}>
           Organisation-wide sign-in policy. When enabled, users must enable an authenticator app (2FA) or
-          register at least one passkey before using matters, tasks, and other areas of the app — including
+          register at least one passkey before using matters, tasks, and other areas of the app - including
           firm administrators.
         </p>
         <label className="row" style={{ gap: 10, alignItems: 'center', cursor: firmSettings ? 'pointer' : 'default' }}>
@@ -512,7 +512,7 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
             value={newUserCategoryId}
             onChange={setNewUserCategoryId}
             disabled={busy}
-            placeholder="— Select category —"
+            placeholder="- Select category -"
           />
           <SingleSelectDropdown
             label="Supervisor"
@@ -520,7 +520,7 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
             value={newSupervisorUserId}
             onChange={setNewSupervisorUserId}
             disabled={busy}
-            placeholder="— None —"
+            placeholder="- None -"
           />
           <button
             className="btn primary"
@@ -591,7 +591,7 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
                   {u.email} <span className="muted">· {u.role}</span>
                 </div>
                 <div className="muted">
-                  {u.display_name} ({u.initials ?? '—'}) · {u.is_active ? 'active' : 'disabled'} · 2FA{' '}
+                  {u.display_name} ({u.initials ?? '-'}) · {u.is_active ? 'active' : 'disabled'} · 2FA{' '}
                   {u.is_2fa_enabled ? 'on' : 'off'}
                   {supervisor ? ` · Supervisor: ${supervisor.display_name}` : ''}
                 </div>
@@ -678,7 +678,7 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
                   <input value={editJobTitle} onChange={(e) => setEditJobTitle(e.target.value)} disabled={busy} placeholder="Optional" />
                 </label>
                 <label className="field" style={{ marginBottom: 0 }}>
-                  <span>Charge rate (£/hour, optional — for time / WIP)</span>
+                  <span>Charge rate (£/hour, optional - for time / WIP)</span>
                   <input
                     className="input inputNoSpinner"
                     inputMode="decimal"
@@ -704,7 +704,7 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
                   value={editCategoryId}
                   onChange={setEditCategoryId}
                   disabled={busy}
-                  placeholder={editRole === 'admin' ? '— None —' : '— Select category —'}
+                  placeholder={editRole === 'admin' ? '- None -' : '- Select category -'}
                 />
                 <SingleSelectDropdown
                   label="Supervisor"
@@ -712,7 +712,7 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
                   value={editSupervisorUserId}
                   onChange={setEditSupervisorUserId}
                   disabled={busy}
-                  placeholder="— None —"
+                  placeholder="- None -"
                 />
               </div>
               <p className="muted" style={{ margin: 0, fontSize: 13 }}>
@@ -814,7 +814,7 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
                 </label>
               </div>
               <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
-                When you set a new password here, this user’s authenticator 2FA and passkeys are cleared — they sign in with the
+                When you set a new password here, this user’s authenticator 2FA and passkeys are cleared - they sign in with the
                 new password until they enrol again.
               </p>
               <div className="row" style={{ gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>

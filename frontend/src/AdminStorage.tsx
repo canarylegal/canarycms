@@ -242,7 +242,7 @@ export function AdminStorage({ token }: { token: string }) {
               <p className="muted adminStorageFileBreakdownIntro">
                 On disk: {formatBytes(data.files_on_disk_bytes)}
                 {fileOverhead > 0
-                  ? ` — includes ${formatBytes(fileOverhead)} not attributed to individual file records (for example ONLYOFFICE backups).`
+                  ? ` - includes ${formatBytes(fileOverhead)} not attributed to individual file records (for example ONLYOFFICE backups).`
                   : '.'}
               </p>
               <div className="adminStorageLegend">

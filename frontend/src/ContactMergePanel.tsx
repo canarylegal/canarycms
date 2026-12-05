@@ -187,7 +187,7 @@ export function ContactMergePanel({ token, survivor, onMerged }: Props) {
       {newCode ? (
         <div className="stack" style={{ gap: 6 }}>
           <div>
-            <strong>New portal access code</strong> (copy now — it is also available on the portal panel after refresh):
+            <strong>New portal access code</strong> (copy now - it is also available on the portal panel after refresh):
           </div>
           <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <code style={{ fontSize: 15 }}>{newCode}</code>

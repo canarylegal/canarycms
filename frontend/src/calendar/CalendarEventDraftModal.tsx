@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { MatterSearchPicker } from '../MatterSearchPicker'
+import { UkDateInput } from '../UkDateInput'
 import { SingleSelectDropdown } from '../SingleSelectDropdown'
 import type { CalendarCategoryOut, CaseEventOut } from '../types'
 import {
@@ -201,7 +202,7 @@ export function CalendarEventDraftModal({
                     onChange={(e) => setDraft({ ...draft, trackInCalendar: e.target.checked })}
                   />
                   <span className="muted" style={{ lineHeight: 1.4 }}>
-                    Sync to my external calendar — shows here and can create a fee-earner task when appropriate.
+                    Sync to my external calendar - shows here and can create a fee-earner task when appropriate.
                   </span>
                 </label>
               ) : null}
@@ -227,7 +228,7 @@ export function CalendarEventDraftModal({
                     onChange={(e) => setDraft({ ...draft, trackInCalendar: e.target.checked })}
                   />
                   <span className="muted" style={{ lineHeight: 1.4 }}>
-                    Sync to my external calendar — shows here and can create a fee-earner task when appropriate.
+                    Sync to my external calendar - shows here and can create a fee-earner task when appropriate.
                   </span>
                 </label>
               ) : null}
@@ -272,12 +273,10 @@ export function CalendarEventDraftModal({
                 <>
                   <label className="field">
                     <span>Date</span>
-                    <input
-                      type="date"
+                    <UkDateInput
                       disabled={busy}
                       value={localYmdFromDate(startOfLocalDay(draft.start))}
-                      onChange={(e) => {
-                        const v = e.target.value
+                      onChange={(v) => {
                         if (!v) return
                         const [yy, mm, dd] = v.split('-').map(Number)
                         const anchor = startOfLocalDay(draft.start)
@@ -407,32 +406,32 @@ export function CalendarEventDraftModal({
               ) : null}
               {draft.kind === 'edit' && !draft.canEdit ? (
                 <div className="muted" style={{ fontSize: 13 }}>
-                  Category (Canary): {draft.categoryLabel ?? '—'}
+                  Category (Canary): {draft.categoryLabel ?? '-'}
                 </div>
               ) : null}
               <p className="muted" style={{ margin: 0, fontSize: 13 }}>
                 {draft.kind === 'create'
                   ? !draft.caseId
                     ? draft.allDay
-                      ? `Saved as an all-day event on ${createTargetCalendarName ?? 'your calendar'}.`
-                      : `Saved as a personal event on ${createTargetCalendarName ?? 'your calendar'} with the start time and duration above.`
+                      ? `This will be an all-day event on ${createTargetCalendarName ?? 'your calendar'}.`
+                      : `This will be a personal event on ${createTargetCalendarName ?? 'your calendar'} with the start time and duration above.`
                     : draft.allDay
-                      ? `Saved as an all-day matter event on ${createTargetCalendarName ?? 'your calendar'} — you can edit it from this calendar or the matter.`
-                      : `Saved as a matter event on ${createTargetCalendarName ?? 'your calendar'} with the start time and duration above — you can edit it from this calendar or the matter.`
+                      ? `This will be an all-day matter event on ${createTargetCalendarName ?? 'your calendar'}. You can edit it from this calendar or the matter.`
+                      : `This will be a matter event on ${createTargetCalendarName ?? 'your calendar'} with the start time and duration above. You can edit it from this calendar or the matter.`
                   : draft.kind === 'edit' && draft.canEdit && draft.editSource === 'caldav'
                     ? draft.allDay
-                      ? 'All-day — drag the event on the calendar to change the date, or adjust options above.'
+                      ? 'All-day - drag the event on the calendar to change the date, or adjust options above.'
                       : 'Start time and duration are set above; you can also drag or resize the event on the calendar.'
                     : draft.kind === 'edit' && draft.canEdit && draft.editSource === 'case'
                       ? draft.allDay
-                        ? 'All-day matter event — change the date and options above (not draggable on the grid).'
-                        : 'Timed matter event — adjust start and duration above (not draggable on the grid).'
+                        ? 'All-day matter event - change the date and options above (not draggable on the grid).'
+                        : 'Timed matter event - adjust start and duration above (not draggable on the grid).'
                     : draft.kind === 'edit' && !draft.canEdit
                       ? draft.editSource === 'case'
-                        ? 'Read-only matter event — open the matter to change it if you have access.'
+                        ? 'Read-only matter event - open the matter to change it if you have access.'
                         : draft.allDay
-                          ? 'All-day event — drag on the grid to reschedule when you can edit.'
-                          : 'Timed event — drag on the grid to reschedule when you can edit.'
+                          ? 'All-day event - drag on the grid to reschedule when you can edit.'
+                          : 'Timed event - drag on the grid to reschedule when you can edit.'
                       : null}
               </p>
             </div>

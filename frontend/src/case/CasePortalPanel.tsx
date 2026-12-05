@@ -5,11 +5,10 @@ import { MainMenuFilterCheckboxDropdown } from '../MainMenuFilterCheckboxDropdow
 import { SendPortalFormModal } from '../SendPortalFormModal'
 import { SendQuoteViaPortalModal } from '../SendQuoteViaPortalModal'
 import { SingleSelectDropdown } from '../SingleSelectDropdown'
+import { CaseCanarySignRequests } from './CaseCanarySignRequests'
 import { CaseFileSelectDropdown } from './CaseFileSelectDropdown'
 import { DocMimeIcon } from './DocCells'
 import type {
-  CanarySignRecipientOut,
-  CanarySignSigningRequestOut,
   CasePortalActivityOut,
   CasePortalNotificationSettingsOut,
   CasePortalPreviewContactOut,
@@ -91,13 +90,7 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
   const [formSubmissions, setFormSubmissions] = useState<PortalFormSubmissionOut[]>([])
   const [formActionBusyId, setFormActionBusyId] = useState<string | null>(null)
   const [formSendOpen, setFormSendOpen] = useState(false)
-  const [canaryRequests, setCanaryRequests] = useState<CanarySignSigningRequestOut[]>([])
   const [quoteResendBusyId, setQuoteResendBusyId] = useState<string | null>(null)
-  const [signActionBusyId, setSignActionBusyId] = useState<string | null>(null)
-  const [remindPicker, setRemindPicker] = useState<{
-    request: CanarySignSigningRequestOut
-    selected: Set<string>
-  } | null>(null)
 
   const previewContactOptions = useMemo(
     () =>
@@ -166,15 +159,6 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
     }
   }, [caseId, token])
 
-  const loadCanaryRequests = useCallback(async () => {
-    try {
-      const rows = await apiFetch<CanarySignSigningRequestOut[]>(`/cases/${caseId}/canary-sign/requests`, { token })
-      setCanaryRequests(Array.isArray(rows) ? rows : [])
-    } catch {
-      setCanaryRequests([])
-    }
-  }, [caseId, token])
-
   const load = useCallback(async () => {
     setErr(null)
     const [activityRows, settings, previewRows, users] = await Promise.all([
@@ -187,13 +171,13 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
     setSelectedStaff(settings.staff_users ?? [])
     setStaffUsers(Array.isArray(users) ? users : [])
     setPreviewContacts(previewRows)
-    await Promise.all([loadFormSubmissions(), loadCanaryRequests()])
+    await loadFormSubmissions()
     setPreviewContactId((current) => {
       if (current && previewRows.some((row) => row.contact_id === current)) return current
       return previewRows[0]?.contact_id ?? ''
     })
     await loadFiles()
-  }, [caseId, token, loadFiles, loadFormSubmissions, loadCanaryRequests])
+  }, [caseId, token, loadFiles, loadFormSubmissions])
 
   async function voidFormSubmission(submissionId: string) {
     const ok = await askConfirm({
@@ -276,93 +260,11 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
     }
   }
 
-  function outstandingSignRecipients(req: CanarySignSigningRequestOut): CanarySignRecipientOut[] {
-    return (req.recipients || []).filter((r) => r.status === 'pending' || r.status === 'viewed')
-  }
-
-  function openRemindPicker(req: CanarySignSigningRequestOut) {
-    const outstanding = outstandingSignRecipients(req)
-    setRemindPicker({
-      request: req,
-      selected: new Set(outstanding.map((r) => r.id)),
-    })
-  }
-
-  async function confirmRemind() {
-    if (!remindPicker) return
-    const ids = Array.from(remindPicker.selected)
-    if (ids.length === 0) {
-      setErr('Select at least one recipient to remind.')
-      return
-    }
-    setSignActionBusyId(remindPicker.request.id)
-    setErr(null)
-    setNotice(null)
-    try {
-      await apiFetch(`/cases/${caseId}/canary-sign/requests/${remindPicker.request.id}/remind`, {
-        token,
-        method: 'POST',
-        json: { recipient_ids: ids },
-      })
-      setNotice(ids.length === 1 ? 'Reminder queued.' : `Reminders queued for ${ids.length} recipients.`)
-      setRemindPicker(null)
-      await loadCanaryRequests()
-    } catch (e: unknown) {
-      setErr((e as { message?: string }).message ?? 'Could not send reminder')
-    } finally {
-      setSignActionBusyId(null)
-    }
-  }
-
-  async function voidCanarySign(req: CanarySignSigningRequestOut) {
-    const ok = await askConfirm({
-      title: 'Void signing request?',
-      message: 'Recipients will no longer be able to sign this document.',
-      danger: true,
-      confirmLabel: 'Void',
-    })
-    if (!ok) return
-    setSignActionBusyId(req.id)
-    setErr(null)
-    setNotice(null)
-    try {
-      await apiFetch(`/cases/${caseId}/canary-sign/requests/${req.id}/void`, {
-        token,
-        method: 'POST',
-        json: { reason: null },
-      })
-      setNotice('Signing request voided.')
-      await loadCanaryRequests()
-      onFilesChanged?.()
-    } catch (e: unknown) {
-      setErr((e as { message?: string }).message ?? 'Could not void signing request')
-    } finally {
-      setSignActionBusyId(null)
-    }
-  }
-
   function formStatusLabel(status: string): string {
     if (status === 'pending') return 'Awaiting client'
     if (status === 'completed') return 'Completed'
     if (status === 'voided') return 'Voided'
     if (status === 'superseded') return 'Superseded'
-    return status
-  }
-
-  function canaryStatusLabel(status: string): string {
-    if (status === 'pending') return 'Awaiting signatures'
-    if (status === 'completed') return 'Completed'
-    if (status === 'declined') return 'Declined'
-    if (status === 'voided') return 'Voided'
-    if (status === 'expired') return 'Expired'
-    return status
-  }
-
-  function recipientStatusLabel(status: string): string {
-    if (status === 'pending') return 'Outstanding'
-    if (status === 'viewed') return 'Viewed'
-    if (status === 'signed') return 'Signed'
-    if (status === 'declined') return 'Declined'
     return status
   }
 
@@ -474,7 +376,7 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
       <section className="stack portalPreviewSection" style={{ gap: 8 }}>
         <h4 style={{ margin: 0 }}>Preview client view</h4>
         <p className="muted" style={{ margin: 0 }}>
-          Open the portal as a contact on this matter — no access code needed. Contacts with portal login and shared
+          Open the portal as a contact on this matter - no access code needed. Contacts with portal login and shared
           folders, pending quotes, and/or pending forms on this matter are listed.
         </p>
         {busy && previewContacts.length === 0 ? <div className="muted">Loading contacts…</div> : null}
@@ -684,7 +586,7 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
                   ) : row.snapshot_filename ? (
                     <span className="muted" style={{ fontSize: 12 }}>{row.snapshot_filename}</span>
                   ) : (
-                    <span className="muted">—</span>
+                    <span className="muted">-</span>
                   )}
                 </div>
               </div>
@@ -693,84 +595,7 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
         )}
       </section>
 
-      <section className="stack" style={{ gap: 8 }}>
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <h4 style={{ margin: 0 }}>Canary Sign</h4>
-          <button type="button" className="btn" disabled={busy} onClick={() => void loadCanaryRequests()}>
-            Refresh
-          </button>
-        </div>
-        <p className="muted" style={{ margin: 0 }}>
-          Documents sent for signature from the matter file list. Remind outstanding recipients or void a pending
-          request.
-        </p>
-        {canaryRequests.length === 0 ? (
-          <div className="muted">No Canary Sign requests on this matter yet.</div>
-        ) : (
-          <div className="table casePortalResponsiveTable">
-            <div className="tr th" style={{ gridTemplateColumns: 'minmax(180px, 1.8fr) minmax(160px, 1.6fr) minmax(100px, 1fr) minmax(160px, 1.6fr)' }}>
-              <div className="thCell">Document</div>
-              <div className="thCell">Recipients</div>
-              <div className="thCell">Status</div>
-              <div className="thCell">Actions</div>
-            </div>
-            {canaryRequests.map((req) => {
-              const outstanding = outstandingSignRecipients(req)
-              return (
-                <div key={req.id} className="tr" style={{ gridTemplateColumns: 'minmax(180px, 1.8fr) minmax(160px, 1.6fr) minmax(100px, 1fr) minmax(160px, 1.6fr)' }}>
-                  <div className="td">
-                    <div>{req.subject || req.source_filename || 'Document'}</div>
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {req.created_at ? formatWhen(req.created_at) : ''}
-                    </div>
-                  </div>
-                  <div className="td" style={{ fontSize: 13 }}>
-                    {(req.recipients || []).length === 0 ? (
-                      <span className="muted">—</span>
-                    ) : (
-                      <div className="stack" style={{ gap: 2 }}>
-                        {(req.recipients || []).map((r) => (
-                          <div key={r.id}>
-                            {r.name}{' '}
-                            <span className="muted">({recipientStatusLabel(r.status)})</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <div className="td muted">{canaryStatusLabel(req.status)}</div>
-                  <div className="td">
-                    {req.status === 'pending' ? (
-                      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                        {outstanding.length > 0 ? (
-                          <button
-                            type="button"
-                            className="btn"
-                            disabled={signActionBusyId === req.id}
-                            onClick={() => openRemindPicker(req)}
-                          >
-                            Resend
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={signActionBusyId === req.id}
-                          onClick={() => void voidCanarySign(req)}
-                        >
-                          Void
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="muted">—</span>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </section>
+      <CaseCanarySignRequests key={caseId} caseId={caseId} token={token} onFilesChanged={onFilesChanged} />
 
       {err ? <div className="error">{err}</div> : null}
       {notice ? <div className="notice">{notice}</div> : null}
@@ -856,67 +681,6 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
       />
     ) : null}
 
-    {remindPicker ? (
-      <div className="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="canary-remind-title">
-        <div className="card modal" style={{ maxWidth: 440, padding: 20 }}>
-          <h3 id="canary-remind-title" style={{ marginTop: 0 }}>
-            Resend signing reminder
-          </h3>
-          <p className="muted" style={{ marginTop: 0 }}>
-            Choose who should receive another e-mail. Recipients who have already signed cannot be selected.
-          </p>
-          <div className="stack" style={{ gap: 8, marginBottom: 16 }}>
-            {(remindPicker.request.recipients || []).map((r) => {
-              const outstanding = r.status === 'pending' || r.status === 'viewed'
-              const checked = remindPicker.selected.has(r.id)
-              return (
-                <label
-                  key={r.id}
-                  className="row"
-                  style={{
-                    gap: 8,
-                    alignItems: 'center',
-                    opacity: outstanding ? 1 : 0.55,
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    disabled={!outstanding}
-                    onChange={(e) => {
-                      setRemindPicker((prev) => {
-                        if (!prev) return prev
-                        const next = new Set(prev.selected)
-                        if (e.target.checked) next.add(r.id)
-                        else next.delete(r.id)
-                        return { ...prev, selected: next }
-                      })
-                    }}
-                  />
-                  <span>
-                    {r.name}{' '}
-                    <span className="muted">({recipientStatusLabel(r.status)})</span>
-                  </span>
-                </label>
-              )
-            })}
-          </div>
-          <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
-            <button type="button" className="btn" disabled={signActionBusyId === remindPicker.request.id} onClick={() => setRemindPicker(null)}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="btn primary"
-              disabled={signActionBusyId === remindPicker.request.id || remindPicker.selected.size === 0}
-              onClick={() => void confirmRemind()}
-            >
-              {signActionBusyId === remindPicker.request.id ? 'Sending…' : 'Send reminder'}
-            </button>
-          </div>
-        </div>
-      </div>
-    ) : null}
     </>
   )
 }

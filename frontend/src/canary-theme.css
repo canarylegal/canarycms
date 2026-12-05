@@ -1,5 +1,5 @@
 /**
- * Single product theme entry — base tokens/components, then surface chrome.
+ * Single product theme entry - base tokens/components, then surface chrome.
  * Import this from main.tsx only (do not import index.css / local-modern.css separately).
  *
  * Revert soft-launch discipline pass: remove the ui-discipline.css import below.

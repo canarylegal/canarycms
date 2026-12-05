@@ -29,7 +29,7 @@ const STATIC_ROUTES: Record<string, AppView> = {
   '/tasks': 'tasks',
   '/contacts': 'contacts',
   '/portal-summary': 'portal-summary',
-  // Legacy DocuSign desk URL — map to Portal summary.
+  // Legacy DocuSign desk URL - map to Portal summary.
   '/docusign': 'portal-summary',
   '/accounts': 'accounts',
   '/reports': 'reports',

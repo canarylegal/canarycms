@@ -14,12 +14,12 @@ export function scopeSummaryForCreate(
   subId: string,
   matterHeads: MatterHeadTypeOut[],
 ): string {
-  if (!headId || headId === GLOBAL_PRECEDENT_SCOPE) return 'Global — all cases'
+  if (!headId || headId === GLOBAL_PRECEDENT_SCOPE) return 'Global - all cases'
   const head = matterHeads.find((h) => h.id === headId)
-  const headName = head?.name ?? '—'
-  if (!subId || subId === GLOBAL_PRECEDENT_SCOPE) return `All sub-types — ${headName}`
+  const headName = head?.name ?? '-'
+  if (!subId || subId === GLOBAL_PRECEDENT_SCOPE) return `All sub-types - ${headName}`
   const sub = head?.sub_types?.find((s) => s.id === subId)
-  return sub?.name ?? '—'
+  return sub?.name ?? '-'
 }
 
 export function buildEmptyDraftDetail(draft: FeeScaleDraftCreate): FeeScaleDetailOut {

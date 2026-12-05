@@ -127,11 +127,25 @@ function ledgerTotalToneClass(pence: number): string {
 }
 
 function formatPostedAt(iso: string): string {
-  return iso.slice(0, 16).replace('T', ' ')
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const date = d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'Europe/London',
+  })
+  const time = d.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Europe/London',
+  })
+  return `${date} ${time}`
 }
 
 function formatExpectedDate(isoDate: string | null | undefined): string {
-  if (!isoDate) return '—'
+  if (!isoDate) return '-'
   const [y, m, d] = isoDate.split('-').map(Number)
   return new Date(y, m - 1, d).toLocaleDateString('en-GB', {
     day: '2-digit',
@@ -144,7 +158,7 @@ function ledgerLegSummary(row: Pick<ExceptionLedgerRow, 'client_direction' | 'of
   const parts: string[] = []
   if (row.client_direction) parts.push(`Client ${row.client_direction}`)
   if (row.office_direction) parts.push(`Office ${row.office_direction}`)
-  return parts.join(' · ') || '—'
+  return parts.join(' · ') || '-'
 }
 
 function openLedgerWindow(caseId: string) {
@@ -449,7 +463,7 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile }: 
                   .filter(Boolean)
                   .join(' ')}
               >
-                {recPreview ? formatMoneyPence(recPreview.ledger_client_total_pence) : '—'}
+                {recPreview ? formatMoneyPence(recPreview.ledger_client_total_pence) : '-'}
               </div>
             </div>
             <div className="accountsSummaryCard">
@@ -463,7 +477,7 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile }: 
                   .filter(Boolean)
                   .join(' ')}
               >
-                {recPreview ? formatMoneyPence(recPreview.ledger_office_total_pence) : '—'}
+                {recPreview ? formatMoneyPence(recPreview.ledger_office_total_pence) : '-'}
               </div>
             </div>
           </div>
@@ -487,7 +501,7 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile }: 
                     <button type="button" className="accountsMatterResultBtn" onClick={() => onOpenCase(c.id)}>
                       <strong>{c.case_number}</strong>
                       <span>
-                        {[c.client_name, c.matter_description].filter(Boolean).join(' — ')}
+                        {[c.client_name, c.matter_description].filter(Boolean).join(' - ')}
                       </span>
                     </button>
                     <button type="button" className="btn btn--small" onClick={() => openLedgerWindow(c.id)}>
@@ -527,8 +541,8 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile }: 
             <section className="reportsSection">
               <h2 className="accountsSectionTitle">Pending ledger approvals</h2>
               <p className="muted" style={{ marginTop: 0 }}>
-                Includes anticipated payments awaiting confirmation and other unapproved ledger postings (such as draft
-                invoices).
+                Anticipated payments and other unapproved ledger postings. Draft invoices are listed under Pending
+                invoices.
               </p>
               <div className="accountsPendingFilters">
                 <label className="accountsPendingFilter">
@@ -582,7 +596,7 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile }: 
                       return (
                         <tr key={r.pair_id} className={r.is_anticipated ? 'ledgerRow--anticipated' : undefined}>
                           <td>{formatPostedAt(r.posted_at)}</td>
-                          <td>{r.is_anticipated ? formatExpectedDate(r.anticipated_for_date) : '—'}</td>
+                          <td>{r.is_anticipated ? formatExpectedDate(r.anticipated_for_date) : '-'}</td>
                           <td>{r.case_number}</td>
                           <td>{r.client_name ?? ''}</td>
                           <td>{r.matter_description}</td>
@@ -722,7 +736,7 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile }: 
                   <tbody>
                     {recentApprovedInvoices.map((r) => (
                       <tr key={r.invoice_id}>
-                        <td>{r.approved_at ? formatPostedAt(r.approved_at) : '—'}</td>
+                        <td>{r.approved_at ? formatPostedAt(r.approved_at) : '-'}</td>
                         <td>{r.case_number}</td>
                         <td>{r.client_name ?? ''}</td>
                         <td>{r.invoice_number}</td>
@@ -841,8 +855,8 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile }: 
               ) : null}
               {latestReconcile ? (
                 <p style={{ marginTop: 12 }}>
-                  Latest reconciliation: <strong>{latestReconcile.period_end_date}</strong> —{' '}
-                  {latestReconcile.status === 'approved' ? 'Approved' : 'Draft'} — difference{' '}
+                  Latest reconciliation: <strong>{latestReconcile.period_end_date}</strong> -{' '}
+                  {latestReconcile.status === 'approved' ? 'Approved' : 'Draft'} - difference{' '}
                   {formatMoneyPence(latestReconcile.difference_pence)}
                 </p>
               ) : (
@@ -877,7 +891,7 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile }: 
                           <td>{formatMoneyPence(r.ledger_client_total_pence)}</td>
                           <td>{formatMoneyPence(r.bank_statement_balance_pence)}</td>
                           <td>{formatMoneyPence(r.difference_pence)}</td>
-                          <td>{r.prepared_by_name ?? '—'}</td>
+                          <td>{r.prepared_by_name ?? '-'}</td>
                         </tr>
                       ))}
                     </tbody>

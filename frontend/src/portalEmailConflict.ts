@@ -79,8 +79,8 @@ export async function choosePortalEmailConflictResolution(
     message:
       `${conflict.other_contact_name} already has an active portal login for ${conflict.other_email || 'this e-mail'}.` +
       grants +
-      `\n\nJoin existing login — keep that access code and use it for this contact's portal content.\n` +
-      `Revoke earlier login — disable the other contact's login and issue a new code here.\n\n` +
+      `\n\nJoin existing login - keep that access code and use it for this contact's portal content.\n` +
+      `Revoke earlier login - disable the other contact's login and issue a new code here.\n\n` +
       `You must choose one; both logins cannot stay active for the same e-mail.`,
     confirmLabel: 'Join existing login',
     secondaryLabel: 'Revoke earlier login',

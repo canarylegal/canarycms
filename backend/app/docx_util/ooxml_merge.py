@@ -45,7 +45,7 @@ def validate_docx_package_bytes(raw: bytes) -> None:
         raise ValueError("The file is empty.")
     if not raw.startswith(b"PK"):
         raise ValueError(
-            "This file does not look like a .docx — real Office documents are ZIP archives whose bytes start with PK. "
+            "This file does not look like a .docx - real Office documents are ZIP archives whose bytes start with PK. "
             "Common causes: the browser saved an HTML/login/error page with a .docx name, the download failed, "
             "or the file is not Word format. Open it in Word and use Save As → Word Document (.docx), or use the "
             "Canary-generated Universal-letter-precedent.docx from the backend container."
@@ -54,33 +54,33 @@ def validate_docx_package_bytes(raw: bytes) -> None:
         zf = zipfile.ZipFile(io.BytesIO(raw))
     except zipfile.BadZipFile as e:
         raise ValueError(
-            "This is not a valid ZIP archive — the .docx may be truncated, corrupted, or incomplete."
+            "This is not a valid ZIP archive - the .docx may be truncated, corrupted, or incomplete."
         ) from e
     try:
         names = zf.namelist()
         ct_name = _find_ooxml_content_types_member(names)
         if ct_name is None:
             raise ValueError(
-                "Missing [Content_Types].xml — this is not a valid Office Open XML (.docx) package. "
+                "Missing [Content_Types].xml - this is not a valid Office Open XML (.docx) package. "
                 "Re-save from Microsoft Word (or export as .docx from Google Docs). "
                 "If you renamed another format to .docx, merge will not work."
             )
         doc_name = _find_ooxml_document_xml_member(names)
         if doc_name is None:
-            raise ValueError("Missing word/document.xml — not a valid Word .docx.")
+            raise ValueError("Missing word/document.xml - not a valid Word .docx.")
         try:
             ct_raw = zf.read(ct_name)
         except KeyError as e:
             raise ValueError(
-                "The archive lists [Content_Types].xml but it could not be read — the file may be corrupted."
+                "The archive lists [Content_Types].xml but it could not be read - the file may be corrupted."
             ) from e
         if not ct_raw.strip():
             raise ValueError(
-                "[Content_Types].xml is empty — this .docx package is invalid. Re-save the document from Word."
+                "[Content_Types].xml is empty - this .docx package is invalid. Re-save the document from Word."
             )
         if not ct_raw.lstrip().startswith(b"<"):
             raise ValueError(
-                "[Content_Types].xml is not valid XML — this .docx package is broken. Re-save from Word."
+                "[Content_Types].xml is not valid XML - this .docx package is broken. Re-save from Word."
             )
     finally:
         zf.close()
@@ -134,7 +134,7 @@ def _normalize_post_merge_whitespace(text: str) -> str:
     return "\n".join(lines)
 
 
-# Inner token without brackets, e.g. TITLE, LAST_NAME_3 — for slot detection.
+# Inner token without brackets, e.g. TITLE, LAST_NAME_3 - for slot detection.
 _NAME_CODE_INNERS: frozenset[str] = frozenset(c[1:-1] for c in _ADDITIONAL_CLIENT_NAME_CODES)
 
 # ``[CODE]`` or ``[modifiers:CODE]`` where modifiers are one or more of b, i, u.
@@ -796,7 +796,7 @@ def _merge_precedent_codes_in_ooxml_zip(src_bytes: bytes, fields: dict[str, str]
 
 
 def _replace_merge_tokens_in_ooxml_text(text: str, fields: Mapping[str, str]) -> str:
-    """Replace merge tokens in raw OOXML text (modifiers are dropped — plain escaped value)."""
+    """Replace merge tokens in raw OOXML text (modifiers are dropped - plain escaped value)."""
 
     def repl(m: re.Match[str]) -> str:
         key = f"[{m.group(2).upper()}]"
@@ -855,7 +855,7 @@ def _rewrite_paragraph_to_single_run(para: Any, replaced: str) -> None:
     Word often puts merge tokens in hyperlinked or oddly split runs. Clearing only ``para.runs``
     can leave ``w:hyperlink`` / nested ``w:t`` behind, so the old token still appears next to
     the merged text (e.g. surname twice with a gap). We strip non-``w:pPr`` children and add
-    fresh runs — same approach as a clean retype of the paragraph.
+    fresh runs - same approach as a clean retype of the paragraph.
     """
     from docx.enum.text import WD_BREAK
     from docx.oxml.ns import qn
@@ -888,7 +888,7 @@ def _coalesce_split_merge_tokens_in_docx(doc_bytes: bytes) -> bytes:
     changed = False
 
     def _run_plain_text(r_el: Any) -> str:
-        # Preserve soft line breaks — names + [ORG_AND_ADDRESS_BLOCK] share one paragraph.
+        # Preserve soft line breaks - names + [ORG_AND_ADDRESS_BLOCK] share one paragraph.
         parts: list[str] = []
         for child in r_el:
             tag = child.tag
@@ -1038,12 +1038,12 @@ def merge_precedent_codes(
 ) -> bytes:
     """Replace [CODE] placeholders in a .docx (precedent merge).
 
-    1. **python-docx paragraph pass** — when ``merge_all_clients`` is true, inserts the word
+    1. **python-docx paragraph pass** - when ``merge_all_clients`` is true, inserts the word
        ``and`` between adjacent client name placeholders for consecutive clients that both
        have name/company data; then substitutes fields; handles merged table cells; removes
        code-only blank paragraphs.
 
-    2. **Zip / OOXML pass** — replaces any remaining contiguous ``[CODE]`` or
+    2. **Zip / OOXML pass** - replaces any remaining contiguous ``[CODE]`` or
        ``[modifiers:CODE]`` substrings in document parts (including split tokens not fixed
        in step 1; formatting modifiers may be lost when a token was split across XML nodes).
 
@@ -1189,7 +1189,7 @@ def _merge_precedent_codes_via_python_docx(
         segments = _paragraph_to_formatted_segments(para)
         full = _segments_plain_text(segments)
         if not full:
-            return False  # already empty — don't touch
+            return False  # already empty - don't touch
         if sep_flags:
             segments = _insert_and_between_adjacent_name_placeholders_in_segments(segments, sep_flags)
             full = _segments_plain_text(segments)

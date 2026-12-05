@@ -23,7 +23,7 @@ def _directions_label(
         parts.append(f"client {client_direction}")
     if office_direction:
         parts.append(f"office {office_direction}")
-    legs = " / ".join(parts) if parts else "—"
+    legs = " / ".join(parts) if parts else "-"
     pounds = abs(amount_pence) / 100
     return f"£{pounds:.2f} ({legs})"
 

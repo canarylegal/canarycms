@@ -1,4 +1,4 @@
-"""SQLAlchemy models — HM Land Registry Business Gateway integration."""
+"""SQLAlchemy models - HM Land Registry Business Gateway integration."""
 
 from __future__ import annotations
 

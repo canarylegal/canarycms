@@ -24,7 +24,7 @@ def _int_env(name: str, default: int) -> int:
 
 
 def _database_url_from_postgres_env() -> str:
-    """Same wiring as ``app/docker-entrypoint.sh`` — keeps ``exec alembic`` working without a runtime export."""
+    """Same wiring as ``app/docker-entrypoint.sh`` - keeps ``exec alembic`` working without a runtime export."""
     user = _require_env("POSTGRES_USER")
     password = os.getenv("POSTGRES_PASSWORD")
     if password is None:
@@ -64,7 +64,7 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 # Session-level advisory locks (CL-09 upload) must not outlive the pooled connection (CL-11).
 # Run unlock_all then rollback so the connection is not left INTRANS (psycopg rejects
-# later autocommit toggles — that was breaking /auth/login with HTTP 500).
+# later autocommit toggles - that was breaking /auth/login with HTTP 500).
 if not DATABASE_URL.startswith("sqlite"):
     from sqlalchemy import event
 
@@ -76,7 +76,7 @@ if not DATABASE_URL.startswith("sqlite"):
         connection_record,  # noqa: ARG001
         connection_proxy,  # noqa: ARG001
     ) -> None:
-        """Re-apply after pool reset — connect-only SET is wiped by psycopg3 reset()."""
+        """Re-apply after pool reset - connect-only SET is wiped by psycopg3 reset()."""
         cursor = dbapi_connection.cursor()
         try:
             cursor.execute(f'SET search_path TO public, "{FIRM_CATALOGUE_SCHEMA}"')

@@ -99,7 +99,7 @@ class HmlrCreateOrderIn(BaseModel):
 
 
 class HmlrAddressSearchIn(BaseModel):
-    """Address search for official copies (Gateway title enquiry — mock until SOAP wired)."""
+    """Address search for official copies (Gateway title enquiry - mock until SOAP wired)."""
 
     title_number: str | None = Field(default=None, max_length=32)
     flat: str | None = Field(default=None, max_length=128)

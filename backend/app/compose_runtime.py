@@ -1,6 +1,6 @@
 """Ephemeral paths for GUI Docker Compose updates (job status, compose-up markers).
 
-All state lives under ``<compose project>/.canary/runtime`` — never under ``FILES_ROOT`` (user uploads).
+All state lives under ``<compose project>/.canary/runtime`` - never under ``FILES_ROOT`` (user uploads).
 """
 
 from __future__ import annotations

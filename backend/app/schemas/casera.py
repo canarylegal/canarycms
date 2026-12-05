@@ -161,7 +161,7 @@ class CaseraCreateOrderIn(BaseModel):
     category: str = "Conveyancing"
     conveyancing_type: str = "Residential"
     conveyancing: CaseraConveyancingDetailsIn | None = None
-    # Casera caseRef — used when first linking this matter; ignored once linked.
+    # Casera caseRef - used when first linking this matter; ignored once linked.
     reference: str | None = Field(default=None, max_length=200)
     # Title plan(s) (JPG/PNG/PDF) uploaded to Casera before conveyancing-details.
     # Prefer multi-file fields; singular fields remain for older clients.
@@ -182,7 +182,7 @@ class CaseraAvailableProductOut(BaseModel):
     group: str | None = None
     product_form_id: int | None = None
     estimated_return_days: int | None = None
-    # Casera ``mitigatesRisks`` — used with basket selection for risk mitigation UI.
+    # Casera ``mitigatesRisks`` - used with basket selection for risk mitigation UI.
     mitigates_risks: list[str] = Field(default_factory=list)
     is_favourite: bool = False
     requires_quote: bool = False

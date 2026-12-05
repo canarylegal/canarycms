@@ -181,11 +181,11 @@ def preview_accountant_pack(
     if include_reconcile_doc:
         note = None
         if reconcile_available:
-            note = "Approved reconciliation — Word document will be included"
+            note = "Approved reconciliation - Word document will be included"
         elif rec and rec.status == ReconciliationStatus.draft:
-            note = "Draft reconciliation only — approve to include Word document"
+            note = "Draft reconciliation only - approve to include Word document"
         else:
-            note = "No reconciliation for this period — Word document omitted"
+            note = "No reconciliation for this period - Word document omitted"
         sections.append(
             AccountantPackSectionPreview(
                 "reconcile_doc",
@@ -674,7 +674,7 @@ def build_accountant_pack(
     period_label = period_end_date.strftime("%Y-%m")
     xlsx_name = f"canary-accountant-pack-{period_label}.xlsx"
     zip_name = f"canary-accountant-pack-{period_label}.zip"
-    docx_name = f"Client account reconcile report — {period_label}.docx"
+    docx_name = f"Client account reconcile report - {period_label}.docx"
 
     xlsx_bio = BytesIO()
     autofit_workbook(wb)

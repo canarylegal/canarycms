@@ -2,7 +2,7 @@
 
 Prefer ``request.client.host``, which Uvicorn's ``ProxyHeadersMiddleware`` already
 rewrites from ``X-Forwarded-For`` when the peer is in ``CANARY_PROXY_TRUSTED_HOSTS``.
-Do not re-parse ``X-Forwarded-For`` here — that invites client spoofing.
+Do not re-parse ``X-Forwarded-For`` here - that invites client spoofing.
 """
 
 from __future__ import annotations

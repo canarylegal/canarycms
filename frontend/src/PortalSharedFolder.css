@@ -1,0 +1,53 @@
+.portalSharedFolder .portalBreadcrumb,
+.portalSharedFolderEntries {
+  padding: 0;
+  list-style: none;
+}
+
+.portalSharedFolderEntries {
+  margin: 0;
+}
+
+.portalSharedFolder .portalFilesTable .tr {
+  grid-template-columns: 36px minmax(0, 1fr) 72px max-content;
+}
+
+.portalSharedFolderSubfolder {
+  width: 100%;
+  font: inherit;
+}
+
+.portalSharedFolderSubfolder:focus-visible {
+  outline-offset: -2px;
+}
+
+.portalSharedFolder .portalPageTitle,
+.portalSharedFolder .portalFilesTableName {
+  overflow-wrap: anywhere;
+}
+
+.portalSharedFolderUpload[aria-disabled='true'] {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.portalSharedFolderUploadStatus {
+  margin: 0;
+}
+
+/* Keep the live region mounted before its first announcement without taking up space. */
+.portalSharedFolderUploadStatus:empty {
+  position: absolute;
+}
+
+@media (max-width: 640px) {
+  .portalSharedFolder .portalFilesTable .portalSharedFolderSubfolder {
+    grid-template-areas:
+      'icon name'
+      'icon actions';
+  }
+
+  .portalSharedFolder .portalFilesTable .portalSharedFolderSubfolder .portalFilesTableSizeCol {
+    display: none;
+  }
+}

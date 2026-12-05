@@ -128,6 +128,24 @@ export const MainMenuCasesPanel = memo(function MainMenuCasesPanel({
 
   const activeFilterCount =
     filterMatterTypes.length + filterFeeEarnerUserIds.length + filterCaseStatuses.length
+  const isQuotes = contextMenuVariant === 'quotes'
+  const defaultQuoteStatus = isQuotes && filterCaseStatuses.length === 1 && filterCaseStatuses[0] === 'quote'
+  const hasCriteria = Boolean(caseSearch.trim()) || Boolean(activeFilterCount - (defaultQuoteStatus ? 1 : 0))
+  const create = onCreateClick ?? onOpenNewMatter
+  const emptyState = pages.loaded && !pages.error ? (
+    <div className="stack" style={{ padding: 18, gap: 8, alignItems: 'flex-start' }}>
+      <strong>{hasCriteria
+        ? isQuotes ? 'No quotes match.' : 'No cases match.'
+        : isQuotes ? defaultQuoteStatus ? 'No open quotes yet.' : 'No quotes yet.' : 'No matters yet.'}</strong>
+      {hasCriteria ? (
+        <span className="muted">Try another search or clear the filters.</span>
+      ) : (
+        <button type="button" className="btn primary" onClick={create}>
+          {isQuotes ? 'Create a quote' : 'Create your first matter'}
+        </button>
+      )}
+    </div>
+  ) : null
 
   const statusFilterOptions =
     contextMenuVariant === 'quotes' ? QUOTES_MENU_STATUS_FILTER_OPTIONS : MAIN_MENU_STATUS_FILTER_OPTIONS
@@ -157,7 +175,7 @@ export const MainMenuCasesPanel = memo(function MainMenuCasesPanel({
       <div className={`mainMenuFilterBar${filterOpen ? ' mainMenuFilterBar--dropdownOpen' : ''}`}>
         <div className="row mainMenuFilterRow mainMenuFilterRow--toolbar mainMenuFilterRow--searchRight">
           <div className="mainMenuFilterRowLeft">
-            <button type="button" className="btn primary toolbarLeadBtn" onClick={onCreateClick ?? onOpenNewMatter}>
+            <button type="button" className="btn primary toolbarLeadBtn" onClick={create}>
               {createButtonLabel}
             </button>
             {toolbarMiddle}
@@ -251,7 +269,7 @@ export const MainMenuCasesPanel = memo(function MainMenuCasesPanel({
               onChange={(e) => setCaseSearch(e.target.value)}
               onClear={() => setCaseSearch('')}
               className="mainMenuSearchInput"
-              aria-label="Search cases"
+              aria-label={isQuotes ? 'Search quotes' : 'Search cases'}
             />
           </div>
         </div>
@@ -263,6 +281,7 @@ export const MainMenuCasesPanel = memo(function MainMenuCasesPanel({
         loading={pages.busy}
         hasMore={pages.hasMore}
         onLoadMore={pages.loadMore}
+        emptyState={emptyState}
         users={users}
         search={caseSearch}
         filterMatterTypes={filterMatterTypes}

@@ -342,7 +342,7 @@ def merge_compose_quote_docx_bytes(
     docx_bytes = apply_quote_table_presentation(docx_bytes, computed)
     docx_bytes, qlh_bytes = apply_quote_digital_letterhead_from_settings(db, firm_row=firm_row, src_bytes=docx_bytes)
     # Digital quote letterheads often prepend a body masthead (address / date / matter bar)
-    # that still contains merge codes — fill those after the overlay.
+    # that still contains merge codes - fill those after the overlay.
     if qlh_bytes is not None:
         docx_bytes = merge_precedent_codes(
             docx_bytes,

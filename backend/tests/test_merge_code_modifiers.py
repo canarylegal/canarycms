@@ -141,7 +141,7 @@ def test_coalesce_split_token_preserves_bold_prefix_run() -> None:
 
 
 def test_coalesce_split_title_token_preserves_following_placeholders() -> None:
-    """A sample BLANK_LETTER splits ``[TITLE]`` as ``[TI`` + ``TLE] …`` — suffix must not keep ``TLE]``."""
+    """A sample BLANK_LETTER splits ``[TITLE]`` as ``[TI`` + ``TLE] …`` - suffix must not keep ``TLE]``."""
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
 

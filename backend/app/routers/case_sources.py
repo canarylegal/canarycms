@@ -23,7 +23,7 @@ def list_case_sources(
     db: Session = Depends(get_db),
 ) -> list[CaseSourceOut]:
     rows = (
-        db.execute(select(CaseSource).order_by(CaseSource.sort_order, CaseSource.name))
+        db.execute(select(CaseSource).order_by(func.lower(CaseSource.name), CaseSource.name))
         .scalars()
         .all()
     )

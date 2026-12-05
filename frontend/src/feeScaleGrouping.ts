@@ -108,7 +108,7 @@ export type FeeScaleGroup = {
 export function groupFeeScales(items: FeeScaleOut[], matterHeads: MatterHeadTypeOut[]): FeeScaleGroup[] {
   return buildFeeScaleTree(items, matterHeads).flatMap((block) => {
     if (block.kind === 'global') {
-      return [{ key: 'global', label: 'Global — all cases', items: block.scales }]
+      return [{ key: 'global', label: 'Global - all cases', items: block.scales }]
     }
     if (block.kind === 'orphan') {
       return [{ key: 'other', label: 'Other', items: block.scales }]
@@ -117,14 +117,14 @@ export function groupFeeScales(items: FeeScaleOut[], matterHeads: MatterHeadType
     if (block.headScales.length) {
       out.push({
         key: `head-${block.headId}`,
-        label: `${block.headName} — all sub-types`,
+        label: `${block.headName} - all sub-types`,
         items: block.headScales,
       })
     }
     for (const sg of block.subGroups) {
       out.push({
         key: `sub-${sg.subId}`,
-        label: `${block.headName} — ${sg.subName}`,
+        label: `${block.headName} - ${sg.subName}`,
         items: sg.scales,
       })
     }

@@ -80,7 +80,7 @@ export function AdminPrecedentLibraryPanel({
 
   const uploadHeadTypeDropdownOptions = useMemo(
     () => [
-      { value: '', label: '— select —' },
+      { value: '', label: '- select -' },
       { value: GLOBAL_PRECEDENT_SCOPE, label: 'Global (all cases)' },
       ...matterTypeOptions.map((o) => ({ value: o.id, label: o.label })),
     ],
@@ -423,7 +423,7 @@ export function AdminPrecedentLibraryPanel({
                       : scopeEditHeadIsGlobal
                         ? [{ value: GLOBAL_PRECEDENT_SCOPE, label: 'Global' }]
                         : [
-                            { value: '', label: '— select —' },
+                            { value: '', label: '- select -' },
                             { value: GLOBAL_PRECEDENT_SCOPE, label: 'Global (all sub-types under this matter type)' },
                             ...scopeEditSubOptions.map((o) => ({ value: o.id, label: o.label })),
                           ]
@@ -465,7 +465,7 @@ export function AdminPrecedentLibraryPanel({
               </div>
             ) : (
               <span className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                <span>{p.scope_summary || p.category_name || '—'}</span>
+                <span>{p.scope_summary || p.category_name || '-'}</span>
                 {!systemPrecedentReferences.has(p.reference) ? (
                   <button
                     type="button"
@@ -633,7 +633,7 @@ export function AdminPrecedentLibraryPanel({
               {listSearch.trim() ? ` · matching “${listSearch.trim()}”` : ''}
             </span>
           ) : (
-            <span className="muted">Expand a section to browse — system templates are listed separately below.</span>
+            <span className="muted">Expand a section to browse - system templates are listed separately below.</span>
           )}
           <button type="button" className="btn" onClick={expandAllTreeNodes}>
             Expand all
@@ -654,7 +654,7 @@ export function AdminPrecedentLibraryPanel({
                   className: 'precedentTreeSectionToggle--system',
                 })}
                 <p className="muted precedentTreeBlockHint">
-                  Built-in Canary templates — always listed; not affected by search or kind filters.
+                  Built-in Canary templates - always listed; not affected by search or kind filters.
                 </p>
                 {expanded ? renderPrecedentRows(block.precedents, 0) : null}
               </section>
@@ -664,7 +664,7 @@ export function AdminPrecedentLibraryPanel({
             const expanded = isTreeNodeExpanded('global')
             return (
               <section key="global" className="feeScaleTreeBlock precedentTreeBlock">
-                {renderTreeSectionToggle('global', 'Global — all cases', block.precedents.length)}
+                {renderTreeSectionToggle('global', 'Global - all cases', block.precedents.length)}
                 {expanded ? renderPrecedentRows(block.precedents, 0) : null}
               </section>
             )
@@ -680,7 +680,7 @@ export function AdminPrecedentLibraryPanel({
           }
           return renderMatterBlock(block)
         })}
-        {items.length === 0 ? <div className="muted">No precedents yet — upload one above.</div> : null}
+        {items.length === 0 ? <div className="muted">No precedents yet - upload one above.</div> : null}
         {items.length > 0 &&
         filteredCustomCount === 0 &&
         items.some((p) => !systemPrecedentReferences.has(p.reference)) ? (

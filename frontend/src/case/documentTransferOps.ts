@@ -107,7 +107,7 @@ export async function openCaseFileBlobInTab(
   const blob = await documentRequest(`/cases/${caseId}/files/${file.id}`, token, (res) => res.blob())
   const typed = file.mime_type ? new Blob([blob], { type: file.mime_type }) : blob
   if (openBlobInNewTab(typed)) return
-  // Popup blocked — still deliver the file via download so Open is never a no-op.
+  // Popup blocked - still deliver the file via download so Open is never a no-op.
   const safeName = file.original_filename.replace(/[/\\]/g, '_').replace(/^\.+/, '') || 'document.pdf'
   triggerBlobDownload(typed, safeName)
 }

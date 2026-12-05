@@ -1,4 +1,4 @@
-"""SQLAlchemy models — firm bank accounts, statement lines, recon, EOM, Xero."""
+"""SQLAlchemy models - firm bank accounts, statement lines, recon, EOM, Xero."""
 from __future__ import annotations
 
 import uuid

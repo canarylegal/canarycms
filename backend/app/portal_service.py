@@ -28,7 +28,7 @@ PORTAL_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 PORTAL_CODE_GROUPS = (4, 4, 4)
 PORTAL_MAX_FAILED_ATTEMPTS = 5
 PORTAL_LOCKOUT_MINUTES = 15
-# Matter root (empty folder_path) must never be shared — quotes/letters land there.
+# Matter root (empty folder_path) must never be shared - quotes/letters land there.
 PORTAL_GRANT_ROOT_FORBIDDEN_DETAIL = (
     "The matter root cannot be shared via the portal. Share a specific folder instead."
 )
@@ -150,7 +150,7 @@ def grant_folder_still_exists(db: Session, *, case_id: uuid.UUID, folder_path: s
     """True when the shared folder (or a subfolder under it) still exists on the matter."""
     gf = sanitize_folder_path(folder_path)
     if not gf:
-        # Root is not a shareable folder — treat as missing so leftover grants are invisible.
+        # Root is not a shareable folder - treat as missing so leftover grants are invisible.
         return False
     like = f"{gf}/%"
     row = db.execute(
@@ -432,7 +432,7 @@ def default_grant_label(db: Session, grant: ContactPortalGrant) -> str:
     folder = sanitize_folder_path(grant.folder_path)
     if folder:
         leaf = decode_folder_path_segment(folder.split("/")[-1])
-        return f"{matter} — {leaf}"
+        return f"{matter} - {leaf}"
     return matter
 
 
@@ -489,7 +489,7 @@ def ensure_upload_folder_allowed(*, grant: ContactPortalGrant, folder: str) -> s
 
 
 def grant_folder_display_name(grant: ContactPortalGrant) -> str:
-    """Client-facing folder name — always the Canary folder leaf, not a stale grant label."""
+    """Client-facing folder name - always the Canary folder leaf, not a stale grant label."""
     from .file_storage import decode_folder_path_segment
 
     folder = sanitize_folder_path(grant.folder_path)

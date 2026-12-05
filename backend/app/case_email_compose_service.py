@@ -92,7 +92,7 @@ def _case_email_compose_bundle(
         subject_bits.append(case_row.title.strip())
     if contact_ref:
         subject_bits.append(contact_ref)
-    subject = " — ".join(subject_bits) if subject_bits else "E-mail"
+    subject = " - ".join(subject_bits) if subject_bits else "E-mail"
 
     attachments: list[tuple[str, str, bytes]] = []
     if len(body.attachment_file_ids) > 25:
@@ -158,7 +158,7 @@ def _create_case_email_draft_m365_body(
     except RuntimeError as e:
         msg = str(e)
         log.warning("Graph draft failed: %s", msg)
-        # Avoid HTTP 502 for Graph auth/ACL failures — some CDNs replace the JSON body with an HTML error page.
+        # Avoid HTTP 502 for Graph auth/ACL failures - some CDNs replace the JSON body with an HTML error page.
         if "Microsoft Graph token request failed (401)" in msg or "invalid_client" in msg:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=msg) from e
         if "Microsoft Graph draft create failed (403)" in msg or "ErrorAccessDenied" in msg:

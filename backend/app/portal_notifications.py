@@ -12,7 +12,8 @@ from app.alert_dispatch import AlertKind, dispatch_alert, firm_alerts_configured
 from app.notification_outbox import enqueue_staff
 from app.case_reference import display_case_number
 from app.models import Case, CasePortalStaffRecipient, Contact, ContactPortalAccess, ContactPortalGrant, User
-from app.portal_service import contact_display_name, default_grant_label, file_folder_in_grant, grant_is_active
+from app.portal_service import contact_display_name, default_grant_label, file_folder_in_grant, grant_is_active, utcnow
+from app.schemas.portal import ContactPortalNotificationPrefsIn, ContactPortalNotificationPrefsOut
 
 ALERTS_NOT_CONFIGURED_MSG = (
     "Automated e-mail is not configured. Ask an administrator to enable Admin → E-mail → "
@@ -27,7 +28,7 @@ def staff_matter_label(case: Case | None) -> str:
     ref = display_case_number(case.case_number, case.status)
     title = (case.title or "").strip()
     if ref and title and title != ref:
-        return f"{ref} — {title}"
+        return f"{ref} - {title}"
     return ref or title or "matter"
 
 
@@ -44,6 +45,31 @@ class PortalNotifyResult:
     contacts_notified: int
     staff_notified: int
     alerts_skipped_reason: str | None = None
+
+
+def contact_notification_access(db: Session, contact_id: uuid.UUID) -> ContactPortalAccess | None:
+    return db.execute(select(ContactPortalAccess).where(ContactPortalAccess.contact_id == contact_id)).scalar_one_or_none()
+
+
+def notification_prefs_out(row: ContactPortalAccess) -> ContactPortalNotificationPrefsOut:
+    return ContactPortalNotificationPrefsOut(
+        notify_files_added=bool(row.notify_files_added),
+        notify_folder_shared=bool(row.notify_folder_shared),
+    )
+
+
+def apply_contact_notification_prefs(
+    db: Session,
+    row: ContactPortalAccess,
+    payload: ContactPortalNotificationPrefsIn,
+) -> ContactPortalNotificationPrefsOut:
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        if value is not None:
+            setattr(row, key, value)
+    row.updated_at = utcnow()
+    db.add(row)
+    db.commit()
+    return notification_prefs_out(row)
 
 
 def contact_wants_notification(db: Session, contact_id: uuid.UUID, kind: AlertKind) -> bool:

@@ -110,12 +110,12 @@ def _scope_summary(
     sub_name: str | None,
 ) -> str:
     if p.matter_head_type_id is None and p.matter_sub_type_id is None and p.category_id is None:
-        return "Global — all cases"
+        return "Global - all cases"
     if p.matter_sub_type_id is None and p.category_id is None:
-        return f"All sub-types — {head_name or '—'}"
+        return f"All sub-types - {head_name or '-'}"
     if p.category_id is None:
-        return f"All categories — {sub_name or '—'}"
-    return category_name or "—"
+        return f"All categories - {sub_name or '-'}"
+    return category_name or "-"
 
 
 def _precedent_out(db: Session, p: Precedent, f: DbFile) -> PrecedentOut:
@@ -532,7 +532,7 @@ def get_precedent_onlyoffice_config(
     db: Session = Depends(get_db),
 ) -> OnlyofficeEditorConfigOut:
     """Return an OnlyOffice editor config for editing a precedent template (admin or any user)."""
-    import jwt as pyjwt  # PyJWT — same alias used in files.py
+    import jwt as pyjwt  # PyJWT - same alias used in files.py
 
     from app.desktop_edit_session import acquire_file_edit_session, ensure_session_document_key
     from app.canary_public_url import onlyoffice_browser_public_base
@@ -555,7 +555,7 @@ def get_precedent_onlyoffice_config(
             detail="In-browser editing is not configured.",
         )
 
-    # Reuse the existing file-edit-session infrastructure — pass case_id=None for precedents
+    # Reuse the existing file-edit-session infrastructure - pass case_id=None for precedents
     sess, row = acquire_file_edit_session(db, case_id=None, file_id=f.id, user=user)
 
     ensure_files_root()

@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { applyAuthHeaders, apiUrl, formatApiErrorDetail } from './api'
 import { triggerBlobDownload } from './case/caseDocFileOps'
 import { SingleSelectDropdown } from './SingleSelectDropdown'
-import type { PortalFormDetailOut, PortalFormFieldOut } from './types'
+import type { PortalFormDetailOut, PortalFormFieldOut, PortalFormSubmissionOut } from './types'
 
+import { clearPortalFormDraft, portalFormDraftAnswers, readPortalFormDraft, writePortalFormDraft } from './portal/formDraftStorage'
 import { portalRequestError, type PortalDraft } from './portal/sessionErrors'
 
 type Props = {
@@ -13,12 +14,13 @@ type Props = {
   onDraftChange?: (draft: PortalDraft) => void
   submissionId: string
   portalToken: string
-  onBack: () => void
+  onBack: (caseId?: string) => void
+  backLabel?: string
   onSubmitted: () => void
   previewMode?: boolean
 }
 
-/** Local / admin interactive preview — no network fetch. */
+/** Local / admin interactive preview - no network fetch. */
 export type PortalFormLocalPreviewProps = {
   title: string
   description?: string | null
@@ -28,8 +30,12 @@ export type PortalFormLocalPreviewProps = {
 
 type FileValue = { file_id: string; filename: string }
 
-function responseValue(responses: Record<string, unknown>, key: string): unknown {
-  return responses[key]
+function formResponseValues(fields: PortalFormFieldOut[], responses: Record<string, unknown> | undefined) {
+  return Object.fromEntries(fields.flatMap(({ field_key: key, field_type: type }): [string, unknown][] =>
+    type !== 'section' && responses && Object.prototype.hasOwnProperty.call(responses, key)
+      ? [[key, responses[key]]]
+      : [],
+  ))
 }
 
 function dropdownOptions(field: PortalFormFieldOut): string[] {
@@ -119,8 +125,41 @@ type FieldsViewProps = {
   uploadBusyKey?: string | null
   onUploadFile?: (field: PortalFormFieldOut, file: File) => void
   onRemoveFile?: (field: PortalFormFieldOut, fileId: string) => void
-  responsesFallback?: Record<string, unknown>
   fieldRefs?: MutableRefObject<Record<string, HTMLElement | null>>
+}
+
+function FormAttachmentPicker({ label, action, disabled, onPick }: {
+  label: string
+  action: string
+  disabled: boolean
+  onPick?: (file: File) => void
+}) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  return (
+    <>
+      <button
+        type="button"
+        className="btn"
+        style={{ alignSelf: 'flex-start' }}
+        disabled={disabled || !onPick}
+        aria-label={`${action}: ${label}`}
+        onClick={() => inputRef.current?.click()}
+      >
+        {action}
+      </button>
+      <input
+        ref={inputRef}
+        type="file"
+        hidden
+        disabled={disabled || !onPick}
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          if (file) onPick?.(file)
+          e.target.value = ''
+        }}
+      />
+    </>
+  )
 }
 
 function PortalFormFieldsView({
@@ -135,7 +174,6 @@ function PortalFormFieldsView({
   uploadBusyKey = null,
   onUploadFile,
   onRemoveFile,
-  responsesFallback = {},
   fieldRefs,
 }: FieldsViewProps) {
   const sorted = useMemo(() => [...fields].sort((a, b) => a.sort_order - b.sort_order), [fields])
@@ -236,7 +274,7 @@ function PortalFormFieldsView({
                 open={!readOnly && openSelectKey === field.field_key}
                 onOpenChange={(open) => onOpenSelectChange(open ? field.field_key : null)}
                 disabled={controlsDisabled || options.length === 0}
-                placeholder={options.length === 0 ? 'No choices configured' : field.required ? 'Choose…' : '— None —'}
+                placeholder={options.length === 0 ? 'No choices configured' : field.required ? 'Choose…' : '- None -'}
                 emptyMessage="No choices configured"
               />
               {options.length === 0 ? (
@@ -269,46 +307,28 @@ function PortalFormFieldsView({
         }
 
         if (field.field_type === 'file') {
-          const uploaded =
-            fileFromResponse(val) ?? fileFromResponse(responseValue(responsesFallback, field.field_key))
+          const uploaded = fileFromResponse(val)
           const uploading = uploadBusyKey === field.field_key
           return wrapError(
             field.field_key,
             <div className="field portalFormField">
               <span>{label}</span>
               {help ? <span className="muted" style={{ fontSize: 13 }}>{help}</span> : null}
-              {uploaded ? <div className="muted" style={{ fontSize: 13 }}>Uploaded: {uploaded.filename}</div> : null}
+              {uploaded ? <div className="muted" style={{ fontSize: 13 }}>{readOnly ? 'File' : 'Uploaded'}: {uploaded.filename}</div> : null}
               {!readOnly ? (
-                <label
-                  className="btn"
-                  style={{
-                    cursor: uploading || disabled || !onUploadFile ? 'not-allowed' : 'pointer',
-                    alignSelf: 'flex-start',
-                    opacity: !onUploadFile ? 0.6 : 1,
-                  }}
-                >
-                  {uploading ? 'Uploading…' : uploaded ? 'Replace file' : 'Choose file'}
-                  <input
-                    type="file"
-                    hidden
-                    disabled={disabled || uploading || !onUploadFile}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0]
-                      if (file && onUploadFile) onUploadFile(field, file)
-                      e.target.value = ''
-                    }}
-                  />
-                </label>
+                <FormAttachmentPicker
+                  label={field.label}
+                  action={uploading ? 'Updating attachments…' : uploaded ? 'Replace file' : 'Choose file'}
+                  disabled={disabled || uploadBusyKey !== null}
+                  onPick={onUploadFile ? (file) => onUploadFile(field, file) : undefined}
+                />
               ) : null}
             </div>,
           )
         }
 
         if (field.field_type === 'files') {
-          const uploaded =
-            filesFromResponse(val).length > 0
-              ? filesFromResponse(val)
-              : filesFromResponse(responseValue(responsesFallback, field.field_key))
+          const uploaded = filesFromResponse(val)
           const uploading = uploadBusyKey === field.field_key
           return wrapError(
             field.field_key,
@@ -325,7 +345,8 @@ function PortalFormFieldsView({
                           type="button"
                           className="btn"
                           style={{ padding: '2px 8px', fontSize: 12 }}
-                          disabled={disabled || uploading}
+                          disabled={disabled || uploadBusyKey !== null}
+                          aria-label={`Remove ${f.filename}`}
                           onClick={() => onRemoveFile(field, f.file_id)}
                         >
                           Remove
@@ -336,26 +357,12 @@ function PortalFormFieldsView({
                 </ul>
               ) : null}
               {!readOnly ? (
-                <label
-                  className="btn"
-                  style={{
-                    cursor: uploading || disabled || !onUploadFile ? 'not-allowed' : 'pointer',
-                    alignSelf: 'flex-start',
-                    opacity: !onUploadFile ? 0.6 : 1,
-                  }}
-                >
-                  {uploading ? 'Uploading…' : 'Add file'}
-                  <input
-                    type="file"
-                    hidden
-                    disabled={disabled || uploading || !onUploadFile}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0]
-                      if (file && onUploadFile) onUploadFile(field, file)
-                      e.target.value = ''
-                    }}
-                  />
-                </label>
+                <FormAttachmentPicker
+                  label={field.label}
+                  action={uploading ? 'Updating attachments…' : 'Add file'}
+                  disabled={disabled || uploadBusyKey !== null}
+                  onPick={onUploadFile ? (file) => onUploadFile(field, file) : undefined}
+                />
               ) : null}
             </div>,
           )
@@ -420,7 +427,7 @@ export function PortalFormLocalPreview({ title, description, fields, className }
     >
       <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Live client preview</div>
       <div className="muted" style={{ fontSize: 12, marginBottom: 10 }}>
-        Working controls — change answers, open dropdowns, and run the required-field check below.
+        Working controls - change answers, open dropdowns, and run the required-field check below.
       </div>
       <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>{title || 'Untitled form'}</h3>
       {description?.trim() ? <p style={{ margin: '0 0 10px' }}>{description.trim()}</p> : null}
@@ -586,25 +593,58 @@ async function portalDownloadFile(path: string, portalToken: string, fallbackNam
   triggerBlobDownload(blob, name || fallbackName)
 }
 
-export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmitted, previewMode = false, sessionBlocked = false, recoveryDraft, onDraftChange, isSessionCurrent }: Props) {
+type DraftStatus = 'ready' | 'restored' | 'saved' | 'unavailable'
+
+export function PortalFormFillPanel(props: Props) {
+  const submissionId = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(props.submissionId)
+    ? props.submissionId.toLowerCase()
+    : props.submissionId
+  return (
+    <AuthorizedPortalFormFillPanel
+      {...props}
+      key={JSON.stringify([submissionId, props.portalToken, Boolean(props.previewMode)])}
+      submissionId={submissionId}
+    />
+  )
+}
+
+function AuthorizedPortalFormFillPanel({
+  submissionId, portalToken, onBack, backLabel = 'Back to matter', onSubmitted,
+  previewMode = false, sessionBlocked = false, recoveryDraft, onDraftChange, isSessionCurrent,
+}: Props) {
   const [form, setForm] = useState<PortalFormDetailOut | null>(null)
-  const sessionGuardRef = useRef(isSessionCurrent)
-  sessionGuardRef.current = isSessionCurrent
-  const recoveryDraftRef = useRef(recoveryDraft)
-  recoveryDraftRef.current = recoveryDraft
+  const session = useRef({ isSessionCurrent, sessionBlocked, recoveryDraft, onDraftChange })
+  const mounted = useRef(false)
   const [values, setValues] = useState<Record<string, unknown>>({})
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(true)
   const [uploadBusyKey, setUploadBusyKey] = useState<string | null>(null)
+  const [attachmentStatus, setAttachmentStatus] = useState('')
   const [openSelectKey, setOpenSelectKey] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [validationActive, setValidationActive] = useState(false)
+  const [draftStatus, setDraftStatus] = useState<DraftStatus>('ready')
   const fieldRefs = useRef<Record<string, HTMLElement | null>>({})
+  const receiptHeading = useRef<HTMLHeadingElement>(null)
 
   const status = (form?.status || '').toLowerCase()
   const isCompleted = status === 'completed'
-  const isReadOnly = isCompleted || status === 'voided' || status === 'superseded' || previewMode || sessionBlocked
-  const canSubmit = Boolean(form) && status === 'pending' && !previewMode && !sessionBlocked
+  const isReadOnly = status !== 'pending' || previewMode || sessionBlocked
+  const canSubmit = Boolean(form) && !isReadOnly
+
+  useLayoutEffect(() => {
+    session.current = { isSessionCurrent, sessionBlocked, recoveryDraft, onDraftChange }
+  }, [isSessionCurrent, sessionBlocked, recoveryDraft, onDraftChange])
+
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+
+  const captureLiveRequest = useCallback(() => {
+    const isCurrent = session.current.isSessionCurrent
+    return () => mounted.current && !session.current.sessionBlocked && (isCurrent?.() ?? true)
+  }, [])
 
   useEffect(() => {
     if (!validationActive || !form) return
@@ -615,17 +655,21 @@ export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmi
   }, [validationActive, form, values])
 
   useEffect(() => {
-    let cancelled = false
-    const isCurrent = sessionGuardRef.current ?? (() => true)
+    if (sessionBlocked || !portalToken.trim()) return
+    const request = new AbortController()
+    const isCurrent = captureLiveRequest()
     void (async () => {
       setBusy(true)
+      setForm(null)
       setErr(null)
       setFieldErrors({})
       setValidationActive(false)
+      setUploadBusyKey(null)
+      setAttachmentStatus('')
       try {
         const headers = new Headers()
         applyAuthHeaders(headers, portalToken)
-        const res = await fetch(apiUrl(`/portal/forms/${submissionId}`), { headers })
+        const res = await fetch(apiUrl(`/portal/forms/${encodeURIComponent(submissionId)}`), { headers, cache: 'no-store', signal: request.signal })
         const text = await res.text()
         let parsed: unknown = text
         try {
@@ -633,48 +677,54 @@ export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmi
         } catch {
           /* keep text */
         }
-        if (cancelled || !isCurrent()) return
+        if (request.signal.aborted || !isCurrent()) return
         if (!res.ok) throw portalRequestError(res.status, formatApiErrorDetail(parsed, res.statusText), portalToken)
-        const detail = parsed as PortalFormDetailOut
-        if (cancelled) return
-        setForm(detail)
-        const initial: Record<string, unknown> = {}
-        for (const f of detail.fields) {
-          if (f.field_type === 'section') continue
-          const existing = detail.responses?.[f.field_key]
-          if (existing !== undefined) initial[f.field_key] = existing
+        const detail = parsed as PortalFormDetailOut | null
+        if (detail?.id !== submissionId || typeof detail.contact_id !== 'string' || !detail.contact_id || !Array.isArray(detail.fields)) {
+          throw new Error('Could not verify form details')
         }
-        const recoveryDraft = recoveryDraftRef.current
-        if (detail.status === 'pending' && recoveryDraft?.submissionId === submissionId && recoveryDraft.contactId === detail.contact_id) {
-          for (const field of detail.fields) {
-            if (field.field_type !== 'file' && field.field_type !== 'files' && field.field_type !== 'section' && field.field_key in recoveryDraft.values) {
-              initial[field.field_key] = recoveryDraft.values[field.field_key]
-            }
+        const identity = { contactId: detail.contact_id, submissionId }
+        let initial = formResponseValues(detail.fields, detail.responses)
+        if (!previewMode && detail.status === 'pending') {
+          const saved = readPortalFormDraft(identity, detail.fields)
+          const memory = session.current.recoveryDraft
+          const recovered = memory?.contactId === identity.contactId && memory.submissionId === identity.submissionId
+            ? portalFormDraftAnswers(detail.fields, memory.values)
+            : {}
+          const restored = { ...saved, ...recovered }
+          initial = { ...initial, ...restored }
+          let nextStatus: DraftStatus = saved === undefined ? 'unavailable' : saved ? 'restored' : 'ready'
+          if (Object.entries(recovered).some(([key, value]) => value !== saved?.[key])) {
+            nextStatus = writePortalFormDraft(identity, detail.fields, restored) ? 'restored' : 'unavailable'
           }
+          setDraftStatus(nextStatus)
+          session.current.onDraftChange?.({ ...identity, values: portalFormDraftAnswers(detail.fields, initial) })
+        } else if (!previewMode && ['completed', 'voided', 'superseded'].includes(detail.status)) {
+          clearPortalFormDraft(identity)
         }
+        setForm(detail)
         setValues(initial)
       } catch (e: unknown) {
-        if (!isCurrent()) return
-        if (!cancelled) setErr((e as { message?: string }).message ?? 'Could not load form')
+        if (!request.signal.aborted && isCurrent()) setErr((e as { message?: string }).message ?? 'Could not load form')
       } finally {
-        if (!cancelled) setBusy(false)
+        if (!request.signal.aborted && isCurrent()) setBusy(false)
       }
     })()
-    return () => {
-      cancelled = true
-    }
-  }, [submissionId, portalToken])
+    return () => request.abort()
+  }, [captureLiveRequest, submissionId, portalToken, previewMode, sessionBlocked])
 
-  const draftCallback = useRef(onDraftChange)
-  draftCallback.current = onDraftChange
   useEffect(() => {
-    if (form?.status === 'pending' && !previewMode) {
-      draftCallback.current?.({contactId: form.contact_id, submissionId, values})
-    }
-  }, [form, values, submissionId, previewMode])
+    if (isCompleted) receiptHeading.current?.focus()
+  }, [isCompleted])
 
   function setFieldValue(key: string, value: unknown) {
+    const isCurrent = captureLiveRequest()
+    if (!form || !canSubmit || busy || !isCurrent()) return
     setValues((prev) => ({ ...prev, [key]: value }))
+    const identity = { contactId: form.contact_id, submissionId }
+    const answers = portalFormDraftAnswers(form.fields, { ...values, [key]: value })
+    setDraftStatus(writePortalFormDraft(identity, form.fields, answers) ? 'saved' : 'unavailable')
+    session.current.onDraftChange?.({ ...identity, values: answers })
   }
 
   function focusFirstError(errors: Record<string, string>) {
@@ -688,16 +738,17 @@ export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmi
   }
 
   async function uploadFile(field: PortalFormFieldOut, file: File) {
-    const isCurrent = sessionGuardRef.current ?? (() => true)
-    if (previewMode || isReadOnly) return
+    const isCurrent = captureLiveRequest()
+    if (!canSubmit || busy || uploadBusyKey !== null || !isCurrent()) return
     setUploadBusyKey(field.field_key)
+    setAttachmentStatus(`Uploading ${file.name}…`)
     setErr(null)
     try {
       const fd = new FormData()
       fd.append('upload', file)
       const headers = new Headers()
       applyAuthHeaders(headers, portalToken)
-      const url = apiUrl(`/portal/forms/${submissionId}/upload?field_key=${encodeURIComponent(field.field_key)}`)
+      const url = apiUrl(`/portal/forms/${encodeURIComponent(submissionId)}/upload?field_key=${encodeURIComponent(field.field_key)}`)
       const res = await fetch(url, { method: 'POST', headers, body: fd })
       const text = await res.text()
       let parsed: unknown = text
@@ -709,13 +760,14 @@ export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmi
       if (!isCurrent()) return
       if (!res.ok) throw portalRequestError(res.status, formatApiErrorDetail(parsed, res.statusText), portalToken)
       const out = parsed as FileValue & { files?: FileValue[] }
-      if (field.field_type === 'files' && Array.isArray(out.files)) {
-        setFieldValue(field.field_key, out.files)
-      } else {
-        setFieldValue(field.field_key, { file_id: out.file_id, filename: out.filename })
-      }
+      const attachment = field.field_type === 'files' && Array.isArray(out.files)
+        ? out.files
+        : { file_id: out.file_id, filename: out.filename }
+      setValues((prev) => ({ ...prev, [field.field_key]: attachment }))
+      setAttachmentStatus(`${out.filename || file.name} uploaded. The form has not been submitted.`)
     } catch (e: unknown) {
       if (!isCurrent()) return
+      setAttachmentStatus('')
       setErr((e as { message?: string }).message ?? 'Upload failed')
     } finally {
       if (isCurrent()) setUploadBusyKey(null)
@@ -723,15 +775,16 @@ export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmi
   }
 
   async function removeUploadedFile(field: PortalFormFieldOut, fileId: string) {
-    const isCurrent = sessionGuardRef.current ?? (() => true)
-    if (previewMode || isReadOnly || field.field_type !== 'files') return
+    const isCurrent = captureLiveRequest()
+    if (!canSubmit || busy || uploadBusyKey !== null || field.field_type !== 'files' || !isCurrent()) return
     setUploadBusyKey(field.field_key)
+    setAttachmentStatus('Removing attachment…')
     setErr(null)
     try {
       const headers = new Headers()
       applyAuthHeaders(headers, portalToken)
       const url = apiUrl(
-        `/portal/forms/${submissionId}/upload?field_key=${encodeURIComponent(field.field_key)}&file_id=${encodeURIComponent(fileId)}`,
+        `/portal/forms/${encodeURIComponent(submissionId)}/upload?field_key=${encodeURIComponent(field.field_key)}&file_id=${encodeURIComponent(fileId)}`,
       )
       const res = await fetch(url, { method: 'DELETE', headers })
       const text = await res.text()
@@ -744,9 +797,11 @@ export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmi
       if (!isCurrent()) return
       if (!res.ok) throw portalRequestError(res.status, formatApiErrorDetail(parsed, res.statusText), portalToken)
       const out = parsed as { files?: FileValue[] }
-      setFieldValue(field.field_key, Array.isArray(out.files) ? out.files : [])
+      setValues((prev) => ({ ...prev, [field.field_key]: Array.isArray(out.files) ? out.files : [] }))
+      setAttachmentStatus('Attachment removed.')
     } catch (e: unknown) {
       if (!isCurrent()) return
+      setAttachmentStatus('')
       setErr((e as { message?: string }).message ?? 'Could not remove file')
     } finally {
       if (isCurrent()) setUploadBusyKey(null)
@@ -754,12 +809,13 @@ export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmi
   }
 
   async function downloadSnapshot() {
-    const isCurrent = sessionGuardRef.current ?? (() => true)
+    const isCurrent = captureLiveRequest()
+    if (!isCompleted || busy || !isCurrent()) return
     setBusy(true)
     setErr(null)
     try {
       await portalDownloadFile(
-        `/portal/forms/${submissionId}/snapshot`,
+        `/portal/forms/${encodeURIComponent(submissionId)}/snapshot`,
         portalToken,
         form?.snapshot_filename || 'completed-form.docx',
         isCurrent,
@@ -772,9 +828,58 @@ export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmi
     }
   }
 
+  function answerPayload(detail: PortalFormDetailOut) {
+    const payload: Record<string, unknown> = {}
+    for (const f of detail.fields) {
+      if (f.field_type === 'section' || f.field_type === 'file' || f.field_type === 'files') continue
+      if (f.field_type === 'checkbox') {
+        payload[f.field_key] = Boolean(values[f.field_key])
+        continue
+      }
+      const v = values[f.field_key]
+      if (v !== undefined && v !== null && v !== '') payload[f.field_key] = v
+    }
+    return payload
+  }
+
+  async function saveAndClose() {
+    const isCurrent = captureLiveRequest()
+    if (!form || !canSubmit || busy || uploadBusyKey !== null || !isCurrent()) return
+    const identity = { contactId: form.contact_id, submissionId }
+    const answers = portalFormDraftAnswers(form.fields, values)
+    setBusy(true)
+    setErr(null)
+    try {
+      const headers = new Headers({ 'Content-Type': 'application/json' })
+      applyAuthHeaders(headers, portalToken)
+      const res = await fetch(apiUrl(`/portal/forms/${encodeURIComponent(submissionId)}/draft`), {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({ responses: answerPayload(form) }),
+      })
+      const text = await res.text()
+      let parsed: unknown = text
+      try { parsed = JSON.parse(text) } catch { /* keep text */ }
+      if (!isCurrent()) return
+      if (!res.ok) throw portalRequestError(res.status, formatApiErrorDetail(parsed, res.statusText), portalToken)
+      if (!writePortalFormDraft(identity, form.fields, answers)) {
+        setDraftStatus('unavailable')
+      } else {
+        setDraftStatus('saved')
+      }
+      session.current.onDraftChange?.({ ...identity, values: answers })
+      onBack(form.case_id)
+    } catch (e: unknown) {
+      if (!isCurrent()) return
+      setErr((e as { message?: string }).message ?? 'Could not save your answers')
+    } finally {
+      if (isCurrent()) setBusy(false)
+    }
+  }
+
   async function submit() {
-    const isCurrent = sessionGuardRef.current ?? (() => true)
-    if (!form || !canSubmit) return
+    const isCurrent = captureLiveRequest()
+    if (!form || !canSubmit || busy || uploadBusyKey !== null || !isCurrent()) return
     const errors = collectPortalFormFieldErrors(form.fields, values)
     if (Object.keys(errors).length > 0) {
       setValidationActive(true)
@@ -788,20 +893,10 @@ export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmi
     setFieldErrors({})
     setValidationActive(false)
     try {
-      const payload: Record<string, unknown> = {}
-      for (const f of form.fields) {
-        if (f.field_type === 'section' || f.field_type === 'file' || f.field_type === 'files') continue
-        if (f.field_type === 'checkbox') {
-          payload[f.field_key] = Boolean(values[f.field_key])
-          continue
-        }
-        const v = values[f.field_key]
-        // Always send date/text when present (including date) so values persist reliably.
-        if (v !== undefined && v !== null && v !== '') payload[f.field_key] = v
-      }
+      const payload = answerPayload(form)
       const headers = new Headers({ 'Content-Type': 'application/json' })
       applyAuthHeaders(headers, portalToken)
-      const res = await fetch(apiUrl(`/portal/forms/${submissionId}/submit`), {
+      const res = await fetch(apiUrl(`/portal/forms/${encodeURIComponent(submissionId)}/submit`), {
         method: 'POST',
         headers,
         body: JSON.stringify({ responses: payload }),
@@ -815,6 +910,13 @@ export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmi
       }
       if (!isCurrent()) return
       if (!res.ok) throw portalRequestError(res.status, formatApiErrorDetail(parsed, res.statusText), portalToken)
+      const receipt = parsed as PortalFormSubmissionOut | null
+      if (receipt?.status !== 'completed' || receipt.id !== submissionId || receipt.contact_id !== form.contact_id) {
+        throw new Error('Could not confirm submission. Refresh this form to check its status.')
+      }
+      clearPortalFormDraft({ contactId: form.contact_id, submissionId })
+      setForm({ ...form, ...receipt })
+      setValues(formResponseValues(form.fields, receipt.responses))
       onSubmitted()
     } catch (e: unknown) {
       if (!isCurrent()) return
@@ -827,13 +929,12 @@ export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmi
   return (
     <div className="portalFormFill card" style={{ marginTop: 16, padding: 16 }}>
       <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" className="btn" disabled={busy} onClick={onBack}>
-          ← Back
-        </button>
-        <h2 style={{ margin: 0, flex: 1, fontSize: 18 }}>{form?.template_name ?? 'Form'}</h2>
-        {isCompleted ? (
-          <span className="portalActionBadge portalActionBadge--complete">Completed</span>
+        {!isCompleted ? (
+          <button type="button" className="btn" disabled={busy && Boolean(form) && !sessionBlocked} onClick={() => onBack(form?.case_id)}>
+            {backLabel}
+          </button>
         ) : null}
+        <h2 style={{ margin: 0, flex: 1, fontSize: 18 }}>{form?.template_name ?? 'Form'}</h2>
         {status === 'voided' ? (
           <span className="portalActionBadge portalActionBadge--cancelled">Voided</span>
         ) : null}
@@ -844,20 +945,21 @@ export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmi
       {form?.description?.trim() ? <p className="muted">{form.description.trim()}</p> : null}
 
       {isCompleted ? (
-        <div className="notice" style={{ marginBottom: 12 }}>
-          <div>
-            Submitted
-            {form?.completed_at ? ` on ${formatCompletedWhen(form.completed_at)}` : ''}. Your answers below are
-            read-only.
-          </div>
-          {form?.snapshot_file_id ? (
-            <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="btn primary" disabled={busy} onClick={() => void downloadSnapshot()}>
-                Download completed form
+        <section className="card" style={{ padding: 16, marginBottom: 16 }}>
+          <h3 ref={receiptHeading} tabIndex={-1} style={{ marginTop: 0, fontSize: 16 }}>Form submitted</h3>
+          <p>
+            Your answers were submitted{form?.completed_at ? ` on ${formatCompletedWhen(form.completed_at)}` : ''}.
+            {' '}You can review them below.
+          </p>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {form?.snapshot_file_id ? (
+              <button type="button" className="btn primary" disabled={busy || sessionBlocked} onClick={() => void downloadSnapshot()}>
+                Download completed form (Word)
               </button>
-            </div>
-          ) : null}
-        </div>
+            ) : null}
+            <button type="button" className="btn" onClick={() => onBack(form?.case_id)}>{backLabel}</button>
+          </div>
+        </section>
       ) : null}
 
       {status === 'voided' || status === 'superseded' ? (
@@ -866,8 +968,25 @@ export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmi
         </div>
       ) : null}
 
-      {err && !sessionBlocked ? <div className="error">{err}</div> : null}
-      {busy && !form ? <div className="muted">Loading form…</div> : null}
+      {canSubmit ? (
+        <div className="notice" style={{ marginBottom: 12 }}>
+          <div role="status">
+            {draftStatus === 'saved' ? 'Draft saved in this tab.'
+              : draftStatus === 'restored' ? 'Draft restored from this tab.'
+              : draftStatus === 'unavailable' ? 'Draft could not be saved in this tab. Keep this form open until you submit.'
+              : 'Your draft answers will be saved in this tab as you work.'}
+          </div>
+          <div>Save &amp; Close keeps these answers for your next sign-in. They are not sent until you select Submit form.</div>
+          {form?.fields.some((field) => field.field_type === 'file' || field.field_type === 'files') ? (
+            <div>Files upload separately and will be included when you submit the form.</div>
+          ) : null}
+        </div>
+      ) : null}
+      {err && !sessionBlocked ? <div className="error" role="alert">{err}</div> : null}
+      {canSubmit ? (
+        <div role="status">{attachmentStatus ? <p className="muted">{attachmentStatus}</p> : null}</div>
+      ) : null}
+      {busy && !form && !sessionBlocked ? <div className="muted" role="status">Loading form…</div> : null}
       {form ? (
         <div className="stack portalFormFields" style={{ gap: 10 }}>
           <PortalFormFieldsView
@@ -882,7 +1001,6 @@ export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmi
             uploadBusyKey={uploadBusyKey}
             onUploadFile={canSubmit ? (f, file) => void uploadFile(f, file) : undefined}
             onRemoveFile={canSubmit ? (f, id) => void removeUploadedFile(f, id) : undefined}
-            responsesFallback={form.responses || {}}
             fieldRefs={fieldRefs}
           />
           {previewMode ? (
@@ -890,7 +1008,7 @@ export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmi
               Form submission is disabled in preview mode.
             </p>
           ) : canSubmit ? (
-            <div className="row" style={{ gap: 8, marginTop: 8 }}>
+            <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn primary"
@@ -898,6 +1016,14 @@ export function PortalFormFillPanel({ submissionId, portalToken, onBack, onSubmi
                 onClick={() => void submit()}
               >
                 {busy ? 'Submitting…' : 'Submit form'}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy || uploadBusyKey !== null}
+                onClick={saveAndClose}
+              >
+                Save & Close
               </button>
             </div>
           ) : null}

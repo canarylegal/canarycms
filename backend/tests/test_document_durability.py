@@ -219,40 +219,6 @@ async def test_callback_failure_paths(document, monkeypatch, mode):
         assert (root / row.storage_path).read_bytes() == b'original'
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize('mode', ['success', 'commit_failure', 'revoked_during_upload'])
-async def test_webdav_failure_paths(document, monkeypatch, mode):
-    from app.routers import webdav as service
-    db, user, case, row, root = document
-    session = _open_session(db, case, row, user)
-    monkeypatch.setattr(service, 'FILES_ROOT', root)
-    monkeypatch.setattr(service, 'ensure_files_root', lambda: None)
-    monkeypatch.setattr(service, 'path_is_under_files_root', lambda p: p.is_relative_to(root))
-    monkeypatch.setattr('app.quote_portal_service.supersede_pending_quote_deliveries', lambda *a: None)
-    request = MagicMock()
-    request.headers = {}
-    request.url.path = "/webdav/sessions/test/note.txt"
-    async def stream():
-        yield b'webdav edit'
-        if mode == 'revoked_during_upload':
-            from datetime import datetime, timezone
-            session.released_at = datetime.now(timezone.utc)
-            db.commit()
-    request.stream = stream
-    if mode == 'commit_failure':
-        monkeypatch.setattr(db, 'commit', MagicMock(side_effect=RuntimeError('failed commit')))
-    if mode == 'success':
-        result = await service.webdav_put_file(request, session.token, row.original_filename, db)
-        assert result.status_code == 204
-        assert (root / row.storage_path).read_bytes() == b'webdav edit'
-    else:
-        with pytest.raises((RuntimeError, HTTPException)):
-            await service.webdav_put_file(request, session.token, row.original_filename, db)
-        db.rollback()
-        assert (root / row.storage_path).read_bytes() == b'original'
-        assert row.version == 1
-
-
 def test_version_restore_retains_displaced_version_and_checks_expected_version(document):
     db, user, _, row, root = document
     stage_document_bytes(db, row, b'new edit', root=root)

@@ -292,7 +292,7 @@ def download_snapshot(db, snapshot, actor, *, summary_only=False):
         with ZipFile(BytesIO(snapshot.archive_bytes)) as archive:
             content = archive.read("report.docx")
         name = (
-            f'Client account reconcile report — {manifest["period_end_date"][:7]}.docx'
+            f'Client account reconcile report - {manifest["period_end_date"][:7]}.docx'
         )
         media = (
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
