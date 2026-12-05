@@ -6,6 +6,7 @@ from tests.document_fixture_helpers import quote_document, docx_bytes
 from docx import Document
 
 from app.docx_util import merge_precedent_codes, strip_empty_quote_table_rows
+from app.docx_util.quote_table import omit_empty_property_value_clause
 
 
 def test_strip_empty_quote_table_rows_removes_unused_slots() -> None:
@@ -46,3 +47,24 @@ def test_quote_merge_fields_clear_unused_slots() -> None:
     assert fields["[QUOTE_01_LABEL]"] == "Legal Fees"
     assert fields["[QUOTE_25_LABEL]"] == ""
     assert fields["[QUOTE_25_AMOUNT]"] == ""
+
+
+def test_omit_empty_property_value_clause_keeps_a_real_amount() -> None:
+    doc = Document()
+    doc.add_paragraph(
+        "Thank you for instructing us. Set out below is our estimate of costs based on a property value of\u00a0£300,000.00."
+    )
+    cleaned = omit_empty_property_value_clause(docx_bytes(doc))
+    text = Document(io.BytesIO(cleaned)).paragraphs[0].text
+    assert "£300,000.00" in text
+    assert "based on a property value of" in text
+
+
+def test_omit_empty_property_value_clause_drops_bare_stop() -> None:
+    doc = Document()
+    doc.add_paragraph(
+        "Thank you for instructing us. Set out below is our estimate of costs based on a property value of."
+    )
+    cleaned = omit_empty_property_value_clause(docx_bytes(doc))
+    text = Document(io.BytesIO(cleaned)).paragraphs[0].text
+    assert text == "Thank you for instructing us. Set out below is our estimate of costs."

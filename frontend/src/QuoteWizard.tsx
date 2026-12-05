@@ -173,8 +173,11 @@ export function QuoteWizard({
 
   const displayedFeeScales = useMemo(() => {
     const q = feeScaleSearch.trim()
-    if (q) return feeScales.filter((f) => feeScaleMatchesSearch(f, q))
-    return feeScales.filter((f) => f.is_favorited)
+    const rows = q ? feeScales.filter((f) => feeScaleMatchesSearch(f, q)) : [...feeScales]
+    return rows.sort((a, b) => {
+      if (a.is_favorited !== b.is_favorited) return a.is_favorited ? -1 : 1
+      return a.name.localeCompare(b.name)
+    })
   }, [feeScales, feeScaleSearch])
 
   const matterOptions = useMemo(
@@ -347,8 +350,7 @@ export function QuoteWizard({
                 ))}
                 {!feeScaleSearch.trim() && displayedFeeScales.length === 0 ? (
                   <div className="muted" style={{ padding: '8px 4px', fontSize: 13 }}>
-                    No favourite fee scales for this matter. Search above to find one, or star scales under Quotes → Fee
-                    scales.
+                    No fee scales for this matter. Add one under Quotes → Fee scales.
                   </div>
                 ) : null}
                 {feeScaleSearch.trim() && displayedFeeScales.length === 0 ? (
@@ -358,7 +360,7 @@ export function QuoteWizard({
                 ) : null}
               </div>
               <p className="muted" style={{ fontSize: 12 }}>
-                Favourite scales appear here first. Search to find any scale for this matter. Fee scales are configured
+                Favourite scales are listed first. Every scale for this matter is shown. Fee scales are configured
                 under Quotes → Fee scales.
               </p>
               <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>

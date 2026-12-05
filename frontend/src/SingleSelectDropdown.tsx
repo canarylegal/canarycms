@@ -63,10 +63,18 @@ export function SingleSelectDropdown({
     const el = wrapRef.current
     if (!el) return
     const rect = el.getBoundingClientRect()
-    setMenuPos({
-      top: rect.bottom + 4,
-      left: rect.left,
-      width: rect.width,
+    const gap = 4
+    const menuHeight = menuRef.current?.offsetHeight ?? 0
+    const spaceBelow = window.innerHeight - rect.bottom - gap
+    const spaceAbove = rect.top - gap
+    let top = rect.bottom + gap
+    if (menuHeight > 0 && menuHeight > spaceBelow && spaceAbove > spaceBelow) {
+      top = Math.max(8, rect.top - menuHeight - gap)
+    }
+    const width = Math.max(rect.width, 160)
+    setMenuPos((prev) => {
+      if (prev && prev.top === top && prev.left === rect.left && prev.width === width) return prev
+      return { top, left: rect.left, width }
     })
   }, [])
 
@@ -76,9 +84,11 @@ export function SingleSelectDropdown({
       return
     }
     updateMenuPos()
+    const frame = requestAnimationFrame(() => updateMenuPos())
     window.addEventListener('resize', updateMenuPos)
     window.addEventListener('scroll', updateMenuPos, true)
     return () => {
+      cancelAnimationFrame(frame)
       window.removeEventListener('resize', updateMenuPos)
       window.removeEventListener('scroll', updateMenuPos, true)
     }

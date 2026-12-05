@@ -95,7 +95,12 @@ export function addCategoryLocal(detail: FeeScaleDetailOut, name: string): FeeSc
   return { ...detail, categories: [...detail.categories, cat] }
 }
 
-export function addLineLocal(detail: FeeScaleDetailOut, categoryId: string, name: string): FeeScaleDetailOut {
+export function addLineLocal(
+  detail: FeeScaleDetailOut,
+  categoryId: string,
+  name: string,
+  lineKind: FeeScaleLineOut['line_kind'] = 'item',
+): FeeScaleDetailOut {
   return {
     ...detail,
     categories: detail.categories.map((cat) => {
@@ -104,7 +109,7 @@ export function addLineLocal(detail: FeeScaleDetailOut, categoryId: string, name
         id: newId(),
         category_id: cat.id,
         name: name.trim(),
-        line_kind: 'item',
+        line_kind: lineKind,
         amount_kind: 'fixed',
         default_amount_pence: 0,
         vat_treatment: 'included',
