@@ -141,7 +141,13 @@ def _fields_for_request(db: Session, request_id: uuid.UUID) -> list[CanarySignFi
     )
 
 
-def signing_request_out(db: Session, req: CanarySignRequest, *, delivery_history=None) -> dict[str, Any]:
+def signing_request_out(
+    db: Session,
+    req: CanarySignRequest,
+    *,
+    delivery_history=None,
+    include_field_values: bool = True,
+) -> dict[str, Any]:
     from app.canary_sign_delivery import staff_delivery_history, staff_recipient_delivery
 
     recipients = _recipients_for_request(db, req.id)
@@ -196,11 +202,11 @@ def signing_request_out(db: Session, req: CanarySignRequest, *, delivery_history
             }
             for r in recipients
         ],
-        "fields": [_field_out(f) for f in fields],
+        "fields": [_field_out(f, include_value=include_field_values) for f in fields],
     }
 
 
-def _field_out(f: CanarySignField) -> dict[str, Any]:
+def _field_out(f: CanarySignField, *, include_value: bool = True) -> dict[str, Any]:
     return {
         "id": str(f.id),
         "recipient_id": str(f.recipient_id),
@@ -214,7 +220,7 @@ def _field_out(f: CanarySignField) -> dict[str, Any]:
         "y_pct": f.y_pct,
         "w_pct": f.w_pct,
         "h_pct": f.h_pct,
-        "value": f.value,
+        "value": f.value if include_value else None,
         "filled_at": f.filled_at.isoformat() if f.filled_at else None,
     }
 
@@ -1183,6 +1189,11 @@ def portal_signing_view(
     if mine is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a recipient on this signing request")
     fields = [f for f in _fields_for_request(db, req.id) if f.recipient_id == mine.id]
+    # A finished signer sees the receipt, which does not draw the signature picture.
+    include_field_values = mine.status not in (
+        CanarySignRecipientStatus.signed,
+        CanarySignRecipientStatus.declined,
+    )
     case = db.get(Case, req.case_id)
     form_fields = list_form_fields_for_request(db, req) if req.has_fillable_form else []
     locker_id = req.form_locked_by_recipient_id
@@ -1212,7 +1223,7 @@ def portal_signing_view(
         "sign_token": mine.sign_token,
         "matter_label": client_matter_description(case) if case else "",
         "case_id": str(req.case_id),
-        "fields": [_field_out(f) for f in fields],
+        "fields": [_field_out(f, include_value=include_field_values) for f in fields],
         "disclaimer": (
             "By signing you agree that this electronic signature is intended as your signature "
             "for this document under the law of England and Wales."
