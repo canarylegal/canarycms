@@ -22,6 +22,7 @@ from app.docx_util import (
     validate_docx_package_bytes,
     write_quote_template_docx_bytes,
 )
+from app.docx_util.quote_table import omit_empty_property_value_clause
 from app.fee_scale_calc import ComputedQuoteLine, quote_column_totals
 from app.fee_scale_service import fee_scale_matches_case, preview_quote_draft, preview_quote_lines
 from app.file_storage import FILES_ROOT, path_is_under_files_root
@@ -351,4 +352,6 @@ def merge_compose_quote_docx_bytes(
             merge_all_clients=body.precedent_merge_all_clients,
         )
     docx_bytes = finalize_digital_letterhead_docx(docx_bytes, qlh_bytes)
+    if body.property_value_pence is None:
+        docx_bytes = omit_empty_property_value_clause(docx_bytes)
     return docx_bytes, mime

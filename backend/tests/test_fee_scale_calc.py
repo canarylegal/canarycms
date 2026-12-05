@@ -95,7 +95,47 @@ def test_legacy_vat_line_kind() -> None:
     amounts = {ln.name: (ln.amount_pence, ln.vat_pence) for ln in out}
     assert amounts["Legal fee"] == (100000, 20000)
     assert amounts["VAT"] == (None, 20000)
-    assert amounts["Total fees"] == (100000, 20000)  # main + rolled-up VAT column
+    assert amounts["Total fees"] == (100000, 20000)  # subtotal stays net; VAT stays in its column
+
+
+def test_grand_total_amount_is_payable() -> None:
+    cat_id = uuid.uuid4()
+    cat = FeeScaleCategory(id=cat_id, fee_scale_id=uuid.uuid4(), name="Fees", sort_order=0)
+    lines = [
+        FeeScaleLine(
+            id=uuid.uuid4(),
+            category_id=cat_id,
+            name="Legal fee",
+            line_kind=FeeScaleLineKind.item,
+            amount_kind=FeeScaleAmountKind.fixed,
+            default_amount_pence=85000,
+            vat_treatment=FeeScaleVatTreatment.plus_vat,
+            sort_order=0,
+        ),
+        FeeScaleLine(
+            id=uuid.uuid4(),
+            category_id=cat_id,
+            name="VAT",
+            line_kind=FeeScaleLineKind.vat,
+            vat_treatment=FeeScaleVatTreatment.included,
+            sort_order=1,
+        ),
+        FeeScaleLine(
+            id=uuid.uuid4(),
+            category_id=cat_id,
+            name="Total",
+            line_kind=FeeScaleLineKind.total,
+            vat_treatment=FeeScaleVatTreatment.included,
+            sort_order=2,
+        ),
+    ]
+    out = compute_quote_lines(_scale(), [cat], {cat_id: lines}, {}, property_value_pence=None)
+    amounts = {ln.name: (ln.amount_pence, ln.vat_pence) for ln in out}
+    assert amounts["Legal fee"] == (85000, 17000)
+    assert amounts["VAT"] == (None, 17000)
+    assert amounts["Total"] == (102000, 17000)
+    main, vat = quote_column_totals(out)
+    assert (main, vat) == (85000, 17000)
 
 
 class _DraftLine:
@@ -156,3 +196,27 @@ def test_compute_quote_from_draft_respects_overrides() -> None:
     assert amounts["Legal fee"] == 110000
     assert vats["Legal fee"] == 22000
     assert amounts["Total"] == 110000
+
+
+def test_compute_quote_from_draft_grand_total_is_payable() -> None:
+    cat = _DraftCat(
+        key="c1",
+        name="Fees",
+        sort_order=0,
+        lines=[
+            _DraftLine(
+                key="l1",
+                name="Legal fee",
+                line_kind=FeeScaleLineKind.item.value,
+                amount_kind=FeeScaleAmountKind.fixed.value,
+                amount_pence=85000,
+                vat_treatment="plus_vat",
+                sort_order=0,
+            ),
+            _DraftLine(key="l2", name="VAT", line_kind=FeeScaleLineKind.vat.value, sort_order=1),
+            _DraftLine(key="l3", name="Total", line_kind=FeeScaleLineKind.total.value, sort_order=2),
+        ],
+    )
+    out = compute_quote_from_draft(_scale(), [cat], {}, property_value_pence=None)
+    amounts = {ln.name: (ln.amount_pence, ln.vat_pence) for ln in out}
+    assert amounts["Total"] == (102000, 17000)

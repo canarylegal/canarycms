@@ -667,6 +667,60 @@ def strip_empty_quote_table_rows(doc_bytes: bytes) -> bytes:
     doc.save(out)
     return out.getvalue()
 
+_EMPTY_PROPERTY_VALUE_CLAUSE = re.compile(
+    r"[ \t\u00a0]+based on a property value of[ \t\u00a0]*\.",
+    re.IGNORECASE,
+)
+
+
+def omit_empty_property_value_clause(doc_bytes: bytes) -> bytes:
+    """Drop the property-value clause when no value was merged into the letterhead."""
+    import io
+
+    from docx import Document
+
+    doc = Document(io.BytesIO(doc_bytes))
+    changed = False
+
+    def _fix(paragraph: Any) -> None:
+        nonlocal changed
+        text = paragraph.text or ""
+        new = _EMPTY_PROPERTY_VALUE_CLAUSE.sub(".", text)
+        if new == text:
+            return
+        paragraph.text = new
+        changed = True
+
+    def _walk(paragraphs: Any, tables: Any) -> None:
+        for paragraph in paragraphs:
+            _fix(paragraph)
+        for table in tables:
+            for row in table.rows:
+                for cell in row.cells:
+                    for paragraph in cell.paragraphs:
+                        _fix(paragraph)
+
+    _walk(doc.paragraphs, doc.tables)
+    for section in doc.sections:
+        for hf in (
+            section.header,
+            section.footer,
+            section.even_page_header,
+            section.even_page_footer,
+            section.first_page_header,
+            section.first_page_footer,
+        ):
+            if hf.is_linked_to_previous:
+                continue
+            _walk(hf.paragraphs, hf.tables)
+
+    if not changed:
+        return doc_bytes
+    out = io.BytesIO()
+    doc.save(out)
+    return out.getvalue()
+
+
 def write_quote_template_docx(path: Path, *, slots: int = QUOTE_MERGE_SLOT_COUNT) -> None:
     """Write a minimal quote .docx with indexed fee-table merge slots (no letter precedent)."""
     from docx import Document
@@ -686,6 +740,7 @@ def write_quote_template_docx(path: Path, *, slots: int = QUOTE_MERGE_SLOT_COUNT
     doc.add_paragraph(
         # No space before the merge code: compose inserts a leading NBSP with the amount so
         # "of £…" does not wrap with the currency orphaned on the next line.
+        # When the value is empty, compose drops "based on a property value of ."
         "Thank you for instructing us. Set out below is our estimate of costs based on a property value of"
         "[QUOTE_PROPERTY_VALUE]."
     )

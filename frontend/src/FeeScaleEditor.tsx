@@ -19,6 +19,7 @@ import {
   updateLineLocal,
   type FeeScaleDraftCreate,
 } from './feeScaleDraft'
+import { previewFeeScaleLines } from './feeScalePreview'
 import { VAT_TREATMENT_OPTIONS, formatVatCell, type FeeScaleVatTreatment } from './feeScaleVat'
 import type {
   FeeScaleAmountKind,
@@ -256,9 +257,9 @@ export function FeeScaleEditor({ token, scaleId, draftCreate, draftInitialDetail
     }
   }
 
-  async function submitLine(category: FeeScaleCategoryOut, name: string) {
+  async function submitLine(category: FeeScaleCategoryOut, name: string, lineKind: FeeScaleLineKind) {
     if (isDraft && detail) {
-      setDetail(addLineLocal(detail, category.id, name))
+      setDetail(addLineLocal(detail, category.id, name, lineKind))
       setModal(null)
       return
     }
@@ -270,9 +271,9 @@ export function FeeScaleEditor({ token, scaleId, draftCreate, draftInitialDetail
         json: {
           category_id: category.id,
           name: name.trim(),
-          line_kind: 'item',
-          amount_kind: 'fixed',
-          default_amount_pence: 0,
+          line_kind: lineKind,
+          amount_kind: lineKind === 'item' ? 'fixed' : null,
+          default_amount_pence: lineKind === 'item' ? 0 : null,
           sort_order: category.lines.length,
         },
       })
@@ -416,6 +417,15 @@ export function FeeScaleEditor({ token, scaleId, draftCreate, draftInitialDetail
     setModal({ kind: 'bandRow', bandSet: set })
   }
 
+  const vatRateBps = Math.round(Number(vatPct) * 100)
+  const linePreview = useMemo(
+    () =>
+      detail
+        ? previewFeeScaleLines(detail.categories, Number.isFinite(vatRateBps) ? vatRateBps : 2000)
+        : new Map(),
+    [detail, vatRateBps],
+  )
+
   if (!detail && busy && !isDraft) return <div className="muted">Loading…</div>
   if (!detail) return <div className="error">{err ?? 'Not found'}</div>
 
@@ -490,16 +500,10 @@ export function FeeScaleEditor({ token, scaleId, draftCreate, draftInitialDetail
       ) : null}
 
       {modal?.kind === 'line' ? (
-        <TextPromptModal
-          title="Add line"
-          fieldLabel="Line label"
-          initial=""
-          confirmLabel="Add line"
+        <AddLineModal
           busy={busy}
           onCancel={() => setModal(null)}
-          onConfirm={(name) => {
-            if (name.trim()) void submitLine(modal.category, name)
-          }}
+          onConfirm={(name, lineKind) => void submitLine(modal.category, name, lineKind)}
         />
       ) : null}
 
@@ -531,10 +535,16 @@ export function FeeScaleEditor({ token, scaleId, draftCreate, draftInitialDetail
         <h4 style={{ margin: 0 }}>VAT rate</h4>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
           Applies this rate on the scale. Use <strong>Save VAT rate</strong> to store it now, or include it when you
-          choose <strong>Save &amp; close</strong> above.
+          choose <strong>{setupMode || isDraft ? 'Save & finish setup' : 'Save & close'}</strong> above.
         </p>
         <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-          <input className="input" style={{ width: 80 }} value={vatPct} onChange={(e) => setVatPct(e.target.value)} />
+          <input
+            className="input"
+            style={{ width: 80 }}
+            aria-label="VAT rate"
+            value={vatPct}
+            onChange={(e) => setVatPct(e.target.value)}
+          />
           <span className="muted">%</span>
           <button type="button" className="btn" disabled={busy} onClick={() => void saveVat()}>
             Save VAT rate
@@ -617,6 +627,7 @@ export function FeeScaleEditor({ token, scaleId, draftCreate, draftInitialDetail
               No lines - add section headers, items, subtotals, and totals in order.
             </div>
           ) : (
+            <div className="feeScaleQuoteScroll">
             <table className="finTable feeScaleQuoteTable" style={{ fontSize: 13 }}>
               <colgroup>
                 <col className="feeScaleColType" />
@@ -641,7 +652,8 @@ export function FeeScaleEditor({ token, scaleId, draftCreate, draftInitialDetail
                   <LineEditor
                     key={line.id}
                     line={line}
-                    vatRateBps={detail.vat_rate_bps ?? 2000}
+                    vatRateBps={Number.isFinite(vatRateBps) ? vatRateBps : (detail.vat_rate_bps ?? 2000)}
+                    preview={linePreview.get(line.id)}
                     bandSetOptions={bandSetOptions}
                     busy={busy}
                     onUpdate={(patch) => void updateLine(line, patch)}
@@ -650,6 +662,7 @@ export function FeeScaleEditor({ token, scaleId, draftCreate, draftInitialDetail
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </div>
       ))}
@@ -733,9 +746,58 @@ function BandRowEditor({
   )
 }
 
+function AddLineModal({
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  busy: boolean
+  onCancel: () => void
+  onConfirm: (name: string, lineKind: FeeScaleLineKind) => void
+}) {
+  const [name, setName] = useState('')
+  const [lineKind, setLineKind] = useState<FeeScaleLineKind>('item')
+  return (
+    <div className="modalOverlay" onMouseDown={onCancel}>
+      <div
+        className="card stack"
+        style={{ width: 'min(440px, 100%)', padding: 16, gap: 12 }}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <h3 style={{ margin: 0 }}>Add line</h3>
+        <label className="field" style={{ margin: 0 }}>
+          <span>Line label</span>
+          <input className="input" value={name} autoFocus disabled={busy} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <SingleSelectDropdown
+          label="Line type"
+          options={LINE_KINDS}
+          value={lineKind}
+          disabled={busy}
+          onChange={(v) => setLineKind(v as FeeScaleLineKind)}
+        />
+        <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+          <button type="button" className="btn" disabled={busy} onClick={onCancel}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy || !name.trim()}
+            onClick={() => onConfirm(name.trim(), lineKind)}
+          >
+            Add line
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function LineEditor({
   line,
   vatRateBps,
+  preview,
   bandSetOptions,
   busy,
   onUpdate,
@@ -743,6 +805,7 @@ function LineEditor({
 }: {
   line: FeeScaleLineOut
   vatRateBps: number
+  preview?: { amountPence: number | null; vatPence: number | null }
   bandSetOptions: { id: string; label: string }[]
   busy: boolean
   onUpdate: (patch: Record<string, unknown>) => void
@@ -752,9 +815,13 @@ function LineEditor({
   const [nameStr, setNameStr] = useState(line.name)
   const treatment = (line.vat_treatment ?? 'included') as FeeScaleVatTreatment
   const isItem = line.line_kind === 'item'
+  const calculatedAmount =
+    !isItem && preview?.amountPence != null ? penceToPounds(preview.amountPence) : null
   const vatDisplay = isItem
     ? formatVatCell(line.default_amount_pence, treatment, vatRateBps)
-    : '-'
+    : preview?.vatPence != null
+      ? penceToPounds(preview.vatPence)
+      : '-'
 
   useEffect(() => {
     setAmountStr(penceToPounds(line.default_amount_pence))
@@ -832,7 +899,7 @@ function LineEditor({
             }}
           />
         ) : (
-          <span className="muted">-</span>
+          <span className={calculatedAmount ? undefined : 'muted'}>{calculatedAmount ?? '-'}</span>
         )}
       </td>
       <td className="feeScaleVatTreatmentCol">
