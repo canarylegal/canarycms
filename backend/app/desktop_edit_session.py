@@ -247,8 +247,26 @@ def acquire_file_edit_session(
             detail={
                 "message": f"This file is already being edited by {locked_name}.",
                 "locked_by": locked_name,
+                "requestable": session_owner_still_authorized(db, others[0]) is not None,
             },
         )
+
+    # Expired sessions do not block checkout. Clear them when a new edit starts
+    # so a later close is not left with an unreleased row.
+    stale = list(
+        db.execute(
+            select(FileEditSession).where(
+                FileEditSession.file_id == file_id,
+                FileEditSession.released_at.is_(None),
+                FileEditSession.expires_at <= now,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for old in stale:
+        old.released_at = now
+        db.add(old)
 
     mine = [s for s in active if s.user_id == user.id]
     # Re-use the existing document session when the same user hits acquire again immediately (e.g. React
@@ -256,6 +274,8 @@ def acquire_file_edit_session(
     # in a JWT that ONLYOFFICE has not fetched yet → blank editor and no document download in backend logs.
     if len(mine) == 1:
         sess = mine[0]
+        if stale:
+            db.commit()
         db.refresh(sess)
         return sess, row
 
@@ -280,3 +300,46 @@ def acquire_file_edit_session(
     db.commit()
     db.refresh(sess)
     return sess, row
+
+
+def edit_presence_for_files(db: Session, file_ids: list[uuid.UUID], viewer: User) -> dict[uuid.UUID, dict]:
+    """Staff document-list signal for the sessions that still block editing.
+
+    Uses the same unreleased, unexpired sessions as checkout and acquire.
+    A confirmed owner is Editing. A session that still blocks, but whose owner
+    can no longer be confirmed, is Locked. An expired or released session is
+    neither: it does not block a new editor.
+    """
+    if not file_ids:
+        return {}
+    sessions = active_edit_sessions_for_files(db, file_ids)
+    grouped: dict[uuid.UUID, list[FileEditSession]] = {}
+    for sess in sessions:
+        grouped.setdefault(sess.file_id, []).append(sess)
+    out: dict[uuid.UUID, dict] = {}
+    for file_id, rows in grouped.items():
+        rows.sort(key=lambda sess: sess.created_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+        confirmed: FileEditSession | None = None
+        blocking: FileEditSession | None = None
+        for sess in rows:
+            if session_owner_still_authorized(db, sess) is not None:
+                confirmed = sess
+                break
+            blocking = blocking or sess
+        if confirmed is not None:
+            out[file_id] = {
+                "state": "editing",
+                "user_id": str(confirmed.user_id),
+                "display_name": _locked_by_name(db, confirmed),
+                "is_current_user": confirmed.user_id == viewer.id,
+                "reason": None,
+            }
+        elif blocking is not None:
+            out[file_id] = {
+                "state": "locked",
+                "user_id": str(blocking.user_id),
+                "display_name": _locked_by_name(db, blocking),
+                "is_current_user": False,
+                "reason": "An edit lock is still held, but the editing session can no longer be confirmed. Editing stays blocked until that lock is released.",
+            }
+    return out

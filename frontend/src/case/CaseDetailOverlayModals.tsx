@@ -40,6 +40,8 @@ export type CaseDetailOverlayModalsProps = {
   currentUser?: UserPublic | null
   busy: boolean
   onRefresh: () => void
+  /** Reload the document list after a file change, without reloading the rest of the matter. */
+  onFilesRefresh?: () => void
   onCaseListInvalidate?: () => void
   onTaskMenuInvalidate?: () => void
 
@@ -201,6 +203,7 @@ export function CaseDetailOverlayModals(props: CaseDetailOverlayModalsProps) {
     currentUser,
     busy,
     onRefresh,
+    onFilesRefresh = onRefresh,
     onCaseListInvalidate,
     onTaskMenuInvalidate,
   } = props
@@ -225,7 +228,7 @@ export function CaseDetailOverlayModals(props: CaseDetailOverlayModalsProps) {
             props.setCommentOpen(false)
             props.setCommentEditFileId(null)
           }}
-          onSaved={onRefresh}
+          onSaved={onFilesRefresh}
         />
       ) : null}
 
@@ -278,7 +281,7 @@ export function CaseDetailOverlayModals(props: CaseDetailOverlayModalsProps) {
           open
           onClose={() => props.setPortalQuoteSend(null)}
           onSent={() => {
-            onRefresh()
+            onFilesRefresh()
           }}
         />
       ) : null}
@@ -295,7 +298,7 @@ export function CaseDetailOverlayModals(props: CaseDetailOverlayModalsProps) {
           open
           onClose={() => props.setDocusignSend(null)}
           onSent={() => {
-            onRefresh()
+            onFilesRefresh()
           }}
         />
       ) : null}
@@ -314,7 +317,7 @@ export function CaseDetailOverlayModals(props: CaseDetailOverlayModalsProps) {
           onSent={(request) => {
             props.onCanarySignCreated(request)
             props.setCanarySignSend(null)
-            onRefresh()
+            onFilesRefresh()
           }}
         />
       ) : null}
@@ -362,7 +365,7 @@ export function CaseDetailOverlayModals(props: CaseDetailOverlayModalsProps) {
           caseId={caseId}
           open={props.formSendOpen}
           onClose={() => props.setFormSendOpen(false)}
-          onSent={() => onRefresh()}
+          onSent={() => onFilesRefresh()}
         />
       ) : null}
 

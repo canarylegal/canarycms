@@ -101,6 +101,23 @@ def test_search_closure_excludes_hidden_and_cross_case_links(db, documents):
     assert {row.id for row in rows} == {parent.id, *[row.id for row in children]}
 
 
+def test_staff_list_includes_an_unpublished_draft_once(db, documents):
+    case_id, folder, _, _, _, _ = documents
+    secret = db.scalar(select(File).where(File.case_id == case_id, File.original_filename == 'hidden.txt'))
+    assert secret is not None and secret.oo_compose_pending is True
+    hidden, _ = walk(db, case_id, folder=folder)
+    assert secret.id not in {row.id for row in hidden}
+    shown, _ = walk(db, case_id, folder=folder, include_compose_pending=True)
+    assert [row.id for row in shown].count(secret.id) == 1
+    found, _ = walk(db, case_id, folder=folder, q='hidden.txt', include_compose_pending=True)
+    assert secret.id in {row.id for row in found}
+    plain = folder_metadata(db, case_id)
+    counts = folder_metadata(db, case_id, include_compose_pending=True)
+    assert folder + '/Empty' in plain['paths'] and folder + '/Empty' in counts['paths']
+    assert plain['summaries'][folder] == '5 items, 0 subfolders'
+    assert counts['summaries'][folder] == '6 items, 0 subfolders'
+
+
 def test_nested_match_retains_immediate_group_and_cycles_terminate(db, documents):
     case_id, folder, parent, children, _, add = documents
     grandchild = add('deep needle.txt', children[0].id)

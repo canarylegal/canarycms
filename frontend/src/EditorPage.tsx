@@ -8,6 +8,8 @@ import type { CasePortalFolderAccessGrantOut } from './types'
 import { BusyIcon } from './BusyIcon'
 import { signalCaseFilesChanged } from './caseFilesCrossTab'
 import { canaryDocumentTitle } from './tabTitle'
+import { useDocumentLockRequests } from './useDocumentLockRequests'
+import { promptForLockedDocument } from './case/documentLockPrompt'
 
 type DocsApiEditor = {
   destroyEditor?: () => void
@@ -41,7 +43,8 @@ function editorConfigUrl(params: EditorTarget): string {
   }
   if (params.mode === 'precedent') return `/precedents/${params.precedentId}/onlyoffice-config`
   if (params.mode === 'fee-scale') return `/fee-scales/${params.feeScaleId}/onlyoffice-config`
-  return `/cases/${params.caseId}/files/${params.fileId}/onlyoffice-config`
+  const view = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('access') === 'view'
+  return `/cases/${params.caseId}/files/${params.fileId}/onlyoffice-config${view ? '?access=view' : ''}`
 }
 
 function editorPersistPath(params: EditorTarget): string {
@@ -232,6 +235,8 @@ function formatOoError(event: unknown): string {
 
 export default function EditorPage() {
   const params = parseEditorPath()
+  const readOnly = new URLSearchParams(window.location.search).get('access') === 'view'
+  useDocumentLockRequests(params?.mode === 'case')
   const dialogs = useDialogsOptional()
   const askConfirm = useCallback(
     async (opts: ConfirmOptions) => {
@@ -295,12 +300,33 @@ export default function EditorPage() {
         setCfg(data)
         setFilename((data.document as { title?: string }).title ?? '')
         setComposePublishPending(Boolean(data.oo_compose_pending))
+        if (params.mode === 'case') notifyCaseFilesChangedIfCase()
       })
-      .catch((e: unknown) => {
+      .catch(async (e: unknown) => {
         if (ac.signal.aborted) return
         const name = e && typeof e === 'object' && 'name' in e ? String((e as { name: unknown }).name) : ''
         if (name === 'AbortError') return
         const m = (e as { message?: string }).message?.trim()
+        const detail = (e as { body?: { detail?: { requestable?: boolean; locked_by?: string } } }).body?.detail
+        if (
+          params.mode === 'case' &&
+          dialogs &&
+          (e as { status?: number }).status === 409 &&
+          detail?.requestable &&
+          typeof detail.locked_by === 'string'
+        ) {
+          const outcome = await promptForLockedDocument({
+            dialogs,
+            token,
+            caseId: params.caseId,
+            fileId: params.fileId,
+            holderName: detail.locked_by,
+          })
+          if (outcome === 'view') {
+            window.location.replace(`${window.location.pathname}?access=view`)
+            return
+          }
+        }
         setErr(m || 'Could not load editor config')
       })
     return () => ac.abort()
@@ -419,8 +445,10 @@ export default function EditorPage() {
               const v = parseOnlyofficeDocumentStateEvent(event)
               if (v === true) {
                 ooEditorBusyRef.current = true
-                hasUncommittedOoEditsRef.current = true
-                setDocumentDirty(true)
+                if (!readOnly) {
+                  hasUncommittedOoEditsRef.current = true
+                  setDocumentDirty(true)
+                }
               } else if (v === false) {
                 ooEditorBusyRef.current = false
                 setDocumentDirty(hasUncommittedOoEditsRef.current)
@@ -831,6 +859,7 @@ export default function EditorPage() {
     } catch (e: unknown) {
       setDocumentDirty(true)
       setErr(`${documentErrorMessage(e, 'Save could not be confirmed.')} Keep this editor open and use Save Changes to retry; your edits have not been discarded.`)
+      if (params.mode === 'case') notifyCaseFilesChangedIfCase()
       return false
     } finally {
       saveInFlight.current = false
@@ -903,7 +932,7 @@ export default function EditorPage() {
 
   function handleCloseClick() {
     if (!params || saving || closing || unsavedSaveBusy || !cfg) return
-    if (!documentDirty && !composePublishPending) void performCloseClean()
+    if (readOnly || (!documentDirty && !composePublishPending)) void performCloseClean()
     else setUnsavedCloseOpen(true)
   }
 
@@ -1035,6 +1064,7 @@ export default function EditorPage() {
         </button>
         <button
           type="button"
+          hidden={readOnly}
           title={
             !cfg
               ? ''
@@ -1108,10 +1138,14 @@ export default function EditorPage() {
         >
           {saveAsPdfBusy ? 'Saving PDF…' : 'Save as PDF'}
         </button>
+        {readOnly ? (
+          <span style={{ color: '#64748b', fontSize: 12, whiteSpace: 'nowrap' }}>Read only</span>
+        ) : null}
         <button
           type="button"
           onClick={() => void handleSaveChanges()}
-          disabled={saving || closing || unsavedSaveBusy || !cfg}
+          hidden={readOnly}
+          disabled={saving || closing || unsavedSaveBusy || !cfg || readOnly}
           style={{
             background: 'rgba(37,99,235,0.12)',
             border: '1px solid rgba(37,99,235,0.45)',
@@ -1129,8 +1163,10 @@ export default function EditorPage() {
         </button>
         {unsavedCloseOpen ? (
           <>
-            <span style={{ color: '#64748b', fontSize: 12, whiteSpace: 'nowrap' }}>
-              Unsaved changes. Save before closing?
+            <span style={{ color: '#64748b', fontSize: 12, whiteSpace: composePublishPending ? 'normal' : 'nowrap', maxWidth: composePublishPending ? 420 : undefined }}>
+              {composePublishPending
+                ? 'This draft stays in the matter if you close now. Reopening it may not recover unsaved edits.'
+                : 'Unsaved changes. Save before closing?'}
             </span>
             <button
               type="button"
@@ -1168,7 +1204,7 @@ export default function EditorPage() {
                 whiteSpace: 'nowrap',
               }}
             >
-              Don&apos;t save
+              {composePublishPending ? 'Close draft' : "Don't save"}
             </button>
             <button
               type="button"

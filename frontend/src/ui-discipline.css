@@ -397,6 +397,55 @@ html:not(.dark) .caseLeft.caseLeft--rail .caseFinanceBalance--dr strong {
   color: #475569;
 }
 
+.docsPresenceTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.docsPresenceTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.docStatusChip--withHelp {
+  position: relative;
+  cursor: help;
+}
+
+.docStatusChip--withHelp:hover::after,
+.docStatusChip--withHelp:focus-visible::after {
+  content: attr(data-explanation);
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  top: calc(100% + 4px);
+  width: max-content;
+  max-width: 280px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: normal;
+  box-shadow: none;
+}
+
+.docStatusResume {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #1d4ed8;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
 .docsDescSub.portalQuoteFileStatus {
   margin-top: 2px;
 }

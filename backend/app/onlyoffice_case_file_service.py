@@ -25,7 +25,6 @@ from sqlalchemy.orm import Session
 
 from app.audit import log_event
 from app.canary_public_url import onlyoffice_browser_public_base
-from app.case_file_mutate_service import _erase_case_file_tree
 from app.deps import require_case_access
 from app.desktop_edit_session import acquire_file_edit_session, ensure_session_document_key
 from app.feature_flags import onlyoffice_editor_customization, open_pdf_in_onlyoffice
@@ -69,6 +68,106 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _onlyoffice_view_config(
+    case_id: uuid.UUID,
+    file_id: uuid.UUID,
+    request: Request,
+    response: Response,
+    user: User,
+    db: Session,
+    secret: str,
+    ds_public: str,
+    internal: str,
+) -> OnlyofficeEditorConfigOut:
+    """Read-only OnlyOffice config. Does not take an edit lock."""
+    from app.upload_scanning import require_available
+    from datetime import timedelta
+
+    row = db.get(DbFile, file_id)
+    if not row or row.case_id != case_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+    require_available(row)
+    ensure_files_root()
+    src = (FILES_ROOT / row.storage_path).resolve()
+    types = _onlyoffice_types_for_file(row.original_filename)
+    if not types:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This file type is not supported by the in-browser editor.",
+        )
+    doc_type, file_type = types
+    file_type = _correct_file_type(file_type, src)
+    exp = _utcnow() + timedelta(minutes=20)
+    view_token = pyjwt.encode(
+        {"purpose": "oo-view", "file_id": str(file_id), "case_id": str(case_id), "exp": exp},
+        secret,
+        algorithm="HS256",
+    )
+    if isinstance(view_token, bytes):
+        view_token = view_token.decode("utf-8")
+    fn = Path(row.original_filename).name
+    enc = quote(fn, safe="")
+    doc_explicit = (os.getenv("ONLYOFFICE_DOCUMENT_URL") or "").strip().rstrip("/")
+    doc_base = (normalize_onlyoffice_ssrf_base(doc_explicit) if doc_explicit else "") or internal
+    doc_url_for_ds = f"{doc_base}/onlyoffice/view/{view_token}/{enc}"
+    doc_url_for_browser = f"{onlyoffice_browser_public_base(request)}/onlyoffice/view/{view_token}/{enc}"
+    permissions = dict(_ONLYOFFICE_DOC_PERMISSIONS)
+    permissions.update({
+        "comment": False,
+        "edit": False,
+        "fillForms": False,
+        "modifyContentControl": False,
+        "modifyFilter": False,
+        "review": False,
+    })
+    customization = onlyoffice_editor_customization(file_type=file_type)
+    customization["forcesave"] = False
+    doc_key = f"view_{file_id}_{row.version or 1}_{secrets.token_hex(4)}"
+    jwt_payload: dict = {
+        "documentType": doc_type,
+        "document": {
+            "title": fn,
+            "url": doc_url_for_ds,
+            "fileType": file_type,
+            "key": doc_key,
+            "permissions": permissions,
+        },
+        "editorConfig": {
+            "mode": "view",
+            "lang": "en-GB",
+            "region": "en-GB",
+            "location": "en-GB",
+            "callbackUrl": f"{internal}/onlyoffice/view-callback",
+            "user": {"id": str(user.id), "name": user.display_name or user.email, "group": "Canary"},
+            "customization": customization,
+        },
+    }
+    token = pyjwt.encode(jwt_payload, secret, algorithm="HS256")
+    if isinstance(token, bytes):
+        token = token.decode("utf-8")
+    browser_document = dict(jwt_payload["document"])
+    browser_document["url"] = doc_url_for_browser
+    response.headers["Cache-Control"] = "no-store"
+    log_event(
+        db,
+        actor_user_id=user.id,
+        action="case.file.onlyoffice_view",
+        entity_type="file",
+        entity_id=str(row.id),
+        meta={"case_id": str(case_id)},
+    )
+    return OnlyofficeEditorConfigOut(
+        document_server_url=ds_public,
+        token=token,
+        document_type=doc_type,
+        document=browser_document,
+        editor_config=jwt_payload["editorConfig"],
+        oo_compose_pending=bool(row.oo_compose_pending),
+        folder_path=row.folder_path or "",
+        original_filename=row.original_filename,
+    )
+
+
 def get_onlyoffice_editor_config(
     case_id: uuid.UUID,
     file_id: uuid.UUID,
@@ -76,6 +175,8 @@ def get_onlyoffice_editor_config(
     response: Response,
     user: User,
     db: Session,
+    *,
+    access: str = "edit",
 ) -> OnlyofficeEditorConfigOut:
     require_case_access(case_id, user, db)
     secret = (os.getenv("ONLYOFFICE_JWT_SECRET") or "").strip()
@@ -90,6 +191,9 @@ def get_onlyoffice_editor_config(
                 "and ONLYOFFICE_DS_PUBLIC_URL (see docker-compose)."
             ),
         )
+
+    if access == "view":
+        return _onlyoffice_view_config(case_id, file_id, request, response, user, db, secret, ds_public, internal)
 
     sess, row = acquire_file_edit_session(db, case_id=case_id, file_id=file_id, user=user)
 
@@ -428,17 +532,22 @@ def discard_onlyoffice_edit(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No active edit session")
 
     if row.oo_compose_pending:
-        fid = row.id
-        discard_name = row.original_filename
-        _erase_case_file_tree(db, case_id, file_id)
+        # Keep the draft row. Closing before the first confirmed save must not
+        # delete it or create a replacement on the next open.
+        sess.released_at = now
+        db.add(sess)
+        from app.file_edit_lock_service import approve_pending_lock_requests
+
+        approve_pending_lock_requests(db, file_id=file_id, holder_user_id=user.id, now=now)
         log_event(
             db,
             actor_user_id=user.id,
             action="case.file.compose_discard",
             entity_type="file",
-            entity_id=str(fid),
-            meta={"case_id": str(case_id), "filename": discard_name},
+            entity_id=str(row.id),
+            meta={"case_id": str(case_id), "filename": row.original_filename, "retained": True},
         )
+        db.commit()
         return
 
     if row.oo_force_save_pending:
@@ -459,6 +568,9 @@ def discard_onlyoffice_edit(
 
     sess.released_at = now
     db.add(sess)
+    from app.file_edit_lock_service import approve_pending_lock_requests
+
+    approve_pending_lock_requests(db, file_id=file_id, holder_user_id=user.id, now=now)
     log_event(
         db,
         actor_user_id=user.id,
@@ -514,5 +626,9 @@ def release_desktop_edit(
             entity_id=str(file_id),
             meta={"case_id": str(case_id)},
         )
+    if sessions:
+        from app.file_edit_lock_service import approve_pending_lock_requests
+
+        approve_pending_lock_requests(db, file_id=file_id, holder_user_id=user.id, now=now)
     db.commit()
     return None

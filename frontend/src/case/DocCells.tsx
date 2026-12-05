@@ -1,6 +1,7 @@
 import { uploadScanLabel } from '../uploadScanStatus'
 import type { FileSummary, QuotePortalDeliverySummary, DocusignSigningRequestOut, CanarySignSigningRequestOut } from '../types'
 import { portalFormStatusLabel } from '../portalFormFile'
+import { documentStatusTags } from './documentStatus'
 
 /** Vimix-doder (regular / non-dark theme) icons in `public/icons/vimix/`. */
 export function DocMimeIcon({ mime, filename }: { mime: string; filename?: string }) {
@@ -197,7 +198,37 @@ function DocStatusChip({ label }: { label: string }) {
   return <span className={`docStatusChip docStatusChip--${docStatusChipTone(label)}`}>{label}</span>
 }
 
-export function DocsFileDescCell({ f, showPin }: { f: FileSummary; showPin: boolean }) {
+function DocPresenceChip({
+  label,
+  explanation,
+  tone,
+}: {
+  label: string
+  explanation: string
+  tone: 'outstanding' | 'expired'
+}) {
+  return (
+    <span
+      className={`docStatusChip docStatusChip--${tone} docStatusChip--withHelp`}
+      tabIndex={0}
+      title={explanation}
+      aria-label={`${label}. ${explanation}`}
+      data-explanation={explanation}
+    >
+      {label}
+    </span>
+  )
+}
+
+export function DocsFileDescCell({
+  f,
+  showPin,
+  onOpenFile,
+}: {
+  f: FileSummary
+  showPin: boolean
+  onOpenFile?: (file: FileSummary) => void
+}) {
   const sub = fileMailFromSubline(f)
   const quoteSub = f.quote_portal_delivery ? quotePortalStatusLabel(f.quote_portal_delivery) : null
   const formSub = f.portal_form_submission ? portalFormStatusLabel(f.portal_form_submission) : null
@@ -206,12 +237,14 @@ export function DocsFileDescCell({ f, showPin }: { f: FileSummary; showPin: bool
   const caseraSub = f.casera_search?.status_label ?? null
   const scanSub = uploadScanLabel(f)
   const statusSub = scanSub || quoteSub || formSub || canarySub || docusignSub || caseraSub
+  const presenceTags = documentStatusTags(f)
+  const hasExtra = Boolean(sub || statusSub || presenceTags.length)
   const mailRoot = isCaseMailRootFile(f)
   const displayName = f.parent_file_id ? `↳ ${docsListDisplayFilename(f)}` : docsListDisplayFilename(f)
   return (
-    <div className={sub || statusSub ? 'docsDescWrapper docsDescWrapper--hasSub' : 'docsDescWrapper'}>
+    <div className={hasExtra ? 'docsDescWrapper docsDescWrapper--hasSub' : 'docsDescWrapper'}>
       <div className="docsDescCell">
-        <div className={sub || statusSub ? 'docsDescRow docsDescRow--hasSub' : 'docsDescRow'}>
+        <div className={hasExtra ? 'docsDescRow docsDescRow--hasSub' : 'docsDescRow'}>
           {showPin ? (
             <span className="docsPinIcon">
               <DocPinIcon />
@@ -226,6 +259,29 @@ export function DocsFileDescCell({ f, showPin }: { f: FileSummary; showPin: bool
           </span>
           <div className="docsDescTextBlock">
             <span className="docsDescName">{displayName}</span>
+            {presenceTags.length ? (
+              <div className="docsDescSub docsPresenceTags">
+                {presenceTags.map((tag) => (
+                  <span key={tag.id} className="docsPresenceTag">
+                    <DocPresenceChip label={tag.label} explanation={tag.explanation} tone={tag.tone} />
+                    {tag.resume && onOpenFile ? (
+                      <button
+                        type="button"
+                        className="docStatusResume"
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onOpenFile(f)
+                        }}
+                        onDoubleClick={(event) => event.stopPropagation()}
+                      >
+                        Resume editing
+                      </button>
+                    ) : null}
+                  </span>
+                ))}
+              </div>
+            ) : null}
             {scanSub ? <div className="docsDescSub" role="status"><DocStatusChip label={scanSub} /></div> : null}
             {sub ? <div className="docsDescSub muted">{sub}</div> : null}
             {quoteSub ? (

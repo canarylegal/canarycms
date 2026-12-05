@@ -136,7 +136,9 @@ if (!el) {
     root.render(
       <AppErrorBoundary>
         <DialogProvider>
-          <SessionRecovery /><EditorPage />
+          <NotificationsProvider>
+            <SessionRecovery /><EditorPage />
+          </NotificationsProvider>
         </DialogProvider>
       </AppErrorBoundary>,
     )
@@ -187,7 +189,7 @@ if (!el) {
           <AppErrorBoundary>
             <DialogProvider>
               <NotificationsProvider>
-                <SessionRecovery /><App />
+                <SessionRecovery probeOnMount={false} /><App />
               </NotificationsProvider>
             </DialogProvider>
           </AppErrorBoundary>

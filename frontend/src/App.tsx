@@ -59,6 +59,7 @@ import type {
 import { SingleSelectDropdown } from './SingleSelectDropdown'
 import type { CaseOpenDocPanel } from './case/CaseDetail'
 import { useAuth } from './auth/useAuth'
+import { useDocumentLockRequests } from './useDocumentLockRequests'
 import { LoginForm, ResetPasswordForm } from './auth/LoginScreens'
 import { PasswordChangeSessionGate, SecondFactorSessionGate } from './auth/SessionGates'
 import {
@@ -141,6 +142,7 @@ function canaryViewTitleSegment(view: View, caseDetail: CaseOut | null): string 
 
 function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | null } = {}) {
   const auth = useAuth()
+  useDocumentLockRequests(Boolean(auth.token))
 
   useEffect(() => {
     releaseAllBodyCursorLocks()

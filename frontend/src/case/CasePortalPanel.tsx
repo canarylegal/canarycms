@@ -124,7 +124,7 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
   }, [staffUsers, selectedStaff])
 
   const quotableFiles = useMemo(
-    () => caseFiles.filter((f) => f.mime_type !== 'application/x-directory' && f.category !== 'system'),
+    () => caseFiles.filter((f) => f.mime_type !== 'application/x-directory' && f.category !== 'system' && f.oo_compose_pending !== true),
     [caseFiles],
   )
 

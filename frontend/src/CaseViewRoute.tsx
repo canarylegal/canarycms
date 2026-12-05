@@ -150,6 +150,11 @@ export function CaseViewRoute({
     return () => window.removeEventListener('storage', onStorage)
   }, [caseId, refreshCaseFiles])
 
+  const refreshCaseFilesWithCrossTabSignal = useCallback(() => {
+    void refreshCaseFiles(caseId)
+    signalCaseFilesChanged(caseId)
+  }, [caseId, refreshCaseFiles])
+
   const refreshCaseDetailWithCrossTabSignal = useCallback(() => {
     void refreshCaseDetail(caseId)
     signalCaseFilesChanged(caseId)
@@ -179,6 +184,7 @@ export function CaseViewRoute({
       pendingComposeKind={pendingComposeKind}
       onPendingComposeConsumed={onPendingComposeConsumed}
       onRefresh={refreshCaseDetailWithCrossTabSignal}
+      onFilesRefresh={refreshCaseFilesWithCrossTabSignal}
       onCaseListInvalidate={onCaseListInvalidate}
       onTaskMenuInvalidate={onTaskMenuInvalidate}
       onBackToMainMenu={onBackToMainMenu}
