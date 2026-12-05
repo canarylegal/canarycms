@@ -41,6 +41,8 @@ export function AccountsBankingPanel({
   const loadSequence = useRef(0)
   const [banks, setBanks] = useState<FirmBankAccountOut[]>([])
   const [bankId, setBankId] = useState('')
+  const bankIdRef = useRef(bankId)
+  bankIdRef.current = bankId
   const [lines, setLines] = useState<BankStatementLineOut[]>([])
   const [unpresented, setUnpresented] = useState<UnpresentedLedgerLegOut[]>([])
   const [recons, setRecons] = useState<BankReconciliationOut[]>([])
@@ -72,8 +74,12 @@ export function AccountsBankingPanel({
       const b = await apiFetch<FirmBankAccountOut[]>('/accounts/banking/bank-accounts?kind=client', { token })
       if (sequence !== loadSequence.current) return
       setBanks(b)
-      const id = bankId && b.some((x) => x.id === bankId) ? bankId : b.find((x) => x.is_default)?.id || b[0]?.id || ''
-      if (id !== bankId) setBankId(id)
+      const selectedId = bankIdRef.current
+      const id = selectedId && b.some((x) => x.id === selectedId) ? selectedId : b.find((x) => x.is_default)?.id || b[0]?.id || ''
+      if (id !== selectedId) {
+        bankIdRef.current = id
+        setBankId(id)
+      }
       if (!id) {
         setLines([])
         setUnpresented([])
@@ -108,7 +114,7 @@ export function AccountsBankingPanel({
     } catch (e) {
       if (sequence === loadSequence.current) setErr((e as ApiError).message ?? 'Could not load banking')
     }
-  }, [token, bankId, setErr])
+  }, [token, setErr])
 
   useEffect(() => {
     if (!active) return
@@ -357,6 +363,7 @@ export function AccountsBankingPanel({
           <span>Client bank</span>
           <select className="input" value={bankId} onChange={(e) => {
             loadSequence.current += 1
+            bankIdRef.current = e.target.value
             setBankId(e.target.value)
             setLines([])
             setUnpresented([])
@@ -364,6 +371,7 @@ export function AccountsBankingPanel({
             setEoms([])
             setMatchPairId('')
             setMsg(null)
+            void load()
           }} disabled={busy}>
             {banks.length === 0 ? <option value="">No banks configured</option> : null}
             {banks.map((b) => (
