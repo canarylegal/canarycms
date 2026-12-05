@@ -164,7 +164,9 @@ def list_case_canary_sign_requests(
     requests = list_case_requests(db, case_id)
     history = staff_delivery_history(db, case_id) if requests else {}
     return [
-        CanarySignSigningRequestOut(**signing_request_out(db, req, delivery_history=history))
+        CanarySignSigningRequestOut(
+            **signing_request_out(db, req, delivery_history=history, include_field_values=False)
+        )
         for req in requests
     ]
 
