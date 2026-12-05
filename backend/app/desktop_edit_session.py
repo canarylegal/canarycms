@@ -138,7 +138,7 @@ def ensure_session_document_key(db: Session, sess: FileEditSession, *, candidate
     """Return the session's ONLYOFFICE document key, storing ``candidate`` if unset.
 
     When the same user re-acquires (Strict Mode / duplicate config), reuse the existing key so
-    the Document Server JWT and callback stay aligned with the WebDAV session token.
+    the Document Server JWT and callback stay aligned with the document-session token.
     """
     existing = (getattr(sess, "document_key", None) or "").strip()
     if existing:
@@ -199,7 +199,7 @@ def acquire_file_edit_session(
     user: User,
 ) -> tuple[FileEditSession, DbFile]:
     """
-    Return a WebDAV-capable edit session for this user and file.
+    Return an edit session for this user and file.
 
     If the same user already has exactly one active session for this file, it is returned as-is (avoids
     invalidating a ONLYOFFICE JWT when the client double-calls acquire). Otherwise any prior sessions for
@@ -215,13 +215,13 @@ def acquire_file_edit_session(
     if row.category == FileCategory.system:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot edit folder markers via WebDAV",
+            detail="Cannot edit folder markers.",
         )
 
     # Serialize checkout per file so two concurrent onlyoffice-config calls (e.g. React Strict Mode)
     # cannot both insert an active FileEditSession. That leaves two rows for the same user+file; the
     # next acquire hits len(mine) > 1, releases *all* (including the token already embedded in a JWT
-    # ONLYOFFICE is fetching) → WebDAV 404 → ONLYOFFICE error -4 "Download failed."
+    # ONLYOFFICE is fetching) → document download 404 → ONLYOFFICE error -4 "Download failed."
     bind = db.get_bind()
     if bind.dialect.name == "postgresql":
         lock_k2 = zlib.crc32(file_id.bytes) & 0x7FFFFFFF
@@ -251,9 +251,9 @@ def acquire_file_edit_session(
         )
 
     mine = [s for s in active if s.user_id == user.id]
-    # Re-use the existing WebDAV session when the same user hits acquire again immediately (e.g. React
+    # Re-use the existing document session when the same user hits acquire again immediately (e.g. React
     # StrictMode / duplicate onlyoffice-config). Releasing the prior session here invalidates document.url
-    # in a JWT that ONLYOFFICE has not fetched yet → blank editor and no GET /webdav in backend logs.
+    # in a JWT that ONLYOFFICE has not fetched yet → blank editor and no document download in backend logs.
     if len(mine) == 1:
         sess = mine[0]
         db.refresh(sess)

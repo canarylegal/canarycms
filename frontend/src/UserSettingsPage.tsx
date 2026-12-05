@@ -554,7 +554,7 @@ export function UserSettingsPage({
                   Help
                 </summary>
                 <p className="muted mutedFlush" style={{ marginTop: 8 }}>
-                  <strong>Outlook on the web</strong> uses your tenant&apos;s OWA URL. <strong>Desktop app</strong> uses
+                  <strong>Outlook on the web</strong> uses your tenant&apos;s OWA URL. <strong>Mail program</strong> uses
                   either Microsoft 365 + the Canary Outlook add-in, or <code>mailto:</code> for Thunderbird and other
                   clients (attach case files with <strong>Compose from matter</strong> in the add-in).
                 </p>
@@ -563,7 +563,7 @@ export function UserSettingsPage({
                 <SingleSelectDropdown
                   label="Compose with"
                   options={[
-                    { value: 'desktop', label: 'Desktop app' },
+                    { value: 'desktop', label: 'Mail program' },
                     { value: 'outlook_web', label: 'Outlook on the web' },
                   ]}
                   value={emailPref}
@@ -583,7 +583,7 @@ export function UserSettingsPage({
                 />
                 {emailPref === 'desktop' ? (
                   <SingleSelectDropdown
-                    label="Desktop mail program"
+                    label="Mail program"
                     options={[
                       { value: 'outlook', label: 'Outlook (Microsoft 365)' },
                       { value: 'other', label: 'Thunderbird or other' },

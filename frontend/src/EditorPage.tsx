@@ -281,7 +281,7 @@ export default function EditorPage() {
   const token = COOKIE_SESSION_TOKEN
 
   // Fetch editor config on mount. AbortController avoids overlapping onlyoffice-config calls
-  // (React Strict Mode remount, fast tab switches) minting extra WebDAV sessions server-side.
+  // (React Strict Mode remount, fast tab switches) minting extra document sessions server-side.
   useEffect(() => {
     if (!params) {
       setErr('Invalid editor URL - expected /editor/{caseId}/{fileId}, /editor/precedent/{precedentId}, /editor/fee-scale/{feeScaleId}, /editor/firm-letterhead, or /editor/firm-quote-letterhead')

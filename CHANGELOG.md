@@ -46,10 +46,10 @@ Security hardening from pen-test rounds CL-05–20, structural maintainability s
 ### Changed
 - Structural split of hotspot modules: fat `files`/`portal` routers thinned behind services; `docx_util` packaged by concern; Admin/CaseDetail/Reports/Calendar UI broken into focused modules.
 - Frontend Vitest baseline expanded (portal/case helpers, API error detail, navigation) — still unit-level, not E2E.
-- Backend unit coverage expanded for Canary Sign / WebDAV / Radicale calendar helpers, portal auth/OTP/grants/forms, and Files / OnlyOffice SSRF + mutate / folder / force-save paths.
+- Backend unit coverage expanded for Canary Sign, document edit sessions, Radicale calendar helpers, portal auth/OTP/grants/forms, and Files / OnlyOffice SSRF + mutate / folder / force-save paths.
 
 ### Security
-- WebDAV session GET/HEAD responses send ``Cache-Control: private, no-store`` (and the frontend proxy mirrors that) so CDN/shared caches cannot keep serving a pre-issued session URL after account disable or matter deny (CL-07).
+- Document session GET/HEAD responses send ``Cache-Control: private, no-store`` (and the frontend proxy mirrors that) so CDN/shared caches cannot keep serving a pre-issued session URL after account disable or matter deny (CL-07).
 - Concurrent file rename requires ``expected_original_filename`` (compare-and-swap on the client-observed name) plus a try-lock, so barrier races from the same starting name return 200/409 rather than 200/200 (CL-19).
 - Concurrent invoice approve and void share a non-blocking advisory try-lock so only one mutation succeeds; the other receives HTTP 409 (CL-20).
 - ONLYOffice browser Save Changes / force-save / downloadAs persist are rejected after ``release-edit`` (and the Document Server callback no longer writes bytes without an active authorised edit session), closing post-release writes (CL-18).
@@ -66,7 +66,7 @@ Security hardening from pen-test rounds CL-05–20, structural maintainability s
 - Concurrent same-file rename takes a row lock and returns HTTP 409 if the on-disk object was already moved (CL-10).
 - Rename/move/delete of checked-out files (and their folders) returns HTTP 409 instead of breaking editor URLs (CL-06).
 - Concurrent folder rename is serialized per matter and returns 409 on conflict instead of intermittent 500 (CL-05).
-- Desktop/WebDAV edit sessions re-check account active + matter access; disable/deny releases open sessions (CL-07). Browser DocsAPI uses the same WebDAV capability URL; Canary GET/PUT are revoked after deny/disable (open editor tabs may still show a previously fetched copy until closed).
+- Edit sessions re-check account active + matter access; disable/deny releases open sessions (CL-07). Browser DocsAPI uses the same document URL; Canary GET/PUT are revoked after deny/disable (open editor tabs may still show a previously fetched copy until closed).
 - Staff logout bumps ``auth_token_version`` so bearer JWTs stop working immediately (not only the HttpOnly cookie).
 - Staff and firm-default signature uploads decode and re-encode image bytes; HTML labelled as PNG is rejected.
 - Portal browse/upload reject `..` and absolute folder inputs with HTTP 400 (was unhandled 500).

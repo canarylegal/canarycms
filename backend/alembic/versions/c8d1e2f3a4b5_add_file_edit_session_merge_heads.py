@@ -1,4 +1,4 @@
-"""add file_edit_session (WebDAV desktop edit) and merge alembic heads
+"""add file_edit_session and merge alembic heads
 
 Revision ID: c8d1e2f3a4b5
 Revises: b6a2e5ce9f3b, 57c827bce15b

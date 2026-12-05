@@ -309,7 +309,7 @@ if _cors_origin_regex:
     _cors_kwargs["allow_origin_regex"] = _cors_origin_regex
 app.add_middleware(CORSMiddleware, **_cors_kwargs)
 # After CORS: append session-download headers (token auth; no cookies) so the browser
-# editor can fetch a /webdav URL for print preview and similar client-side reads.
+# editor can fetch a document-download URL for print preview and similar client-side reads.
 app.add_middleware(WebdavPublicCORSMiddleware)
 _install_proxy_headers_middleware(app)
 

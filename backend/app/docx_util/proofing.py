@@ -154,7 +154,7 @@ def finalize_stored_docx_bytes(
     filename: str | None = None,
     mime_type: str | None = None,
 ) -> bytes:
-    """Apply en-GB language normalisation before persisting a .docx from ONLYOFFICE / WebDAV."""
+    """Apply en-GB language normalisation before persisting a .docx from ONLYOFFICE or a document download."""
     name = (filename or "").lower()
     mt = (mime_type or "").split(";", 1)[0].strip().lower()
     if name.endswith(".docx") or mt == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":

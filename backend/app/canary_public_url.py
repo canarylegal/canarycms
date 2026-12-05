@@ -1,4 +1,4 @@
-"""Single origin for links embedded in API responses and WebDAV multistatus hrefs."""
+"""Single origin for links embedded in API responses and document-download hrefs."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ def onlyoffice_browser_public_base(request: "Request") -> str:
     as ``http://192.168.x.x:5173`` behind Vite, unless ``CANARY_PUBLIC_URL`` is set accordingly.
 
     When a reverse proxy (Vite dev server, nginx) forwards ``X-Forwarded-Host``, prefer that over
-    the static env default so client-side fetches match the page origin (including ``/webdav`` on 5173).
+    the static env default so client-side fetches match the page origin (including document downloads on 5173).
     """
     xf_host = (request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
     xf_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip()

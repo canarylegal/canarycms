@@ -127,7 +127,7 @@ def get_onlyoffice_editor_config(
         return (os.getenv(env_name) or "").strip().rstrip("/")
 
     # Document Server downloads document.url from *inside* the onlyoffice container. Must use a Docker-reachable
-    # base (usually http://backend:8000). CANARY_PUBLIC_URL / host LAN IPs belong in WebDAV links for browsers only.
+    # base (usually http://backend:8000). CANARY_PUBLIC_URL / host LAN IPs belong in browser document links only.
     doc_explicit = _base("ONLYOFFICE_DOCUMENT_URL")
     doc_base = (normalize_onlyoffice_ssrf_base(doc_explicit) if doc_explicit else "") or internal
     cb_url = f"{internal}/onlyoffice/callback?case_id={case_id}&file_id={file_id}"
@@ -151,14 +151,14 @@ def get_onlyoffice_editor_config(
     if doc_base != internal:
         log.info(
             "onlyoffice_config file_id=%s document_base=%s callback_base=%s (DS must fetch document_url; "
-            "watch backend logs for GET /webdav/sessions/...)",
+            "watch backend logs for the document download)",
             row.id,
             doc_base,
             internal,
         )
     else:
         log.info(
-            "onlyoffice_config file_id=%s document_base=callback_base=%s - expect GET /webdav/sessions/... from DS",
+            "onlyoffice_config file_id=%s document_base=callback_base=%s - expect the document download from DS",
             row.id,
             internal,
         )
