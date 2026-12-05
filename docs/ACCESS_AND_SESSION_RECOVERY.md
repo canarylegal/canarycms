@@ -13,7 +13,7 @@ change its owning matter. Access rules remain managed by the fee earner or admin
 - Publishing a pending composed document and exporting an editor PDF require the caller's
   active edit session. Browser-persist checks authorisation again after downloading bytes
   from ONLYOFFICE, so a revocation during that download prevents persistence.
-- Existing WebDAV and ONLYOFFICE callback checks continue to enforce active ownership,
+- Existing document-download and ONLYOFFICE callback checks continue to enforce active ownership,
   current matter permissions and document-key binding. Cross-user API tests cover denied
   read/list/export/rename/move/delete/editor-open/save calls, swapped matter/file IDs and
   revocation of an already issued download session.

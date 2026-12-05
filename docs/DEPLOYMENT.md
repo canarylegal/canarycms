@@ -4,7 +4,7 @@ This guide covers the current 2.x line. Canary Classic 1.x has its own [classic 
 
 Use the documentation shipped with your selected release. `main` is the development line, not a production release.
 
-Assumes you already own a domain (e.g. `canary.yourfirm.co.uk`) and a Linux server with Docker. Canary’s production stack is Docker Compose: an nginx frontend (port 8080 by default) proxies `/api`, WebDAV, ONLYOFFICE, and CalDAV to internal services.
+Assumes you already own a domain (e.g. `canary.yourfirm.co.uk`) and a Linux server with Docker. Canary’s production stack is Docker Compose: an nginx frontend (port 8080 by default) proxies `/api`, editor document downloads, ONLYOFFICE, and CalDAV to internal services.
 
 ---
 

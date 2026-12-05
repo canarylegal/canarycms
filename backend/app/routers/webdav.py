@@ -24,7 +24,7 @@ from app.docx_util import ensure_docx_proofing_language_en_gb_bytes
 from app.file_storage import FILES_ROOT, ensure_files_root, path_is_under_files_root
 from app.models import File as DbFile, FileEditSession
 
-router = APIRouter(prefix="/webdav", tags=["webdav"])
+router = APIRouter(prefix="/webdav", tags=["documents"])
 log = logging.getLogger(__name__)
 
 _ALLOW = "OPTIONS, GET, HEAD"
@@ -35,7 +35,7 @@ def _etag_for_file(frow: DbFile) -> str:
 
 
 def _redact_webdav_path(path: str) -> str:
-    """Strip the capability token from WebDAV paths before logging."""
+    """Strip the capability token from document-download paths before logging."""
     parts = (path or "").split("/")
     try:
         idx = parts.index("sessions")
@@ -171,7 +171,7 @@ def _effective_webdav_media_type(frow: DbFile) -> str:
         chosen = _WEBDAV_CANONICAL_MIME_BY_SUFFIX[ext]
         if chosen != stored:
             log.debug(
-                "webdav using canonical Content-Type %s for %s (stored=%s)",
+                "document download using canonical Content-Type %s for %s (stored=%s)",
                 chosen,
                 name,
                 stored or "-",
@@ -255,7 +255,7 @@ def webdav_get_file(
     if interval == "416":
         base_headers["Content-Range"] = f"bytes */{total_len}"
         log.info(
-            "webdav %s file_id=%s 416 range=%r total=%s",
+            "document download %s file_id=%s 416 range=%r total=%s",
             request.method,
             frow.id,
             range_hdr,
@@ -276,7 +276,7 @@ def webdav_get_file(
 
     ua = (request.headers.get("user-agent") or "")[:120]
     log.info(
-        "webdav %s file_id=%s status=%s bytes=%s/%s range=%r ua=%s",
+        "document download %s file_id=%s status=%s bytes=%s/%s range=%r ua=%s",
         request.method,
         frow.id,
         status_code,

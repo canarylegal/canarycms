@@ -2,7 +2,7 @@
 
 ## “Bad Gateway” (502) on `http://localhost:5173` (often login or `/api`)
 
-The Vite dev server **proxies** `/api` and `/webdav` to the FastAPI backend. **502** means the proxy could not reach the upstream (usually `http://backend:8000` inside Compose).
+The Vite dev server **proxies** `/api` and editor document downloads to the FastAPI backend. **502** means the proxy could not reach the upstream (usually `http://backend:8000` inside Compose).
 
 1. **Check containers**
 
@@ -12,7 +12,7 @@ The Vite dev server **proxies** `/api` and `/webdav` to the FastAPI backend. **5
    docker compose logs --tail=40 frontend
    ```
 
-   The frontend log line **`[Canary vite] proxy: /api /webdav → …`** shows the target. If you see **`[vite /api → http://backend:8000] connect ECONNREFUSED`**, the backend is down or not on the same Docker network.
+   The frontend log line **`[Canary vite] proxy: /api and editor document downloads → …`** shows the target. If you see **`[vite /api → http://backend:8000] connect ECONNREFUSED`**, the backend is down or not on the same Docker network.
 
 2. **Test backend from the frontend container**
 

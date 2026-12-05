@@ -111,7 +111,7 @@ the previous app image without dropping the additive schema is preferable.
 ## Regression coverage
 
 `tests/test_document_durability.py` injects write/commit failures and tests
-recovery, checksum rejection, callbacks and WebDAV revocation. The existing
+recovery, checksum rejection, callbacks and document-session revocation. The existing
 session-release tests assert that no synthetic version bump occurs.
 `tests/test_document_durability_postgres.py` checks competing row-lock updates
 and real foreign-key cascade recovery. `scripts/test-core-workflows.sh` runs the

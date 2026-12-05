@@ -11,7 +11,7 @@ The root `docker-compose.yml` includes an `onlyoffice` service and wires:
 | Variable | Role |
 |----------|------|
 | `ONLYOFFICE_JWT_SECRET` | Must match `JWT_SECRET` in the Document Server container. |
-| `JWT_IN_BODY` (Document Server) | In Docker Compose, set **`"true"`** on the `onlyoffice` service. Default is **false**; the browser SDK often sends the editor JWT in the **request body** instead of only `Authorization`. If this stays false, the editor can stay **blank** and no `GET /webdav/sessions/...` appears in Canary logs. |
+| `JWT_IN_BODY` (Document Server) | In Docker Compose, set **`"true"`** on the `onlyoffice` service. Default is **false**; the browser SDK often sends the editor JWT in the **request body** instead of only `Authorization`. If this stays false, the editor can stay **blank** and no document download appears in Canary logs. |
 | `ONLYOFFICE_DS_PUBLIC_URL` | Legacy / fallback; API still returns this. In compose it tracks **`ONLYOFFICE_HOST_PORT`** (default **18080** on the host; 8080 is often already in use). Prefer loading the SDK via the Vite **`/office-ds`** proxy. |
 | `ONLYOFFICE_APP_URL_INTERNAL` | Base URL for **`callbackUrl`** and **`document.url`** in the JWT. **Compose default:** **unset** → **`http://backend:8000`** (Compose DNS). Set **`ONLYOFFICE_PREFER_IPV4_FOR_DS=1`** on the backend to put **`http://<IPv4>:8000`** in the JWT instead (only if `backend` does not resolve from the Document Server container). Override with **`http://host.docker.internal:8000`** etc. if needed. **Never** set arbitrary LAN IPs (e.g. `http://192.168.x.x:8000`) unless **`ONLYOFFICE_ALLOW_LAN_INTERNAL=1`** and you have proven `curl` from the `onlyoffice` container works. |
 | `CANARY_PUBLIC_URL` | Public origin for links the browser must open. **Not** the ONLYOFFICE `document.url` inside the JWT (LAN IPs are often unreachable from another container). |
@@ -30,7 +30,7 @@ The shared `.modalOverlay` uses **CSS Grid** with **`place-items: center`**, so 
 
 1. **`html { zoom: 1.2 }` in `index.css`** — browser zoom on the root breaks **iframe pointer coordinates** for many embedded editors. While the ONLYOFFICE modal is open, Canary temporarily sets **`document.documentElement.style.zoom = '1'`**.
 
-2. **Document Server never downloads the file** — you still need **`GET /webdav/sessions/…`** on the **backend** (from the `onlyoffice` container’s IP), not only `onlyoffice-config` from the browser. If that never appears, leave **`ONLYOFFICE_APP_URL_INTERNAL` unset** (IPv4 literal in JWT) or set **`ONLYOFFICE_DOCUMENT_URL`** / **`ONLYOFFICE_APP_URL_INTERNAL`** explicitly after **`curl` from the `onlyoffice` container** to that base returns **200** on `/health`.
+2. **Document Server never downloads the file** — you still need the document download request on the **backend** (from the `onlyoffice` container’s IP), not only `onlyoffice-config` from the browser. If that never appears, leave **`ONLYOFFICE_APP_URL_INTERNAL` unset** (IPv4 literal in JWT) or set **`ONLYOFFICE_DOCUMENT_URL`** / **`ONLYOFFICE_APP_URL_INTERNAL`** explicitly after **`curl` from the `onlyoffice` container** to that base returns **200** on `/health`.
 
 3. Open the browser **developer console** while loading the editor — look for **`[ONLYOFFICE onError]`** / **`[ONLYOFFICE onWarning]`** (we log these from the DocsAPI `events` hook).
 
@@ -44,9 +44,9 @@ The shared `.modalOverlay` uses **CSS Grid** with **`place-items: center`**, so 
 
 ### Troubleshooting: editor opens but stays a **blank skeleton** (no document text)
 
-ONLYOFFICE Document Server loads the file with a plain HTTP GET of `document.url`. A save does not write back with WebDAV `PUT`.
+ONLYOFFICE Document Server loads the file with a plain HTTP GET of `document.url`. A save does not write the file back with a PUT to that URL.
 
-The ONLYOFFICE **chrome** loaded, but Document Server **never successfully downloaded** `document.url` from Canary (WebDAV session URL in the JWT). Common with **`host.docker.internal`** on Linux + **VPN** or odd host routing.
+The ONLYOFFICE **chrome** loaded, but Document Server **never successfully downloaded** `document.url` from Canary (the short-lived document URL in the JWT). Common with **`host.docker.internal`** on Linux + **VPN** or odd host routing.
 
 The embedded editor must pass **`documentServerUrl`** (browser → Document Server, e.g. same-origin `/office-ds/`) in addition to the signed JWT; the JWT’s **`type`** should be **`embedded`** for iframe use. Legacy **`.doc`** (Word 97–2003) sometimes fails to convert — test with **`.docx`** first.
 
@@ -67,15 +67,15 @@ docker compose exec onlyoffice curl -sS --max-time 5 -o /dev/null -w "%{http_cod
 
 If **`backend:8000` fails**, fix Docker networking (same `canary` network for `backend` + `onlyoffice`), not LAN URLs in `.env`.
 
-**Strong fix when `GET /webdav` never appears:** leave **`ONLYOFFICE_APP_URL_INTERNAL` unset** (JWT uses **`http://backend:8000`**) and ensure **`docker compose exec onlyoffice curl -sS -o /dev/null -w "%{http_code}\n" http://backend:8000/health`** returns **200**. If the editor shows **invalid token** / stays blank with no `/webdav` hit, confirm the signed config uses **`editorConfig.lang`**, **`region`**, and **`location`** all set to **`en-GB`** (British English only). Recreate Document Server after changing **`ALLOW_PRIVATE_IP_ADDRESS`** so **`local.json`** is rewritten: **`docker compose up -d --force-recreate onlyoffice`**. Avoid **192.168…** in the JWT unless you have proven `curl` from `onlyoffice` succeeds.
+**Strong fix when the document download never appears in the backend log:** leave **`ONLYOFFICE_APP_URL_INTERNAL` unset** (JWT uses **`http://backend:8000`**) and ensure **`docker compose exec onlyoffice curl -sS -o /dev/null -w "%{http_code}\n" http://backend:8000/health`** returns **200**. If the editor shows **invalid token** / stays blank with no document download, confirm the signed config uses **`editorConfig.lang`**, **`region`**, and **`location`** all set to **`en-GB`** (British English only). Recreate Document Server after changing **`ALLOW_PRIVATE_IP_ADDRESS`** so **`local.json`** is rewritten: **`docker compose up -d --force-recreate onlyoffice`**. Avoid **192.168…** in the JWT unless you have proven `curl` from `onlyoffice` succeeds.
 
 **2. Watch backend logs while opening “Edit in browser”**
 
-You should see **`GET /webdav/sessions/<uuid>/…`** from the Docker network (e.g. `172.x.x.x`), not only `127.0.0.1` health checks. **No** `/webdav` line → Document Server never pulled the file.
+You should see the document download from the Docker network (e.g. `172.x.x.x`), not only `127.0.0.1` health checks. No download line means Document Server never pulled the file.
 
 **If you see `POST …/release-edit` right after `onlyoffice-config`:** something released the edit session **before** Document Server fetched `document.url` (the download token is then invalid). The frontend **defers** `POST …/release-edit` for several seconds after closing the editor, and **debounces** opening the editor so React Strict Mode does not create two sessions back-to-back.
 
-**If you see two `onlyoffice-config` lines for the same file:** the backend **reuses** the same WebDAV session when the same user already holds an active session for that file, so the second JWT still matches the same `document.url` token. (Previously each call created a new session and invalidated the previous token while ONLYOFFICE was still loading.)
+**If you see two `onlyoffice-config` lines for the same file:** the backend **reuses** the same document session when the same user already holds an active session for that file, so the second JWT still matches the same `document.url` token. (Previously each call created a new session and invalidated the previous token while ONLYOFFICE was still loading.)
 
 **3. Document Server logs**
 
@@ -92,6 +92,6 @@ If **`.docx`** opens but **`.doc`** does not, the issue may be format/conversion
 ## Flow
 
 1. User opens a Word/Excel/PowerPoint (etc.) file → frontend requests `GET /cases/{case_id}/files/{file_id}/onlyoffice-config`.
-2. Backend opens an edit session and builds a JWT editor config whose `document.url` points at `ONLYOFFICE_APP_URL_INTERNAL/webdav/sessions/{token}/…`.
+2. Backend opens an edit session and builds a JWT editor config whose `document.url` points at a short-lived download on `ONLYOFFICE_APP_URL_INTERNAL`.
 3. ONLYOFFICE loads the doc from the API, user edits in the embedded editor.
 4. On save/close, Document Server calls `POST /onlyoffice/callback?case_id=…&file_id=…` with a JWT body; Canary downloads the output URL and writes the file.

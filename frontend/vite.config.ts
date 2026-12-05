@@ -82,7 +82,7 @@ const radicaleTarget = radicaleProxyTarget()
 
 // One-line hint in `docker compose logs frontend` when debugging 502 / connection errors.
 console.log(
-  `[Canary vite] proxy: /api /webdav → ${proxyTarget} | /.well-known + CalDAV UUID paths → ${radicaleTarget} | ONLYOFFICE /office-ds + root DS paths → ${onlyofficeTarget}`,
+  `[Canary vite] proxy: /api and editor document downloads → ${proxyTarget} | /.well-known + CalDAV UUID paths → ${radicaleTarget} | ONLYOFFICE /office-ds + root DS paths → ${onlyofficeTarget}`,
 )
 
 /*

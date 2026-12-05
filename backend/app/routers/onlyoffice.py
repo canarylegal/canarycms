@@ -1,5 +1,5 @@
 """
-ONLYOFFICE Document Server callback (save). Document URL uses the same WebDAV session token as checkout.
+ONLYOFFICE Document Server callback (save). Document URL uses the same edit-session token as checkout.
 
 Canary print staging: ``downloadAs('pdf')`` and native print both yield DS URLs under ``/cache/files/…``
 or ``/printfile/…``. The backend fetches those only on the internal DS base (SSRF-safe); the SPA

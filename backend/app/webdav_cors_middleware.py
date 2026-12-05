@@ -1,5 +1,5 @@
 """
-Permissive CORS for /webdav.
+Permissive CORS for short-lived document downloads.
 
 The in-browser editor may fetch a session URL (print preview and similar) from an origin
 that is not the staff application. The main API keeps a strict allowlist for the SPA.
@@ -7,7 +7,7 @@ These URLs authenticate with the token in the path, not with cookies.
 
 Browsers reject ``Access-Control-Allow-Origin: *`` together with ``Access-Control-Allow-Credentials:
 true``. :class:`CORSMiddleware` sets credentials on responses, so we **drop** credentials for
-``/webdav`` and either echo the request ``Origin`` (when present) or use ``*``.
+these downloads and either echo the request ``Origin`` (when present) or use ``*``.
 """
 
 from __future__ import annotations

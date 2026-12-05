@@ -33,7 +33,7 @@ def _try_ipv4_peer_base(service: str, port: int) -> str | None:
 
     ONLYOFFICE Document Server (Node) often fails to fetch ``document.url`` when the JWT uses
     ``http://backend:8000`` or ``host.docker.internal`` (DNS/IPv6 quirks), so backend logs never show
-    ``GET /webdav/sessions/...``. Peers on the same Docker network can still reach the API by IPv4.
+    the document download. Peers on the same Docker network can still reach the API by IPv4.
     """
     try:
         for res in socket.getaddrinfo(service, port, socket.AF_INET, socket.SOCK_STREAM):
