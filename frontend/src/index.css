@@ -4255,6 +4255,21 @@ select {
 }
 
 /* Inner height is measured for FullCalendar (pixel height from ResizeObserver). */
+.calendarEventsBusy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.canaryCalendar--eventsBusy .fc .fc-header-toolbar {
+  pointer-events: none;
+}
+
+.canaryCalendar--eventsBusy .fc .fc-button {
+  opacity: 0.45;
+}
+
 .canaryCalendarInner {
   flex: 1;
   min-height: 0;
@@ -5344,41 +5359,48 @@ html.dark .ledgerBalanceBand--client {
   margin-left: 4px;
 }
 
-/* Fee scale editor: single-row line layout */
+/* Fee scale editor: columns stay reachable inside the card */
+.feeScaleQuoteScroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .feeScaleQuoteTable {
-  table-layout: fixed;
-  width: 100%;
+  table-layout: auto;
+  width: max-content;
+  min-width: 100%;
 }
 
 .feeScaleQuoteTable .feeScaleColType {
-  width: 14%;
-  min-width: 11rem;
+  width: 13rem;
+  min-width: 13rem;
 }
 
-/* Fixed at 2× prior 26rem cap - does not grow with panel width */
 .feeScaleQuoteTable .feeScaleColDesc {
-  width: 52rem;
-  max-width: 52rem;
+  width: 20rem;
+  min-width: 16rem;
+  max-width: none;
 }
 
 .feeScaleQuoteTable .feeScaleColAmount {
-  width: 12%;
-  min-width: 8rem;
+  width: 6.5rem;
+  min-width: 6.5rem;
 }
 
 .feeScaleQuoteTable .feeScaleColVatTreatment {
-  width: 11.75rem;
-  max-width: 11.75rem;
+  width: 11.5rem;
+  min-width: 11.5rem;
+  max-width: none;
 }
 
 .feeScaleQuoteTable .feeScaleColVat {
-  width: 8%;
-  min-width: 6rem;
+  width: 5.5rem;
+  min-width: 5.5rem;
 }
 
 .feeScaleQuoteTable .feeScaleColAct {
-  width: 8%;
-  min-width: 6rem;
+  width: 5.5rem;
+  min-width: 5.5rem;
 }
 
 .feeScaleLineCells {
@@ -5392,7 +5414,7 @@ html.dark .ledgerBalanceBand--client {
 .feeScaleLineCells .feeScaleLineName {
   flex: 1 1 auto;
   min-width: 7rem;
-  max-width: 38rem;
+  max-width: 12rem;
   width: auto;
   field-sizing: content;
 }
@@ -5420,7 +5442,7 @@ html.dark .ledgerBalanceBand--client {
 }
 
 .feeScaleQuoteTable .feeScaleVatTreatmentCol .singleSelectDropdown {
-  max-width: 11.75rem;
+  max-width: none;
 }
 
 .finAddItemRow {

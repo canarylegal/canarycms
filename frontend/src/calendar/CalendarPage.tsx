@@ -10,6 +10,7 @@ import dayGridPlugin from '@fullcalendar/daygrid'
 import timeGridPlugin from '@fullcalendar/timegrid'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiFetch } from '../api'
+import { BusyIcon } from '../BusyIcon'
 import { ConfirmModal } from '../ConfirmModal'
 import { CALENDAR_LIST_YEAR_VIEW, calendarListEventContent } from '../calendarListView'
 import {
@@ -60,7 +61,7 @@ export function CalendarPage({
     calendarsLoaded,
     selectionReady,
     setEventsLoading,
-    caldavSyncing,
+    eventsFetchBusy,
     banner,
     setBanner,
     calendars,
@@ -75,6 +76,15 @@ export function CalendarPage({
   } = useCalendarGrid({ token, me })
 
   const [busy, setBusy] = useState(false)
+  const [eventsBusyIcon, setEventsBusyIcon] = useState(false)
+  useEffect(() => {
+    if (!eventsFetchBusy) {
+      setEventsBusyIcon(false)
+      return
+    }
+    const timer = window.setTimeout(() => setEventsBusyIcon(true), 300)
+    return () => window.clearTimeout(timer)
+  }, [eventsFetchBusy])
   const [confirmDeleteEventOpen, setConfirmDeleteEventOpen] = useState(false)
   const [showManage, setShowManage] = useState(false)
   const [eventCategories, setEventCategories] = useState<CalendarCategoryOut[]>([])
@@ -537,7 +547,7 @@ export function CalendarPage({
             onClick={() => {
               void loadCalendars().then(() => refresh())
             }}
-            disabled={needCaldav}
+            disabled={needCaldav || eventsFetchBusy}
           >
             Refresh
           </button>
@@ -555,11 +565,6 @@ export function CalendarPage({
         </div>
       ) : null}
       {banner ? <div className="error" style={{ marginTop: 12 }}>{banner}</div> : null}
-      {caldavSyncing && !needCaldav ? (
-        <div className="muted" style={{ marginTop: 8, fontSize: 13 }}>
-          Syncing personal calendar events…
-        </div>
-      ) : null}
       {!needCaldav && calendars.length > 0 ? (
         <div className="card" style={{ marginTop: 12, padding: 12 }}>
           <div className="muted" style={{ marginBottom: 8, fontSize: 13 }}>
@@ -593,7 +598,8 @@ export function CalendarPage({
         </div>
       ) : null}
       <div
-        className="card canaryCalendar"
+        className={`card canaryCalendar${eventsFetchBusy ? ' canaryCalendar--eventsBusy' : ''}`}
+        aria-busy={eventsFetchBusy}
         style={{
           marginTop: 12,
           padding: 12,
@@ -604,6 +610,12 @@ export function CalendarPage({
           overflow: 'hidden',
         }}
       >
+        {eventsBusyIcon ? (
+          <div className="calendarEventsBusy">
+            <BusyIcon label="Loading events" />
+            <span>Loading events</span>
+          </div>
+        ) : null}
         <div ref={calWrapRef} className="canaryCalendarInner">
           {!calendarsLoaded && !needCaldav ? (
             <div className="muted" style={{ padding: 24, textAlign: 'center' }}>
