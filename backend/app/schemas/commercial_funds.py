@@ -1,4 +1,4 @@
-"""Pydantic schemas — commercial funds shortfall policy."""
+"""Pydantic schemas - commercial funds shortfall policy."""
 
 from __future__ import annotations
 

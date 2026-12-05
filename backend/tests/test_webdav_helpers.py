@@ -1,4 +1,4 @@
-"""Unit tests for WebDAV and desktop-edit session helpers."""
+"""Unit tests for editor download-session helpers."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ from types import SimpleNamespace
 from app.desktop_edit_session import webdav_session_hours
 from app.routers.webdav import (
     _effective_webdav_media_type,
-    _etag_matches_if_match,
     _http_range_interval,
     _redact_webdav_path,
     _session_path_matches_filename,
@@ -84,12 +83,3 @@ def test_redact_webdav_path_strips_capability_token() -> None:
     assert _redact_webdav_path("/webdav/sessions/supersecrettoken/") == "/webdav/sessions/<redacted>/"
     assert _redact_webdav_path("/webdav/sessions/supersecrettoken") == "/webdav/sessions/<redacted>"
     assert _redact_webdav_path("/other/path") == "/other/path"
-
-
-def test_etag_matches_if_match() -> None:
-    etag = '"3-1024-abcdef123456"'
-    assert _etag_matches_if_match("*", etag) is True
-    assert _etag_matches_if_match(etag, etag) is True
-    assert _etag_matches_if_match(f"W/{etag}", etag) is True
-    assert _etag_matches_if_match('"other", ' + etag, etag) is True
-    assert _etag_matches_if_match('"stale-tag"', etag) is False

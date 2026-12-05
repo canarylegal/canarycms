@@ -69,7 +69,7 @@ export default function MailPluginConnectCallbackPage() {
         <h2 style={{ margin: '0 0 8px', fontSize: 20 }}>{thunderbird ? 'Returning to Thunderbird' : `${clientLabel} connected`}</h2>
         <p className="muted" style={{ marginTop: 0 }}>
           {thunderbird ? 'Authorization succeeded. Thunderbird should open automatically. Allow your browser to open it if prompted. If nothing happens, use the button below.' :
-            `Authorization succeeded. Return to ${clientLabel} — the add-in should finish connecting automatically. You can close this browser tab.`}
+            `Authorization succeeded. Return to ${clientLabel} - the add-in should finish connecting automatically. You can close this browser tab.`}
         </p>
         {thunderbird ? <a ref={handoffLink} className="btn primary" href={handoff} rel="noreferrer">Open Thunderbird</a> : null}
       </div>

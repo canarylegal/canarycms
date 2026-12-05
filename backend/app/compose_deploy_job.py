@@ -3,7 +3,7 @@
 **Notify-only:** starting a job from the admin API is gone (``POST /admin/deploy/trigger`` → 410).
 ``try_start_compose_job`` / background runners are not a production entry point.
 
-**Intentionally retained — not accidental dead code:**
+**Intentionally retained - not accidental dead code:**
 
 - ``reconcile_compose_job_state`` / ``compose_job_disk_says_running`` still run at backend
   startup so a host that once used the GUI updater does not strand “running” job markers

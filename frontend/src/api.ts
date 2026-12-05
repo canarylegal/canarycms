@@ -12,7 +12,7 @@ export type ApiError = {
  * When unset/empty, URLs are same-origin `/api/...` so Vite (or your reverse proxy) can forward to the backend.
  * That works when you open the app by LAN IP (`http://192.168.x.x:5173`) from any device.
  *
- * Do not set VITE_API_BASE to http://127.0.0.1:8000 if you need LAN access — other machines would call
+ * Do not set VITE_API_BASE to http://127.0.0.1:8000 if you need LAN access - other machines would call
  * their own localhost and get "NetworkError when attempting to fetch resource."
  */
 function apiBasePointsToLoopback(base: string): boolean {
@@ -54,7 +54,7 @@ export function apiUrl(path: string): string {
 
 /**
  * ``apiUrl`` often returns a same-origin path (``/api/...``). Assigning that to ``window.open('about:blank').location``
- * is unreliable — resolve against the current page origin so navigation and downloads work from a fresh tab.
+ * is unreliable - resolve against the current page origin so navigation and downloads work from a fresh tab.
  */
 export function browserAbsoluteApiUrl(urlFromApiUrl: string): string {
   if (urlFromApiUrl.startsWith('http://') || urlFromApiUrl.startsWith('https://')) return urlFromApiUrl
@@ -89,7 +89,7 @@ function humanizeHtmlErrorBody(text: string, httpFallback: string, requestUrl?: 
   const titleMatch = t.match(/<title[^>]*>([^<]{0,400})<\/title>/i)
   const title = (titleMatch?.[1] ?? '')
     .replace(/\s+/g, ' ')
-    .replace(/\s*\|\s*/g, ' — ')
+    .replace(/\s*\|\s*/g, ' - ')
     .trim()
 
   const low = t.toLowerCase()
@@ -100,14 +100,14 @@ function humanizeHtmlErrorBody(text: string, httpFallback: string, requestUrl?: 
   let msg: string
   if (cloudflare) {
     msg =
-      'Cloudflare returned an HTML error page instead of the Canary API — the origin behind Cloudflare is often unreachable, crashed, timed out, or not forwarding /api to the backend (common with HTTP 502).'
+      'Cloudflare returned an HTML error page instead of the Canary API - the origin behind Cloudflare is often unreachable, crashed, timed out, or not forwarding /api to the backend (common with HTTP 502).'
     if (requestUrl) {
       msg += ` Request: ${requestUrl}.`
     }
     msg += ` (${httpFallback})`
   } else if (nginx) {
     msg =
-      'A reverse proxy returned an HTML error page instead of JSON — the upstream API may be down or misconfigured.'
+      'A reverse proxy returned an HTML error page instead of JSON - the upstream API may be down or misconfigured.'
     if (title) {
       msg += ` (${title.length > 140 ? `${title.slice(0, 140)}…` : title})`
     } else {
@@ -115,7 +115,7 @@ function humanizeHtmlErrorBody(text: string, httpFallback: string, requestUrl?: 
     }
   } else {
     msg =
-      'The API returned an HTML error page instead of JSON — a proxy or CDN likely could not reach your backend or the route is wrong.'
+      'The API returned an HTML error page instead of JSON - a proxy or CDN likely could not reach your backend or the route is wrong.'
     if (title) {
       msg += ` (${title.length > 140 ? `${title.slice(0, 140)}…` : title})`
     } else {
@@ -165,7 +165,7 @@ export const CANARY_TOKEN_HEADER = 'X-Canary-Token'
 
 /**
  * Sentinel for browser sessions authenticated only via the HttpOnly ``canary_session`` cookie.
- * Not a real JWT — never send as Bearer.
+ * Not a real JWT - never send as Bearer.
  */
 export const COOKIE_SESSION_TOKEN = 'cookie'
 
@@ -187,7 +187,7 @@ export async function apiFetch<T>(
 ): Promise<T> {
   const { token, json, timeoutMs = 120_000, signal: callerSignal, blob: asBlob, ...rest } = opts
   const headers = new Headers(rest.headers ?? {})
-  /** Starlette HTTPBearer treats ``Bearer `` with no token as *missing* auth — avoid sending that. */
+  /** Starlette HTTPBearer treats ``Bearer `` with no token as *missing* auth - avoid sending that. */
   const auth = token != null ? String(token).trim() : ''
   if (auth) applyAuthHeaders(headers, auth)
   if (json !== undefined) headers.set('Content-Type', 'application/json')
@@ -239,7 +239,7 @@ export async function apiFetch<T>(
     }
     const err: ApiError = {
       status: 0,
-      message: `Network error — could not reach the server (${resolvedUrl}). Check your connection and try again.`,
+      message: `Network error - could not reach the server (${resolvedUrl}). Check your connection and try again.`,
     }
     throw err
   } finally {
@@ -248,7 +248,7 @@ export async function apiFetch<T>(
 
   if (!res.ok) {
     if (res.status === 401) {
-      // Wrong password / 2FA on POST /auth/login also returns 401 — do not reload or we wipe the inline error.
+      // Wrong password / 2FA on POST /auth/login also returns 401 - do not reload or we wipe the inline error.
       const isLoginAttempt = path === '/auth/login' || path.endsWith('/auth/login')
       const isSessionProbe = path === '/auth/me' || path.endsWith('/auth/me')
       if (!isLoginAttempt && !isSessionProbe) {

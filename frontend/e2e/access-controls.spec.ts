@@ -23,8 +23,8 @@ test('cross-user document routes deny access, preserve data and record denials',
       ['GET', `${root}/${file.id}/oo-save-status?base_version=1`],
       ['POST', `${root}/${file.id}/oo-export-pdf`, { browser_url: 'http://onlyoffice/cache.pdf' }],
       ['POST', `${root}/${file.id}/oo-persist-download`, { browser_url: 'http://onlyoffice/cache.docx' }],
-      ['GET', `${root}/${file.id}/onlyoffice-config`], ['GET', `${root}/${file.id}/edit-session`],
-      ['POST', `${root}/${file.id}/checkout-edit`], ['POST', `${root}/${file.id}/release-edit`],
+      ['GET', `${root}/${file.id}/onlyoffice-config`],
+      ['POST', `${root}/${file.id}/release-edit`],
       ['POST', `${root}/${file.id}/discard-edit`],
       ['PATCH', `${root}/${file.id}/rename`, { original_filename: 'stolen.txt', expected_original_filename: name }],
       ['POST', `${root}/${file.id}/move`, { folder_path: '' }],
@@ -61,13 +61,13 @@ test('another authorised user cannot release an active editors pending save', as
     const { readFile } = await import('node:fs/promises')
     const response = await owner.post(`/api/cases/${id}/files`, { multipart: { upload: { name: `ownership-${Date.now()}.docx`, mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: await readFile('e2e/fixtures/workflow.docx') } } })
     const file = await response.json(); const root = `/api/cases/${id}/files/${file.id}`
-    expect((await owner.post(`${root}/checkout-edit`)).status()).toBe(201)
     const config = await (await owner.get(`${root}/onlyoffice-config`)).json()
     const arm = await owner.post(`${root}/oo-force-save?phase=arm&doc_key=${encodeURIComponent(config.document.key)}`)
     expect(arm.ok()).toBe(true)
     const { base_version, attempt_id } = await arm.json()
     expect((await other.post(`${root}/release-edit`)).status()).toBe(204)
-    expect((await (await owner.get(`${root}/edit-session`)).json()).active).toBe(true)
+    const still = await (await owner.get(`${root}/onlyoffice-config`)).json()
+    expect(still.document.key).toBe(config.document.key)
     expect((await (await owner.get(`${root}/oo-save-status?base_version=${base_version}&attempt_id=${attempt_id}`)).json()).saved).toBe(false)
     expect((await other.post(`${root}/oo-force-save?phase=arm&doc_key=ownership-test`)).status()).toBe(409)
     expect((await owner.post(`${root}/release-edit`)).status()).toBe(204)
@@ -87,16 +87,16 @@ test('revoking an allow rule invalidates existing document sessions and is audit
     const file = await uploaded.json(); const root = `/api/cases/${id}/files/${file.id}`
     expect((await owner.put(`/api/cases/${id}/access`, { data: { user_id: who.id, mode: 'allow' } })).ok()).toBe(true)
     expect((await guest.put(`/api/cases/${id}/access`, { data: { user_id: who.id, mode: 'allow' } })).status()).toBe(403)
-    const checkout = await guest.post(`${root}/checkout-edit`)
-    expect(checkout.status()).toBe(201)
-    const session = await checkout.json()
-    expect((await guest.get(session.webdav_file_url)).ok()).toBe(true)
+    const opened = await guest.get(`${root}/onlyoffice-config`)
+    expect(opened.ok()).toBe(true)
+    const fileUrl = (await opened.json()).document.url as string
+    expect((await guest.get(fileUrl)).ok()).toBe(true)
     expect((await owner.delete(`/api/cases/${id}/access/${who.id}`)).status()).toBe(204)
     expect((await guest.get(`${root}`)).status()).toBe(403)
     expect((await guest.get(`/api/cases/${id}/files/browse`)).status()).toBe(403)
     expect((await guest.get(`/api/cases/${id}/files/folder-metadata`)).status()).toBe(403)
     expect((await guest.post(`${root}/oo-force-save?phase=arm&doc_key=revoked`)).status()).toBe(403)
-    expect((await guest.get(session.webdav_file_url)).status()).toBe(404)
+    expect((await guest.get(fileUrl)).status()).toBe(404)
     const events = await (await admin.get(`/api/admin/audit-events?action_prefix=case.access.&case_id=${id}`)).json()
     expect(events.some((e: { action: string; meta: { user_id: string } }) => e.action === 'case.access.upsert' && e.meta.user_id === who.id)).toBe(true)
     expect(events.some((e: { action: string; meta: { user_id: string } }) => e.action === 'case.access.delete' && e.meta.user_id === who.id)).toBe(true)

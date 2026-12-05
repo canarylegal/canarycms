@@ -35,11 +35,11 @@ def test_portal_quote_sent_html_uses_cta_button():
     subject, body, html = portal_quote_sent(
         firm_name="Ashbourne & Finch",
         contact_name="Alex Brown",
-        quote_filename="Quote — All clients.docx",
+        quote_filename="Quote - All clients.docx",
         matter_label="Purchase of 682 Park Avenue",
         portal_url=portal_url,
     )
-    assert subject.startswith("Quote — ")
+    assert subject.startswith("Quote - ")
     assert "View your quote:" in body
     _assert_portal_html_has_cta(html, portal_url, "View your quote")
     assert "background:#F4F6F8" in html
@@ -119,10 +119,10 @@ def test_portal_staff_alerts_include_matter_deep_link():
         contact_name="Alex",
         area_label="Exchange",
         filename="Scan.pdf",
-        matter_label="000001 — Purchase",
+        matter_label="000001 - Purchase",
         matter_url=matter_url,
     )
-    assert "000001 — Purchase" in subject
+    assert "000001 - Purchase" in subject
     assert "Open matter in Canary" in html
     assert matter_url in body
     assert matter_url in html
@@ -132,7 +132,7 @@ def test_portal_staff_alerts_include_matter_deep_link():
         firm_name="Firm",
         contact_name="Alex",
         form_name="Client details",
-        matter_label="000001 — Purchase",
+        matter_label="000001 - Purchase",
         matter_url=matter_url,
     )
     assert matter_url in form_body
@@ -142,7 +142,7 @@ def test_portal_staff_alerts_include_matter_deep_link():
         firm_name="Firm",
         contact_name="Alex",
         quote_filename="Quote.docx",
-        matter_label="000001 — Purchase",
+        matter_label="000001 - Purchase",
         matter_url=matter_url,
     )
     assert matter_url in quote_body

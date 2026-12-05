@@ -86,7 +86,7 @@ def resolve_support_inbox(firm: Any | None = None) -> str:
 
 
 def env_brand_snapshot() -> dict[str, str | bool]:
-    """Env-layer defaults (no Admin overrides) — for Admin UI hints and tests."""
+    """Env-layer defaults (no Admin overrides) - for Admin UI hints and tests."""
     return {
         "product_name": product_name(),
         "vendor_url": vendor_url(),

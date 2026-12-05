@@ -810,7 +810,7 @@ export function CaseContactsEditDocForm({
       ) : null}
       <div className="muted" style={{ fontSize: 12 }}>
         <strong style={{ color: 'var(--text)', fontWeight: 600 }}>Details for this matter</strong>
-        {' — '}
+        {' - '}
         these values stay on the matter even if the firm directory differs.
         {editSnapshot.contact_id
           ? ' Tick below only if you also want to update the shared contact card.'

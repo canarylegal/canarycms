@@ -86,7 +86,7 @@ def format_audit_summary(
         if client:
             parts.append(f"({client})")
         if title:
-            parts.append(f"— {title}")
+            parts.append(f"- {title}")
         return " ".join(parts)
 
     if action == "case.update":
@@ -205,14 +205,14 @@ def format_audit_summary(
         if inv:
             parts.append(f"for {inv}")
         if desc:
-            parts.append(f"— {desc.strip('\"')}")
+            parts.append(f"- {desc.strip('\"')}")
         return " ".join(parts)
 
     if action == "ledger.approve":
         amt = format_ledger_directions(m)
         desc = _quote(m.get("description"))
         if desc:
-            return f"Approved ledger posting {amt} — {desc.strip('\"')}"
+            return f"Approved ledger posting {amt} - {desc.strip('\"')}"
         return f"Approved ledger posting {amt}"
 
     if action == "invoice.create":

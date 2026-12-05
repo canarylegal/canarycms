@@ -7,7 +7,7 @@ import io
 import logging
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
@@ -25,11 +25,32 @@ log = logging.getLogger(__name__)
 _PDF_MIME = "application/pdf"
 _OFFICE_EXTS = {".doc", ".docx", ".odt", ".rtf", ".xls", ".xlsx", ".ods", ".ppt", ".pptx", ".odp"}
 _FONTS_DIR = Path(__file__).resolve().parent / "fonts"
+_MAX_SIGNATURE_BASE64_LENGTH = 2_800_000
+_MAX_SIGNATURE_PIXELS = 4_000_000
 
 MSG_CONVERT_FOR_SIGNING = (
     "Could not convert this document for signing. Try a PDF, or check ONLYOFFICE is available."
 )
 MSG_PDF_PREPARE_FAILED = "This PDF could not be prepared for signing."
+
+
+def validate_visible_signature_png(value: Any) -> None:
+    """Validate a new signature image on the white background used by PDF stamps."""
+    if not isinstance(value, str) or len(value) > _MAX_SIGNATURE_BASE64_LENGTH:
+        raise ValueError("Invalid signature image")
+    encoded = value.strip().removeprefix("data:image/png;base64,")
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+        with Image.open(io.BytesIO(raw), formats=("PNG",)) as image:
+            if image.width * image.height > _MAX_SIGNATURE_PIXELS or getattr(image, "is_animated", False):
+                raise ValueError("Invalid signature image")
+            rgba = image.convert("RGBA")
+            on_white = Image.alpha_composite(Image.new("RGBA", rgba.size, "white"), rgba).convert("L")
+            darkest, lightest = on_white.getextrema()
+            if lightest - darkest < 24 or sum(on_white.histogram()[:232]) < 4:
+                raise ValueError("Signature image has no visible mark")
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise ValueError("Signature image must be a readable PNG with a visible mark") from exc
 
 
 def http_exception_for_pdf_snapshot_failure(exc: BaseException) -> HTTPException:
@@ -64,13 +85,13 @@ def http_exception_for_pdf_snapshot_failure(exc: BaseException) -> HTTPException
 
 
 def http_exception_for_pdf_prepare_failure(_exc: BaseException | None = None) -> HTTPException:
-    """Fill/stamp/flatten failures — never leak library messages to clients."""
+    """Fill/stamp/flatten failures - never leak library messages to clients."""
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=MSG_PDF_PREPARE_FAILED)
 
 
 @dataclass
 class PdfStamp:
-    """Stamp placement: percentages are from the top-left of the page (0–100)."""
+    """Stamp placement: percentages from the displayed page's top-left (0–100)."""
 
     page: int  # 1-based
     x_pct: float
@@ -143,10 +164,6 @@ def _load_font(size: int) -> ImageFont.ImageFont:
     return _truetype(size, "DejaVuSans.ttf")
 
 
-def _load_bold_font(size: int) -> ImageFont.ImageFont:
-    return _truetype(size, "DejaVuSans-Bold.ttf", "DejaVuSans.ttf")
-
-
 def _load_script_font(size: int, file_name: str | None = None) -> ImageFont.ImageFont:
     names: tuple[str, ...]
     if file_name:
@@ -183,36 +200,32 @@ def _fit_text_font(
     return font
 
 
-def _render_text_png(text: str, *, width: int, height: int, align: str = "center") -> bytes:
-    """Standard (non-script) field text — printed name, date, etc."""
-    width = max(32, width)
-    height = max(16, height)
-    scale = 3
-    iw, ih = width * scale, height * scale
-    img = Image.new("RGBA", (iw, ih), (255, 255, 255, 0))
-    draw = ImageDraw.Draw(img)
-    pad_x, pad_y = 4 * scale, 2 * scale
-    font = _fit_text_font(
-        draw,
-        text,
-        max_width=iw - pad_x * 2,
-        max_height=ih - pad_y * 2,
-        load_font=_load_font,
-        start_size=max(12 * scale, min(ih - pad_y * 2, 42 * scale)),
-        min_size=9 * scale,
-    )
-    bbox = draw.textbbox((0, 0), text, font=font)
-    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    if align == "left":
-        x = pad_x - bbox[0]
-    else:
-        x = max(pad_x, (iw - tw) // 2 - bbox[0])
-    y = max(pad_y, (ih - th) // 2 - bbox[1])
-    draw.text((x, y), text, fill=(15, 23, 42, 255), font=font)
-    img = img.resize((width, height), Image.Resampling.LANCZOS)
+def _render_text_ink_png(text: str, font: ImageFont.ImageFont) -> bytes:
+    # Allocate to the measured text, not the field. Even a name that cannot fit
+    # at the minimum font size can then be scaled down without losing glyphs.
+    left, top, right, bottom = ImageDraw.Draw(Image.new("L", (1, 1))).textbbox((0, 0), text, font=font)
+    img = Image.new("RGBA", (max(1, right - left), max(1, bottom - top)))
+    ImageDraw.Draw(img).text((-left, -top), text, fill=(15, 23, 42, 255), font=font)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
+
+
+def _render_text_png(text: str, *, width: int, height: int) -> bytes:
+    """Standard (non-script) field text - printed name, date, etc."""
+    scale = 3
+    max_width = (max(32, width) - 8) * scale
+    max_height = (max(16, height) - 4) * scale
+    font = _fit_text_font(
+        ImageDraw.Draw(Image.new("L", (1, 1))),
+        text,
+        max_width=max_width,
+        max_height=max_height,
+        load_font=_load_font,
+        start_size=max(12 * scale, min(max_height, 42 * scale)),
+        min_size=9 * scale,
+    )
+    return _render_text_ink_png(text, font)
 
 
 def _render_signature_script_png(
@@ -223,37 +236,23 @@ def _render_signature_script_png(
     font_file: str | None = None,
 ) -> bytes:
     """DocuSign-style typed signature: name in a script font on a transparent PNG."""
-    width = max(64, width)
-    height = max(32, height)
     scale = 2
-    iw, ih = width * scale, height * scale
-    img = Image.new("RGBA", (iw, ih), (255, 255, 255, 0))
-    draw = ImageDraw.Draw(img)
-    pad_x, pad_y = 8 * scale, 4 * scale
+    max_width = (max(64, width) - 16) * scale
+    max_height = (max(32, height) - 8) * scale
 
     def load(size: int) -> ImageFont.ImageFont:
         return _load_script_font(size, font_file)
 
     font = _fit_text_font(
-        draw,
+        ImageDraw.Draw(Image.new("L", (1, 1))),
         text,
-        max_width=iw - pad_x * 2,
-        max_height=ih - pad_y * 2,
+        max_width=max_width,
+        max_height=max_height,
         load_font=load,
-        start_size=max(24 * scale, min(ih - pad_y * 2, 96 * scale)),
+        start_size=max(24 * scale, min(max_height, 96 * scale)),
         min_size=14 * scale,
     )
-    bbox = draw.textbbox((0, 0), text, font=font)
-    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    # Left-align with modest padding; sit slightly above the bottom so signature lines remain visible.
-    x = pad_x - bbox[0]
-    y = max(pad_y, ih - pad_y - th - bbox[1])
-    draw.text((x, y), text, fill=(15, 23, 42, 255), font=font)
-    if scale > 1:
-        img = img.resize((width, height), Image.Resampling.LANCZOS)
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
+    return _render_text_ink_png(text, font)
 
 
 def _render_checkbox_png(*, width: int, height: int, checked: bool) -> bytes:
@@ -286,126 +285,151 @@ def _render_checkbox_png(*, width: int, height: int, checked: bool) -> bytes:
     return buf.getvalue()
 
 
-def _png_to_stamp_pdf(
-    png_bytes: bytes,
-    width_pt: float,
-    height_pt: float,
-    *,
-    dpi: int = 144,
-    align: str = "left",
-) -> bytes:
-    """Build a one-page PDF containing the PNG fitted into the box (contain, no stretch)."""
-    pil = Image.open(io.BytesIO(png_bytes)).convert("RGBA")
-    tw = max(8, int(width_pt * dpi / 72))
-    th = max(8, int(height_pt * dpi / 72))
-    # Letterbox into the field so handwriting is not horizontally stretched.
-    src_w, src_h = pil.size
-    if src_w < 1 or src_h < 1:
-        src_w, src_h = 1, 1
-    # Left padding + extra bottom inset so printed signature lines stay visible.
-    pad_x = max(2, tw // 28)
-    pad_top = max(2, th // 20)
-    pad_bottom = max(3, th // 5)
-    avail_w = max(1, tw - pad_x * 2)
-    avail_h = max(1, th - pad_top - pad_bottom)
-    scale = min(avail_w / src_w, avail_h / src_h)
-    nw = max(1, int(src_w * scale))
-    nh = max(1, int(src_h * scale))
-    if (nw, nh) != (src_w, src_h):
-        pil = pil.resize((nw, nh), Image.Resampling.LANCZOS)
-    canvas = Image.new("RGBA", (tw, th), (255, 255, 255, 0))
-    if align == "center":
-        ox = (tw - nw) // 2
-        oy = pad_top + (avail_h - nh) // 2
-    else:
-        ox = pad_x
-        # Sit above the field baseline / underline rather than covering it.
-        oy = max(pad_top, th - pad_bottom - nh)
-    canvas.paste(pil, (ox, oy), pil)
-    bg = Image.new("RGB", (tw, th), (255, 255, 255))
-    bg.paste(canvas, (0, 0), canvas)
+def _stamp_page_view(page: pikepdf.Page) -> tuple[float, float, float, float]:
+    # PDF.js uses the intersection of CropBox and MediaBox, falling back to
+    # MediaBox when the intersection is empty. Rectangles can be reversed.
+    def normalized(box: pikepdf.Array) -> tuple[float, float, float, float]:
+        x0, y0, x1, y1 = map(float, box)
+        return min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)
 
-    pdf = pikepdf.Pdf.new()
-    page = pdf.add_blank_page(page_size=(width_pt, height_pt))
-    raw = bg.tobytes()
-    image = pikepdf.Stream(
-        pdf,
-        raw,
-        {
-            "/Type": pikepdf.Name.XObject,
-            "/Subtype": pikepdf.Name.Image,
-            "/Width": tw,
-            "/Height": th,
-            "/ColorSpace": pikepdf.Name.DeviceRGB,
-            "/BitsPerComponent": 8,
-        },
-    )
-    resources = page.get("/Resources", None)
-    if resources is None:
-        resources = pikepdf.Dictionary({})
-        page["/Resources"] = resources
-    xobjects = resources.get("/XObject", None)
-    if xobjects is None:
-        xobjects = pikepdf.Dictionary({})
-        resources["/XObject"] = xobjects
-    xobjects["/Im0"] = image
-    content = f"q {width_pt:.4f} 0 0 {height_pt:.4f} 0 0 cm /Im0 Do Q\n"
-    page.contents_add(pikepdf.Stream(pdf, content.encode("ascii")))
-
-    out = io.BytesIO()
-    pdf.save(out)
-    return out.getvalue()
+    ml, mb, mr, mt = normalized(page.mediabox)
+    cl, cb, cr, ct = normalized(page.cropbox)
+    l, b, r, t = max(ml, cl), max(mb, cb), min(mr, cr), min(mt, ct)
+    return (l, b, r, t) if l < r and b < t else (ml, mb, mr, mt)
 
 
-def stamp_signed_pdf(pdf_bytes: bytes, stamps: list[PdfStamp]) -> bytes:
-    """Overlay PNG/text stamps onto a PDF. Coordinates are top-left percentages."""
+def _stamp_alpha_ink(png_bytes: bytes) -> Image.Image | None:
+    with Image.open(io.BytesIO(png_bytes)) as source:
+        image = source.convert("RGBA")
+    bounds = image.getchannel("A").getbbox()
+    # Do not infer transparency from white pixels in older opaque captures.
+    if bounds == (0, 0, image.width, image.height):
+        return image
+    return image.crop(bounds) if bounds is not None else None
+
+
+def _stamp_image_xobject(pdf: pikepdf.Pdf, ink: Image.Image) -> pikepdf.Stream:
+    width, height = ink.size
+    image_attrs = {
+        "/Type": pikepdf.Name.XObject,
+        "/Subtype": pikepdf.Name.Image,
+        "/Width": width,
+        "/Height": height,
+        "/BitsPerComponent": 8,
+    }
+    image = pikepdf.Stream(pdf, ink.convert("RGB").tobytes(), image_attrs | {
+        "/ColorSpace": pikepdf.Name.DeviceRGB,
+    })
+    alpha = ink.getchannel("A")
+    if alpha.getextrema() != (255, 255):
+        image["/SMask"] = pikepdf.Stream(pdf, alpha.tobytes(), image_attrs | {
+            "/ColorSpace": pikepdf.Name.DeviceGray,
+        })
+    return image
+
+
+def _stamp_view_to_pdf_matrix(
+    view: tuple[float, float, float, float],
+    rotation: int,
+    x: float,
+    y_bottom: float,
+    width: float,
+    height: float,
+) -> tuple[float, float, float, float, float, float]:
+    """Map the unit image square to PDF space from top-left view coordinates."""
+    l, b, r, t = view
+    if rotation == 90:
+        return (0, width, -height, 0, l + y_bottom, b + x)
+    if rotation == 180:
+        return (-width, 0, 0, -height, r - x, b + y_bottom)
+    if rotation == 270:
+        return (0, -width, height, 0, r - y_bottom, t - x)
+    return (width, 0, 0, height, l + x, t - y_bottom)
+
+
+def stamp_signed_pdf(pdf_bytes: bytes, stamps: list[PdfStamp], *, require_all: bool = False) -> bytes:
+    """Overlay PNG/text stamps in the displayed PDF.js viewport's percentages."""
     if not stamps:
         return pdf_bytes
 
     with pikepdf.open(io.BytesIO(pdf_bytes)) as pdf:
+        stamped_pages: set[int] = set()
+        has_soft_mask = False
         for stamp in stamps:
-            page_idx = max(1, int(stamp.page)) - 1
+            page_idx = int(stamp.page) - 1
             if page_idx < 0 or page_idx >= len(pdf.pages):
+                if require_all:
+                    raise ValueError(f"Signature field page {stamp.page} is not in the document")
                 log.warning("Canary Sign stamp skipped: page %s out of range", stamp.page)
                 continue
             page = pdf.pages[page_idx]
-            mediabox = page.mediabox
-            page_w = float(mediabox[2] - mediabox[0])
-            page_h = float(mediabox[3] - mediabox[1])
-            if page_w <= 0 or page_h <= 0:
-                continue
-
-            w = max(1.0, page_w * (float(stamp.w_pct) / 100.0))
-            h = max(1.0, page_h * (float(stamp.h_pct) / 100.0))
-            x = float(mediabox[0]) + page_w * (float(stamp.x_pct) / 100.0)
-            y_top = page_h * (float(stamp.y_pct) / 100.0)
-            y = float(mediabox[1]) + page_h - y_top - h
-
-            png = stamp.png_bytes
-            if png is None and stamp.text is not None:
-                # Render at high pixel density so text scales cleanly into the field box
-                px_w = max(120, int(w * 4))
-                px_h = max(40, int(h * 4))
-                if stamp.style == "signature":
-                    png = _render_signature_script_png(stamp.text, width=px_w, height=px_h)
-                else:
-                    png = _render_text_png(stamp.text, width=px_w, height=px_h)
-            if not png:
-                continue
-
             try:
-                stamp_pdf_bytes = _png_to_stamp_pdf(png, w, h, dpi=216, align="left")
-                with pikepdf.open(io.BytesIO(stamp_pdf_bytes)) as stamp_pdf:
-                    page.add_overlay(
-                        stamp_pdf.pages[0],
-                        rect=pikepdf.Rectangle(x, y, x + w, y + h),
-                    )
+                view = _stamp_page_view(page)
+                l, b, r, t = view
+                # pikepdf resolves inherited page attributes when opening the PDF.
+                rotation = int(page.get("/Rotate", 0)) % 360
+                page_w, page_h = (t - b, r - l) if rotation in (90, 270) else (r - l, t - b)
+                unit = float(page.get("/UserUnit", 1))
+                if not isfinite(unit) or unit <= 0:
+                    unit = 1.0
+                x = page_w * (float(stamp.x_pct) / 100.0)
+                y = page_h * (float(stamp.y_pct) / 100.0)
+                w = page_w * (float(stamp.w_pct) / 100.0)
+                h = page_h * (float(stamp.h_pct) / 100.0)
+                if not all(map(isfinite, (x, y, w, h))) or w <= 0 or h <= 0:
+                    if require_all:
+                        raise ValueError("Invalid signature field position")
+                    continue
+
+                png = stamp.png_bytes
+                if png is None and stamp.text is not None:
+                    # Render at high pixel density, independently of final placement.
+                    px_w, px_h = max(120, int(w * unit * 4)), max(40, int(h * unit * 4))
+                    render = _render_signature_script_png if stamp.style == "signature" else _render_text_png
+                    png = render(stamp.text, width=px_w, height=px_h)
+                ink = _stamp_alpha_ink(png) if png else None
+                if ink is None:
+                    if require_all:
+                        raise ValueError("Signature field has no visible mark")
+                    continue
+
+                # Keep the left and bottom anchor even for width-limited marks
+                # such as wide signatures. Relax the minimum insets proportionally
+                # when they would otherwise take up over half a very small field.
+                side = min(max(w / 28, (2 / 3) / unit), w / 4)
+                top, bottom = max(h * 0.05, (2 / 3) / unit), max(h * 0.20, 1 / unit)
+                vertical_inset_scale = min(1.0, h / (2 * (top + bottom)))
+                top *= vertical_inset_scale
+                bottom *= vertical_inset_scale
+                scale = min((w - 2 * side) / ink.width, (h - top - bottom) / ink.height)
+                matrix = _stamp_view_to_pdf_matrix(
+                    view, rotation, x + side, y + h - bottom, ink.width * scale, ink.height * scale
+                )
+                image = _stamp_image_xobject(pdf, ink)
+                name = page.add_resource(image, pikepdf.Name.XObject, prefix="CanaryStamp")
+                if page_idx not in stamped_pages:
+                    # The source content can leave a CTM, clip or graphics state
+                    # active. Isolate it once before adding any stamps.
+                    page.contents_add(b"q\n", prepend=True)
+                    page.contents_add(b"\nQ\n")
+                    stamped_pages.add(page_idx)
+                operands = " ".join(f"{n:.8f}" for n in matrix)
+                page.contents_add(f"q {operands} cm {name} Do Q\n".encode("ascii"))
+                has_soft_mask |= "/SMask" in image
             except Exception:
+                if require_all:
+                    raise
                 log.exception("Canary Sign stamp failed on page %s", stamp.page)
                 continue
 
+        if not stamped_pages:
+            return pdf_bytes
+        # Some readers stop at empty streams in a /Contents array, including
+        # the empty stream that can be present in a newly added blank page.
+        for page_idx in stamped_pages:
+            pdf.pages[page_idx].contents_coalesce()
         out = io.BytesIO()
-        pdf.save(out)
+        pdf.save(out, min_version="1.4" if has_soft_mask else "")
         return out.getvalue()
 
 
@@ -463,182 +487,6 @@ def stamp_from_field_value(
     return PdfStamp(page=page, x_pct=x_pct, y_pct=y_pct, w_pct=w_pct, h_pct=h_pct, text=text)
 
 
-def _format_dt(value: datetime | str | None) -> str:
-    if value is None:
-        return "—"
-    dt: datetime | None
-    if isinstance(value, datetime):
-        dt = value
-    else:
-        raw = str(value).strip()
-        if not raw:
-            return "—"
-        try:
-            dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-        except ValueError:
-            return raw[:19].replace("T", " ")
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    dt = dt.astimezone(timezone.utc).replace(microsecond=0)
-    return dt.strftime("%d %B %Y, %H:%M UTC")
-
-
-def _summarise_user_agent(ua: str | None) -> str | None:
-    text = (ua or "").strip()
-    if not text:
-        return None
-    browser = "Browser"
-    if "Edg/" in text:
-        browser = "Edge"
-    elif "Chrome/" in text and "Chromium" not in text:
-        browser = "Chrome"
-    elif "Firefox/" in text:
-        browser = "Firefox"
-    elif "Safari/" in text and "Chrome/" not in text:
-        browser = "Safari"
-    device = "desktop"
-    if "Android" in text:
-        device = "Android"
-    elif "iPhone" in text or "iPad" in text:
-        device = "iOS"
-    elif "Mobile" in text:
-        device = "mobile"
-    elif "Windows" in text:
-        device = "Windows"
-    elif "Macintosh" in text:
-        device = "macOS"
-    elif "Linux" in text:
-        device = "Linux"
-    return f"{browser} on {device}"
-
-
-def _wrap_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_width: int) -> list[str]:
-    words = re.split(r"(\s+)", text)
-    lines: list[str] = []
-    current = ""
-    for part in words:
-        trial = current + part
-        bbox = draw.textbbox((0, 0), trial, font=font)
-        if bbox[2] - bbox[0] <= max_width or not current.strip():
-            current = trial
-            continue
-        lines.append(current.rstrip())
-        current = part.lstrip()
-    if current.strip():
-        lines.append(current.rstrip())
-    return lines or [""]
-
-
-def build_audit_certificate_pdf(
-    *,
-    subject: str,
-    matter_label: str,
-    signers: list[dict[str, Any]],
-    completed_at: datetime | None,
-    request_id: str,
-) -> bytes:
-    """Polished A4 certificate rendered at print DPI with bundled fonts."""
-    # A4 at 200 DPI for crisp print/screen viewing
-    dpi = 200
-    width = int(210 / 25.4 * dpi)
-    height = int(297 / 25.4 * dpi)
-    margin = int(18 / 25.4 * dpi)
-    content_w = width - margin * 2
-
-    img = Image.new("RGB", (width, height), (255, 255, 255))
-    draw = ImageDraw.Draw(img)
-
-    brand = (8, 145, 178)  # canary cyan
-    ink = (15, 23, 42)
-    muted = (100, 116, 139)
-    rule = (226, 232, 240)
-
-    # Top brand bar
-    bar_h = int(8 / 25.4 * dpi)
-    draw.rectangle([0, 0, width, bar_h], fill=brand)
-
-    title_font = _load_bold_font(int(22 / 72 * dpi))
-    h2_font = _load_bold_font(int(13 / 72 * dpi))
-    body_font = _load_font(int(11 / 72 * dpi))
-    small_font = _load_font(int(9.5 / 72 * dpi))
-    label_font = _load_bold_font(int(9.5 / 72 * dpi))
-
-    y = margin + bar_h
-    draw.text((margin, y), "Canary Sign", fill=brand, font=h2_font)
-    y += int(18 / 72 * dpi)
-    draw.text((margin, y), "Certificate of Completion", fill=ink, font=title_font)
-    y += int(34 / 72 * dpi)
-    draw.line([(margin, y), (width - margin, y)], fill=rule, width=2)
-    y += int(16 / 72 * dpi)
-
-    meta = [
-        ("Document", (subject or "Untitled").strip() or "Untitled"),
-        ("Matter", (matter_label or "—").strip() or "—"),
-        ("Request ID", request_id),
-        ("Completed", _format_dt(completed_at)),
-    ]
-    for label, value in meta:
-        draw.text((margin, y), label.upper(), fill=muted, font=label_font)
-        y += int(14 / 72 * dpi)
-        for line in _wrap_text(draw, value, body_font, content_w):
-            draw.text((margin, y), line, fill=ink, font=body_font)
-            y += int(16 / 72 * dpi)
-        y += int(8 / 72 * dpi)
-
-    y += int(4 / 72 * dpi)
-    draw.rectangle([margin, y, width - margin, y + int(52 / 72 * dpi)], fill=(248, 250, 252))
-    note_y = y + int(12 / 72 * dpi)
-    for line in _wrap_text(
-        draw,
-        "England & Wales electronic signature record. This is not a deed execution certificate.",
-        small_font,
-        content_w - int(16 / 72 * dpi),
-    ):
-        draw.text((margin + int(10 / 72 * dpi), note_y), line, fill=muted, font=small_font)
-        note_y += int(14 / 72 * dpi)
-    y += int(64 / 72 * dpi)
-
-    draw.text((margin, y), "Signers", fill=ink, font=h2_font)
-    y += int(22 / 72 * dpi)
-
-    for idx, s in enumerate(signers, start=1):
-        name = (s.get("name") or "Signer").strip() or "Signer"
-        email = (s.get("email") or "").strip()
-        signed_at = _format_dt(s.get("signed_at"))
-        ip = (s.get("ip") or "—").strip() or "—"
-        ua_summary = _summarise_user_agent(s.get("user_agent"))
-
-        box_top = y
-        box_pad = int(12 / 72 * dpi)
-        inner_x = margin + box_pad
-        inner_w = content_w - box_pad * 2
-
-        draw.text((inner_x, y + box_pad), f"{idx}. {name}", fill=ink, font=_load_bold_font(int(12 / 72 * dpi)))
-        line_y = y + box_pad + int(18 / 72 * dpi)
-        if email:
-            draw.text((inner_x, line_y), email, fill=muted, font=small_font)
-            line_y += int(14 / 72 * dpi)
-        draw.text((inner_x, line_y), f"Signed: {signed_at}", fill=ink, font=body_font)
-        line_y += int(16 / 72 * dpi)
-        draw.text((inner_x, line_y), f"IP address: {ip}", fill=ink, font=body_font)
-        line_y += int(16 / 72 * dpi)
-        if ua_summary:
-            draw.text((inner_x, line_y), f"Device: {ua_summary}", fill=ink, font=body_font)
-            line_y += int(16 / 72 * dpi)
-        line_y += box_pad
-        draw.rectangle([margin, box_top, width - margin, line_y], outline=rule, width=2)
-        y = line_y + int(12 / 72 * dpi)
-
-    footer = "Generated by Canary Sign"
-    fb = draw.textbbox((0, 0), footer, font=small_font)
-    draw.text(((width - (fb[2] - fb[0])) // 2, height - margin), footer, fill=muted, font=small_font)
-
-    png_buf = io.BytesIO()
-    img.save(png_buf, format="PNG", optimize=True)
-    # Page size in points (A4)
-    return _png_to_stamp_pdf(png_buf.getvalue(), 595.27, 841.89, dpi=dpi)
-
-
 def pdf_has_acroform(pdf_bytes: bytes) -> bool:
     try:
         with pikepdf.open(io.BytesIO(pdf_bytes)) as pdf:
@@ -653,7 +501,7 @@ def _annot_on_state(annot_obj: Any) -> str:
         ap = annot_obj.get("/AP")
         n = ap.get("/N") if ap is not None else None
         # Button on-states live in a /N *dictionary*. A stream /N is a single appearance
-        # (typical for text widgets) — do not treat stream keys like /Length as states.
+        # (typical for text widgets) - do not treat stream keys like /Length as states.
         if n is None or not isinstance(n, pikepdf.Dictionary):
             return ""
         for key in n.keys():
@@ -1279,7 +1127,7 @@ def fill_acroform(
     When ``flatten`` is True, widgets are burned into page content (Canary Sign).
     When False, fields stay editable (e.g. Law Society protocol forms after compose prefill).
 
-    Button groups (Included / Excluded / None) are set via /V + kid /AS — pikepdf's
+    Button groups (Included / Excluded / None) are set via /V + kid /AS - pikepdf's
     ``CheckboxField.checked`` fails when the parent has no /AP (common on Law Society forms).
     """
     responses = responses or {}
@@ -1370,11 +1218,11 @@ def fill_acroform(
                 except Exception:
                     pass
 
-        # Appearance generation can reset kid /AS on multi-state Btn groups — re-apply.
+        # Appearance generation can reset kid /AS on multi-state Btn groups - re-apply.
         for field_obj, raw in button_writes:
             _set_button_field_value(field_obj, raw)
 
-        # pikepdf's default generator draws multiline/comb as a single Tj — replace those.
+        # pikepdf's default generator draws multiline/comb as a single Tj - replace those.
         try:
             _improve_text_field_appearances(pdf, field_objs, responses)
         except Exception:

@@ -121,7 +121,7 @@ def evaluate_commercial_package_status(*, force: bool = False) -> CommercialPack
     from app.commercial_runtime import commercial_loaded
 
     if not force and _STATUS_CACHE is not None:
-        # ``loaded`` flips after router registration — refresh that field only.
+        # ``loaded`` flips after router registration - refresh that field only.
         cached = _STATUS_CACHE
         loaded_now = commercial_loaded()
         if cached.loaded == loaded_now:
@@ -159,7 +159,7 @@ def evaluate_commercial_package_status(*, force: bool = False) -> CommercialPack
                 requires_canary=None,
                 canary_version=canary_ver,
                 message="Commercial package incompatible",
-                detail="canary-commercial.json missing — commercial features disabled.",
+                detail="canary-commercial.json missing - commercial features disabled.",
                 mounts=[],
                 products=[],
                 loaded=False,

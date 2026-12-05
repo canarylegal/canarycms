@@ -27,7 +27,7 @@ test('allocation retry after a lost response pays once without changing the dial
   await page.locator('button.accHead').filter({ hasText: 'Accounts' }).click()
   await page.getByRole('button', { name: 'Open accounts', exact: true }).click()
   await page.getByRole('row').filter({ hasText: inv.invoice_number }).getByRole('button', { name: 'Allocate', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: `Allocate — ${inv.invoice_number}` })
+  const dialog = page.getByRole('dialog', { name: `Allocate - ${inv.invoice_number}` })
   await dialog.getByLabel('Ledger pair id').fill(pair)
   const keys: string[] = []
   await page.route(`**/invoices/${inv.id}/allocations`, async route => {

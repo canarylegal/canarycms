@@ -1,4 +1,4 @@
-"""SQLAlchemy models — case_matter domain."""
+"""SQLAlchemy models - case_matter domain."""
 from __future__ import annotations
 
 import enum
@@ -99,6 +99,7 @@ class Case(Base):
         Index('ix_case_menu_created', 'created_at', 'id'),
         Index('ix_case_menu_status', 'status', 'created_at', 'id'),
         Index('ix_case_menu_fee_earner', 'fee_earner_user_id', 'created_at', 'id'),
+        UniqueConstraint("created_by", "creation_key", name="uq_case_creation_key"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -125,6 +126,8 @@ class Case(Base):
     matter_head_type_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     matter_sub_type_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("user.id"), nullable=False)
+    creation_key: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    creation_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     is_locked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     lock_mode: Mapped[CaseLockMode] = mapped_column(
         Enum(CaseLockMode, name="case_lock_mode"),

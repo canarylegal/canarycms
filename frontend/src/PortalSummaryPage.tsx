@@ -72,7 +72,7 @@ function rowKey(r: PortalSummaryRowOut): string {
 }
 
 function formatWhen(iso: string | null | undefined): string {
-  if (!iso) return '—'
+  if (!iso) return '-'
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString()
 }
@@ -528,11 +528,11 @@ export function PortalSummaryPage({
                   <div className="td">
                     <span className={kindBadgeClass(r.kind)}>{kindLabel(r.kind)}</span>
                   </div>
-                  <div className="td">{r.case_number || '—'}</div>
+                  <div className="td">{r.case_number || '-'}</div>
                   <div className="td" title={r.title || undefined}>
                     {r.title}
                   </div>
-                  <div className="td">{r.contact_or_recipients || '—'}</div>
+                  <div className="td">{r.contact_or_recipients || '-'}</div>
                   <div className="td">{r.status}</div>
                   <div className="td">{formatWhen(r.created_at)}</div>
                 </button>

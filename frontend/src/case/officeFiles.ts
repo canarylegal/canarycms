@@ -14,7 +14,7 @@ export function isEmlLikeUploadFile(file: File): boolean {
   )
 }
 
-/** E-mail stored as .eml / RFC822 — must match backend ``_row_is_eml_like``. */
+/** E-mail stored as .eml / RFC822 - must match backend ``_row_is_eml_like``. */
 export function isEmlLikeFileSummary(f: FileSummary): boolean {
   if ((f.outlook_graph_message_id || '').trim() || (f.outlook_web_link || '').trim()) return true
   const name = (f.original_filename || '').toLowerCase()

@@ -48,7 +48,6 @@ Operational guides live under **[docs/](docs/)**:
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production setup: DNS, TLS, reverse proxy, WAF, bootstrap, mail add-ons, go-live |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Docker dev: 502 errors, LAN access, firewall |
 | [docs/ONLYOFFICE_BROWSER_EDIT.md](docs/ONLYOFFICE_BROWSER_EDIT.md) | In-browser editing (ONLYOFFICE) |
-| [docs/WEBDAV_DESKTOP_EDIT.md](docs/WEBDAV_DESKTOP_EDIT.md) | Desktop editing via WebDAV |
 | [docs/TESTING.md](docs/TESTING.md) | Unit tests, portal smoke (`make smoke-portal`), CI |
 | [docs/FIRM_PACKAGE.md](docs/FIRM_PACKAGE.md) | Attach a private firm package (precedents, portal forms, assets) |
 | [`.env.proprietary.example`](.env.proprietary.example) | White-label / fork brand profile (`CANARY_BRAND_*`) |

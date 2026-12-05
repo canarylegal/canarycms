@@ -12,7 +12,7 @@ export type SendQuoteViaPortalModalProps = {
   caseId: string
   fileId: string
   fileName?: string
-  /** @deprecated Folder path no longer gates quote send — kept for call-site compatibility. */
+  /** @deprecated Folder path no longer gates quote send - kept for call-site compatibility. */
   folderPath?: string
   preferredContactId?: string | null
   open: boolean
@@ -129,7 +129,7 @@ export function SendQuoteViaPortalModal({
       const msg = out.email_sent
         ? out.portal_pdf_generated
           ? `Quote sent to ${out.contact_name} via portal with a mobile-friendly PDF preview.`
-          : `Quote sent to ${out.contact_name} via portal, but the PDF preview could not be generated — the client can still download the original file.`
+          : `Quote sent to ${out.contact_name} via portal, but the PDF preview could not be generated - the client can still download the original file.`
         : `Quote queued for ${out.contact_name}; e-mail was not sent${out.email_skip_reason ? `: ${out.email_skip_reason}` : '.'}`
       setNotice(msg)
       onSent?.()
@@ -148,7 +148,7 @@ export function SendQuoteViaPortalModal({
 
   if (!open) return null
 
-  const title = fileName?.trim() ? `Send quote via portal — ${fileName.trim()}` : 'Send quote via portal'
+  const title = fileName?.trim() ? `Send quote via portal - ${fileName.trim()}` : 'Send quote via portal'
 
   return (
     <div className="modalOverlay" role="dialog" aria-modal="true" onClick={() => !busy && onClose()}>

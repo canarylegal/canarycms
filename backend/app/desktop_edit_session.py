@@ -1,4 +1,4 @@
-"""Shared checkout for WebDAV desktop edit and ONLYOFFICE browser editor."""
+"""Edit-session lease for in-browser ONLYOFFICE (download URL plus callback save)."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def active_edit_sessions_for_files(db: Session, file_ids: list[uuid.UUID]) -> li
 
 
 def raise_if_files_checked_out(db: Session, file_ids: list[uuid.UUID], *, action: str = "change") -> None:
-    """Reject rename/move/delete when any of the files has an active desktop/OO edit session (CL-06)."""
+    """Reject rename/move/delete when any of the files has an active editor session (CL-06)."""
     active = active_edit_sessions_for_files(db, file_ids)
     if not active:
         return
@@ -58,8 +58,8 @@ def raise_if_files_checked_out(db: Session, file_ids: list[uuid.UUID], *, action
         status_code=status.HTTP_409_CONFLICT,
         detail={
             "message": (
-                f"This file is checked out for editing by {locked_name}. "
-                f"Stop desktop or browser editing before you {action} it."
+                f"This file is open for editing by {locked_name}. "
+                f"Close the editor before you {action} it."
             ),
             "locked_by": locked_name,
         },

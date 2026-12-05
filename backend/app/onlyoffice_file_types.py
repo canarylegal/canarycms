@@ -9,7 +9,7 @@ from app.feature_flags import onlyoffice_pdf_editor_types, open_pdf_in_onlyoffic
 
 log = logging.getLogger(__name__)
 
-# document.permissions: keep booleans only — nested commentGroups/reviewGroups shapes have caused
+# document.permissions: keep booleans only - nested commentGroups/reviewGroups shapes have caused
 # "token not correctly formed" / blank editor on some Document Server versions.
 _ONLYOFFICE_DOC_PERMISSIONS: dict[str, bool] = {
     "comment": True,
@@ -59,7 +59,7 @@ def _correct_file_type(file_type: str, abs_path: Path) -> str:
         with abs_path.open("rb") as fh:
             magic = fh.read(4)
         if magic == _ZIP_MAGIC:
-            log.info("_correct_file_type: %s is ZIP/OOXML — using fileType %r instead of %r", abs_path.name, new_type, file_type)
+            log.info("_correct_file_type: %s is ZIP/OOXML - using fileType %r instead of %r", abs_path.name, new_type, file_type)
             return new_type
     except OSError:
         pass

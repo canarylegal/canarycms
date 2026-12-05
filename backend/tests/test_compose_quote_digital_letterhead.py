@@ -33,7 +33,7 @@ def test_compose_quote_applies_digital_letterhead_when_configured(db, document_c
     case = document_compose_fixture.case
 
     body = ComposeQuoteIn(
-        original_filename="Quote — Test.docx",
+        original_filename="Quote - Test.docx",
         folder="",
         quote_lines=[
             ComposeQuoteLineIn(name="Fee", line_kind="item", amount_pence=10000, is_bold=False),

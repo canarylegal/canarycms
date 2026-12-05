@@ -38,7 +38,7 @@ class ContactCreate(BaseModel):
         return self
 
 class ContactUpdate(BaseModel):
-    """PATCH `/contacts/{id}` — partial body; organisation trading-name rules enforced after merge in the router."""
+    """PATCH `/contacts/{id}` - partial body; organisation trading-name rules enforced after merge in the router."""
 
     type: ContactType | None = None
     name: str | None = Field(default=None, min_length=1, max_length=300)

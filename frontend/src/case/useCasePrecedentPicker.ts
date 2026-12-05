@@ -3,6 +3,39 @@ import { apiFetch } from '../api'
 import type { PrecedentPickerState } from '../quoteEmailPrecedent'
 import type { CaseOut, MatterHeadTypeOut, PrecedentCategoryOut, PrecedentOut } from '../types'
 
+function samePrecedentSubTypeName(a: string | null | undefined, b: string | null | undefined): boolean {
+  const left = (a || '').trim().toLowerCase()
+  const right = (b || '').trim().toLowerCase()
+  if (!left || !right) return false
+  const alias = (name: string) => (name === 'remortgage' || name === 'refinance' ? 'remortgage' : name)
+  return alias(left) === alias(right)
+}
+
+function nameStartsWithSubType(precedentName: string, subTypeName: string): boolean {
+  const name = precedentName.trim().toLowerCase()
+  const sub = subTypeName.trim().toLowerCase()
+  if (!name || !sub) return false
+  return name.startsWith(`${sub} `) || name.startsWith(`${sub}-`)
+}
+
+/** Keep templates for this sub-type, plus shared ones that are not named for a sibling sub-type. */
+function precedentBelongsInSubType(
+  p: PrecedentOut,
+  subName: string | null | undefined,
+  siblingNames: string[],
+  categoryIds: Set<string>,
+): boolean {
+  if (p.category_id != null && categoryIds.has(p.category_id)) return true
+  if (samePrecedentSubTypeName(p.matter_sub_type_name, subName)) return true
+  if (p.matter_sub_type_name) return false
+  if (subName && nameStartsWithSubType(p.name, subName)) return true
+  for (const other of siblingNames) {
+    if (samePrecedentSubTypeName(other, subName)) continue
+    if (nameStartsWithSubType(p.name, other)) return false
+  }
+  return true
+}
+
 type UseCasePrecedentPickerArgs = {
   token: string
   caseDetail: CaseOut | null
@@ -204,19 +237,23 @@ export function useCasePrecedentPicker({
     const activeSubId = precedentPickerSubTypeId ?? caseDetail?.matter_sub_type_id
     if (!activeSubId) return []
     const rows = precedentChoicesBySubType[activeSubId] ?? []
-    const cats = precedentCategoriesBySubType[activeSubId] ?? []
-    if (cats.length === 0 || precedentPickerCategoryId === null) {
-      return filterBySearch(rows)
-    }
-    const base = rows.filter((p) => !p.category_id || p.category_id === precedentPickerCategoryId)
-    return filterBySearch(base)
+    const subName =
+      precedentPickerSubTypeGroups.find((g) => g.subId === activeSubId)?.subName ??
+      caseDetail?.matter_sub_type_name
+    const siblingNames = precedentPickerSubTypeGroups.map((g) => g.subName)
+    const catIds = new Set((precedentCategoriesBySubType[activeSubId] ?? []).map((c) => c.id))
+    const forSubType = rows.filter((p) => precedentBelongsInSubType(p, subName, siblingNames, catIds))
+    if (precedentPickerCategoryId === null) return filterBySearch(forSubType)
+    return filterBySearch(forSubType.filter((p) => p.category_id === precedentPickerCategoryId))
   }, [
     precedentChoicesBySubType,
     precedentCategoriesBySubType,
+    precedentPickerSubTypeGroups,
     precedentPickerSubTypeId,
     precedentPickerCategoryId,
     precedentSearch,
     caseDetail?.matter_sub_type_id,
+    caseDetail?.matter_sub_type_name,
     caseDetail?.matter_head_type_id,
   ])
 

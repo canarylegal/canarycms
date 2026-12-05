@@ -240,7 +240,7 @@ def outlook_plugin_delete_pending_eml_open(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> None:
-    """Clear a queued .eml open (web UI opened via Thunderbird bridge — avoid poller double-open)."""
+    """Clear a queued .eml open (web UI opened via Thunderbird bridge - avoid poller double-open)."""
     row = db.get(User, user.id)
     if not row:
         return

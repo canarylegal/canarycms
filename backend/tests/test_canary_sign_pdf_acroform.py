@@ -1,4 +1,4 @@
-"""AcroForm extract/fill for Canary Sign — especially multi-state checkbox groups."""
+"""AcroForm extract/fill for Canary Sign - especially multi-state checkbox groups."""
 
 from __future__ import annotations
 

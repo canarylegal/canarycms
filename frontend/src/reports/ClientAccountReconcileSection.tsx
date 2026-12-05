@@ -196,7 +196,7 @@ export function ClientAccountReconcileSection({
       const period = row?.period_end_date?.slice(0, 7) ?? 'report'
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)
-      a.download = `Client account reconcile report — ${period}.docx`
+      a.download = `Client account reconcile report - ${period}.docx`
       a.click()
       URL.revokeObjectURL(a.href)
     } catch (e) {
@@ -258,7 +258,7 @@ export function ClientAccountReconcileSection({
                 {formatMoneyPence(recDraftDifference)}
               </strong>
               {recDraftDifference !== 0 ? (
-                <span className="muted"> — explain in notes before approving</span>
+                <span className="muted"> - explain in notes before approving</span>
               ) : null}
             </div>
           ) : null}
@@ -304,8 +304,8 @@ export function ClientAccountReconcileSection({
           </div>
           {recSelected?.status === 'approved' ? (
             <div className="muted" style={{ fontSize: 13 }}>
-              Approved by {recSelected.approved_by_name ?? '—'} on{' '}
-              {recSelected.approved_at?.slice(0, 10) ?? '—'}. This snapshot is locked.
+              Approved by {recSelected.approved_by_name ?? '-'} on{' '}
+              {recSelected.approved_at?.slice(0, 10) ?? '-'}. This snapshot is locked.
             </div>
           ) : null}
         </div>

@@ -141,7 +141,7 @@ export function useAuth() {
           return 'needs_2fa'
         }
         if (msg.includes('timed out')) {
-          setLoginError('Sign-in timed out — the server may be busy. Wait a moment and try again.')
+          setLoginError('Sign-in timed out - the server may be busy. Wait a moment and try again.')
         } else {
           setLoginError(msg)
         }

@@ -60,7 +60,7 @@ export function stripCaseNumberPrefix(caseNumber: string): string {
   return s
 }
 
-/** Matter reference for UI — Q prefix while status is quote. */
+/** Matter reference for UI - Q prefix while status is quote. */
 
 export function displayCaseNumber(caseNumber: string, status: string): string {
   const raw = stripCaseNumberPrefix(caseNumber)

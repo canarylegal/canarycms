@@ -169,7 +169,7 @@ from app.models.signing import (
 )
 
 # Commercial persistence (Casera / HMLR / search / DocuSign tables).
-# New DDL: canary-commercial module migrations — see app.commercial_models.
+# New DDL: canary-commercial module migrations - see app.commercial_models.
 from app.models.casera import (
     CaseraIntegrationSettings,
     CaseraCaseLink,

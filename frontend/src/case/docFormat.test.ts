@@ -123,7 +123,7 @@ describe('matterTypeDisplayLine', () => {
         matter_head_type_name: 'Conveyancing',
         matter_sub_type_name: 'Purchase',
       }),
-    ).toBe('Conveyancing — Purchase')
+    ).toBe('Conveyancing - Purchase')
   })
 
   it('dedupes identical head/sub and ignores placeholder dashes', () => {
@@ -137,19 +137,19 @@ describe('matterTypeDisplayLine', () => {
     expect(
       matterTypeDisplayLine({
         ...base,
-        matter_head_type_name: '—',
+        matter_head_type_name: '-',
         matter_sub_type_name: '-',
       }),
-    ).toBe('—')
+    ).toBe('-')
   })
 
   it('avoids duplicating an already-joined head label', () => {
     expect(
       matterTypeDisplayLine({
         ...base,
-        matter_head_type_name: 'Conveyancing — Purchase',
+        matter_head_type_name: 'Conveyancing - Purchase',
         matter_sub_type_name: 'Purchase',
       }),
-    ).toBe('Conveyancing — Purchase')
+    ).toBe('Conveyancing - Purchase')
   })
 })

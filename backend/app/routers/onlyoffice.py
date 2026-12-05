@@ -58,7 +58,7 @@ _OO_INTERNAL_HOSTS = {"onlyoffice", "canary-onlyoffice"}
 
 
 def _safe_url_for_log(url: str | None) -> str:
-    """Log scheme/host/path only — drop query, fragment, and userinfo (DS tokens)."""
+    """Log scheme/host/path only - drop query, fragment, and userinfo (DS tokens)."""
     raw = (url or "").strip()
     if not raw:
         return "-"
@@ -78,7 +78,7 @@ def _strip_ds_reverse_proxy_prefix(path: str) -> str:
 
     Callback URLs often look like ``https://app/office-ds/cache/...``. The Document Server
     container serves ``/cache/...`` at its HTTP root, not ``/office-ds/cache/...``, so the
-    backend must fetch ``http://onlyoffice/cache/...`` — not ``http://onlyoffice/office-ds/...``
+    backend must fetch ``http://onlyoffice/cache/...`` - not ``http://onlyoffice/office-ds/...``
     (which returns 404).
 
     Override with env ``ONLYOFFICE_DS_PATH_PREFIX_STRIP`` (default ``/office-ds``). Set the
@@ -201,7 +201,7 @@ def _decode_callback_payload(request: Request, body: Any) -> dict[str, Any]:
                 detail="ONLYOFFICE callback JWT required",
             )
         log.warning(
-            "onlyoffice_callback: no JWT in callback body — accepting plain payload "
+            "onlyoffice_callback: no JWT in callback body - accepting plain payload "
             "(ONLYOFFICE_CALLBACK_REQUIRE_JWT=0; key=%s status=%s)",
             body.get("key"),
             body.get("status"),
@@ -946,7 +946,7 @@ async def _onlyoffice_callback(
     )
 
     if st is None:
-        log.warning("onlyoffice_callback: missing or non-numeric status — ignoring")
+        log.warning("onlyoffice_callback: missing or non-numeric status - ignoring")
         return {"error": 0}
 
     # A correlated DS failure ends only that attempt, never a newer one.
@@ -999,7 +999,7 @@ async def _onlyoffice_callback(
         active_sess = get_active_edit_session_for_file(db, file_id)
         if active_sess is None:
             log.warning(
-                "onlyoffice_callback: NO active session for file %s — refusing byte persist (pending=%s)",
+                "onlyoffice_callback: NO active session for file %s - refusing byte persist (pending=%s)",
                 file_id,
                 row.oo_force_save_pending,
             )
@@ -1028,7 +1028,7 @@ async def _onlyoffice_callback(
 
         if not session_matches_document_key(active_sess, cb_key):
             log.warning(
-                "onlyoffice_callback: document key mismatch for file %s (callback=%r session=%r) — refusing persist",
+                "onlyoffice_callback: document key mismatch for file %s (callback=%r session=%r) - refusing persist",
                 file_id,
                 cb_key or None,
                 getattr(active_sess, "document_key", None),
@@ -1059,7 +1059,7 @@ async def _onlyoffice_callback(
 
         if session_owner_still_authorized(db, active_sess) is None:
             log.warning(
-                "onlyoffice_callback: session owner no longer authorised for file %s — skipping save",
+                "onlyoffice_callback: session owner no longer authorised for file %s - skipping save",
                 file_id,
             )
             active_sess.released_at = datetime.now(timezone.utc)
@@ -1108,7 +1108,7 @@ async def _onlyoffice_callback(
                                  or row.oo_save_state == "confirmed"):
             return {"error": 0}
 
-        # Re-validate after the download — revoke / key change must win over in-flight fetches.
+        # Re-validate after the download - revoke / key change must win over in-flight fetches.
         db.refresh(active_sess)
         active_after = get_active_edit_session_for_file(db, file_id)
         if (
@@ -1118,7 +1118,7 @@ async def _onlyoffice_callback(
             or session_owner_still_authorized(db, active_after) is None
         ):
             log.warning(
-                "onlyoffice_callback: session no longer valid after download for file %s — discarding bytes",
+                "onlyoffice_callback: session no longer valid after download for file %s - discarding bytes",
                 file_id,
             )
             if row.oo_force_save_pending:
@@ -1198,7 +1198,7 @@ async def _onlyoffice_callback(
         active_sess = get_active_edit_session_for_file(db, row.id)
         if active_sess is None:
             log.warning(
-                "onlyoffice_callback: force-save pending but no session row for file %s — save not confirmed",
+                "onlyoffice_callback: force-save pending but no session row for file %s - save not confirmed",
                 row.id,
             )
         _oo_refuse_force_save(

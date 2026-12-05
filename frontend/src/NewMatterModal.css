@@ -1,0 +1,134 @@
+.newMatterModal .newMatterBody {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px 22px;
+}
+
+.newMatterModal .newMatterStepContent {
+  margin-top: 14px;
+}
+
+.newMatterModal :is(h3, h4, p) {
+  margin: 0;
+}
+
+.newMatterModal h3:focus {
+  outline: none;
+}
+
+.newMatterStatus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.newMatterStatus legend {
+  padding: 0 0 6px;
+}
+
+.newMatterStatus label,
+.newMatterPortalChoice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.newMatterPortalChoice .muted {
+  display: block;
+  margin-top: 2px;
+}
+
+.newMatterModal .newMatterFooter {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 8px;
+  padding: 12px 22px;
+  border-top: 1px solid var(--border);
+}
+
+.newMatterFooterActions,
+.newMatterSectionHeading,
+.newMatterModal .newMatterClients > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.newMatterInlineActions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.newMatterContactForm,
+.newMatterReviewSection {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.newMatterContactForm summary {
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+
+.newMatterFieldGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: start;
+  gap: 8px 12px;
+}
+
+.newMatterModal .newMatterEmailError {
+  margin: 4px 0 0;
+  color: var(--danger);
+}
+
+.newMatterModal .newMatterClients {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.newMatterReviewSection dl {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+  gap: 5px 12px;
+  margin: 6px 0 0;
+}
+
+.newMatterReviewSection dt {
+  color: var(--muted);
+}
+
+.newMatterReviewSection dd {
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+
+.newMatterReviewSection ul {
+  margin: 6px 0 0;
+  padding-inline-start: 20px;
+}
+
+@media (max-width: 480px) {
+  .newMatterModal .newMatterBody,
+  .newMatterModal .newMatterFooter {
+    padding-inline: 12px;
+  }
+
+  .newMatterReviewSection dl {
+    grid-template-columns: minmax(0, 7rem) minmax(0, 1fr);
+  }
+}

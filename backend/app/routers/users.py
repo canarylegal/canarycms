@@ -251,7 +251,7 @@ def reveal_my_caldav_password(
     if not plain:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Stored CalDAV password is empty — use Reset app password.",
+            detail="Stored CalDAV password is empty - use Reset app password.",
         )
     return UserCalDAVProvisionOut(
         caldav_url=_caldav_principal_url(user.id),

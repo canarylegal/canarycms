@@ -3,6 +3,7 @@ import { apiFetch } from './api'
 import type { ApiError } from './api'
 import { SingleSelectDropdown } from './SingleSelectDropdown'
 import type { CaseEventOut, CaseEventsOut } from './types'
+import { UkDateInput } from './UkDateInput'
 import { useExclusiveDropdownOpen } from './useExclusiveDropdownOpen'
 
 function timeToApi(t: string): string {
@@ -190,7 +191,7 @@ export function CaseEventCreateModal({
             open={dropdown.isOpen('category')}
             onOpenChange={(next) => dropdown.setOpen('category', next)}
             disabled={busy}
-            placeholder="— select —"
+            placeholder="- select -"
           />
           <label className="field">
             <span>Name</span>
@@ -198,7 +199,7 @@ export function CaseEventCreateModal({
           </label>
           <label className="field">
             <span>Date</span>
-            <input type="date" value={eventDate} disabled={busy} onChange={(e) => setEventDate(e.target.value)} />
+            <UkDateInput value={eventDate} onChange={setEventDate} disabled={busy} />
           </label>
           <label className="row" style={{ gap: 8, alignItems: 'center' }}>
             <input type="checkbox" checked={allDay} disabled={busy} onChange={(e) => setAllDay(e.target.checked)} />
@@ -216,7 +217,7 @@ export function CaseEventCreateModal({
           <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
             <input type="checkbox" checked={track} disabled={busy} onChange={(e) => setTrack(e.target.checked)} />
             <span className="muted" style={{ lineHeight: 1.4 }}>
-              Sync to my external calendar — always shown on this matter calendar; when checked, also syncs via CalDAV and
+              Sync to my external calendar - always shown on this matter calendar; when checked, also syncs via CalDAV and
               can create a fee-earner task.
             </span>
           </label>

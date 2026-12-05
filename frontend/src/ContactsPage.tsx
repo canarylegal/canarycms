@@ -323,8 +323,8 @@ export function Contacts({ token, me }: { token: string; me?: UserPublic | null 
               >
                 <div className="td">{c.name}</div>
                 <div className="td">{contactTypeLabel(c.type)}</div>
-                <div className="td">{c.email ?? '—'}</div>
-                <div className="td">{c.phone ?? '—'}</div>
+                <div className="td">{c.email ?? '-'}</div>
+                <div className="td">{c.phone ?? '-'}</div>
               </button>
             ))}
             {rows.length === 0 ? (

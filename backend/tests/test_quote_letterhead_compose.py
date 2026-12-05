@@ -29,7 +29,7 @@ def test_letter_blank_compose_applies_firm_letterhead(tmp_path, monkeypatch, sty
         db.flush()
         db.add(FirmSettings(id=1, letterhead_style=style, letterhead_file_id=row.id))
         db.flush()
-        body = ComposeOfficeDocumentIn(original_filename='Letter — Test.docx', folder='',
+        body = ComposeOfficeDocumentIn(original_filename='Letter - Test.docx', folder='',
                                        precedent_id=None, compose_office_role='letter')
         out, _mime = compose_merge.merge_compose_docx_bytes(db, case.id, body)
         with zipfile.ZipFile(io.BytesIO(out)) as archive:

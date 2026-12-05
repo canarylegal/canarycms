@@ -1,4 +1,4 @@
-"""Finance service — admin template CRUD + case-level finance initialisation/CRUD."""
+"""Finance service - admin template CRUD + case-level finance initialisation/CRUD."""
 from __future__ import annotations
 
 import json
@@ -704,7 +704,7 @@ def _quote_finance_rows(quote_lines: list) -> list[tuple[str, str, int, int | No
     """Extract finance-ready rows from stored quote lines: (category, name, amount, vat).
 
     Quote ``item`` rows carry net amount and optional per-line VAT (plus VAT treatment).
-    Quote ``vat`` summary rows carry VAT only in ``vat_pence`` — mapped to a finance debit line.
+    Quote ``vat`` summary rows carry VAT only in ``vat_pence`` - mapped to a finance debit line.
     """
     rows: list[tuple[str, str, int, int | None]] = []
     current_cat = ""
@@ -1159,7 +1159,7 @@ def _get_or_init_finance(case_id: uuid.UUID, db: Session) -> list[FinanceCategor
             )
         return list(existing)
 
-    # First access — check if case has a matter sub-type with a template.
+    # First access - check if case has a matter sub-type with a template.
     case = db.get(Case, case_id)
     if not case or not case.matter_sub_type_id:
         snapshot = _ensure_latest_quote_snapshot(case_id, db)

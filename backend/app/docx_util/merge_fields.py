@@ -76,7 +76,7 @@ PRECEDENT_CODES: dict[str, str] = {
     "[SUPERVISOR_JOB_TITLE]": "Supervising partner job title (from the fee earner's supervisor)",
     "[SUPERVISOR_INITIALS]": "Supervising partner initials (from the fee earner's supervisor)",
     "[CONTACT_REF]": "Contact's reference (as stored in canary)",
-    # Firm (Admin → Firm details); narrow scope — precedents / compose merge only for now.
+    # Firm (Admin → Firm details); narrow scope - precedents / compose merge only for now.
     "[FIRM_TRADING_NAME]": "Firm trading name",
     "[FIRM_REGISTERED_NAME]": "Registered company name (optional)",
     "[FIRM_ADDR1]": "Firm address line 1",
@@ -90,7 +90,7 @@ for _slot_num, _slot_label in ((2, "2nd"), (3, "3rd"), (4, "4th")):
     for _base_key in _ADDITIONAL_CLIENT_NAME_CODES:
         _suff_key = _merge_key_with_suffix(_base_key, _slot_num)
         PRECEDENT_CODES[_suff_key] = (
-            f"{PRECEDENT_CODES[_base_key]} — additional client {_slot_num} "
+            f"{PRECEDENT_CODES[_base_key]} - additional client {_slot_num} "
             f"({_slot_label} 'Client' matter contact on the case, by date added)"
         )
 
@@ -182,7 +182,7 @@ PRECEDENT_CODES["[CONTACT_SALUTATION_BODY]"] = (
 )
 PRECEDENT_CODES["[CONTACT_LETTER_SIGN_OFF]"] = (
     "Selected compose contact: closing line (“Yours sincerely,” or “Yours faithfully,”) derived from "
-    "the letter salutation — faithfully for Sir / Madam, Sir or Madam, and Sirs; sincerely for named "
+    "the letter salutation - faithfully for Sir / Madam, Sir or Madam, and Sirs; sincerely for named "
     "addressees, firm name, and custom."
 )
 PRECEDENT_CODES["[SOLICITOR_OUR_CLIENT_LINE]"] = (
@@ -202,7 +202,7 @@ PRECEDENT_CODES["[CONTACT_ADDRESS_BLOCK]"] = (
     "(compact substitute for separate [CONTACT_ADDR1]… paragraphs)."
 )
 PRECEDENT_CODES["[CONTACT_ORG_AND_ADDRESS_BLOCK]"] = (
-    "Selected compose contact: [CONTACT_ORG_LINES] and [CONTACT_ADDRESS_BLOCK] in one block — "
+    "Selected compose contact: [CONTACT_ORG_LINES] and [CONTACT_ADDRESS_BLOCK] in one block - "
     "one line break between org and address sections only when both exist (no spare blank row for persons)."
 )
 
@@ -227,7 +227,7 @@ PRECEDENT_CODES["[ADDRESS_BLOCK]"] = (
     "(substitute for separate [ADDR1]…[POSTCODE] paragraphs)."
 )
 PRECEDENT_CODES["[ORG_AND_ADDRESS_BLOCK]"] = (
-    "Primary addressee: organisation lines (if any) plus address in one block — inserts a single line break "
+    "Primary addressee: organisation lines (if any) plus address in one block - inserts a single line break "
     "between org and address only when both exist. Prefer this instead of separate [ORG_LINES] then [ADDRESS_BLOCK] "
     "paragraphs to avoid a blank line for person contacts when [ORG_LINES] is empty."
 )
@@ -676,22 +676,22 @@ def build_merge_fields(
 ) -> dict[str, str]:
     """Build precedent code→value dict.
 
-    * **merge_all_clients** — Fill client 1 from ``ordered_client_contacts[0]`` into unsuffixed
+    * **merge_all_clients** - Fill client 1 from ``ordered_client_contacts[0]`` into unsuffixed
       keys and ``[ADDR*]``; clients 2–4 into ``[TITLE_2]`` … ``[TRADING_NAME_4]``.
       ``[CONTACT_REF]`` is taken from the first client row.
 
-    * **Single Client matter contact** (``selected_client_slot`` 1–4) — Fill only that client’s
+    * **Single Client matter contact** (``selected_client_slot`` 1–4) - Fill only that client’s
       name/company keys (slot 1 unsuffixed; slots 2–4 use ``_2`` … ``_4``). Address and
       ``[CONTACT_REF]`` come from ``selected_contact``.
 
-    * **Global contact or non-Client matter contact** (``selected_client_slot`` is None) — Fill
+    * **Global contact or non-Client matter contact** (``selected_client_slot`` is None) - Fill
       unsuffixed name and address keys only; suffixed client keys stay empty.
 
-    * **compose_selected_contact** — When set (the contact chosen in the compose UI), fills
+    * **compose_selected_contact** - When set (the contact chosen in the compose UI), fills
       ``[CONTACT_*]`` codes from that row even when ``merge_all_clients`` is True, so templates
       can address the picked contact separately from unsuffixed client merge keys.
 
-    * **Composite tokens** — ``[ORG_LINES]``, ``[ADDRESS_BLOCK]``, ``[ORG_AND_ADDRESS_BLOCK]`` (combined, no blank row
+    * **Composite tokens** - ``[ORG_LINES]``, ``[ADDRESS_BLOCK]``, ``[ORG_AND_ADDRESS_BLOCK]`` (combined, no blank row
       when org is empty), suffixed ``[ORG_LINES_2]`` … ``[ORG_AND_ADDRESS_BLOCK_4]``, ``[PRIMARY_CLIENT_LETTER_DEAR]``,
       ``[CLIENT_1_LETTER_DEAR]`` … ``[CLIENT_4_LETTER_DEAR]``, and compose-only ``[CONTACT_LETTER_DEAR]``,
       ``[CONTACT_ORG_LINES]``, ``[CONTACT_ADDRESS_BLOCK]``, ``[CONTACT_ORG_AND_ADDRESS_BLOCK]``

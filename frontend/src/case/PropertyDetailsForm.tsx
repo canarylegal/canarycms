@@ -56,7 +56,7 @@ export function PropertyDetailsForm({
 
   const lenderDropdownOptions = useMemo(
     () => [
-      { value: '', label: '— none —' },
+      { value: '', label: '- none -' },
       ...existingLenderContacts.map((c) => ({ value: c.id, label: c.name || 'Contact' })),
     ],
     [existingLenderContacts],
@@ -145,7 +145,7 @@ export function PropertyDetailsForm({
         open={tenureOpen}
         onOpenChange={setTenureOpen}
         disabled={disabled}
-        placeholder="—"
+        placeholder="-"
       />
 
       <div style={{ fontWeight: 600, marginTop: 8 }}>Existing lender</div>
@@ -172,7 +172,7 @@ export function PropertyDetailsForm({
           if (v) setLenderMode('matter')
         }}
         disabled={disabled || lenderBusy}
-        placeholder="— none —"
+        placeholder="- none -"
       />
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <button

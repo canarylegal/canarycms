@@ -1,4 +1,4 @@
-"""SQLAlchemy models — portal_contact domain."""
+"""SQLAlchemy models - portal_contact domain."""
 from __future__ import annotations
 
 import enum

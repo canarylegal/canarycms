@@ -2,10 +2,10 @@
 
 **Product posture (Approach A):** Admin → Deploy is notify-only. The backend must not mount
 ``docker.sock``, and in-app “Update now” / ``POST /admin/deploy/trigger`` always fail closed
-(HTTP 410 / ``RuntimeError``). Operators apply updates on the host via SSH or CI — see
+(HTTP 410 / ``RuntimeError``). Operators apply updates on the host via SSH or CI - see
 ``docs/DEPLOYMENT.md``.
 
-**Intentionally retained — do not delete as “dead code” without an explicit product decision:**
+**Intentionally retained - do not delete as “dead code” without an explicit product decision:**
 
 - Live call sites still use git HEAD helpers here for build metadata / GitHub update checks
   (``compose_project_git_head``, ``compose_update_configured`` always false).
@@ -47,7 +47,7 @@ def _truthy(v: str | None) -> bool:
 
 
 def load_compose_update_config() -> ComposeUpdateConfig | None:
-    """Always ``None`` — in-app Compose updates are no longer supported."""
+    """Always ``None`` - in-app Compose updates are no longer supported."""
     return None
 
 
@@ -98,7 +98,7 @@ def _inject_git_commit_for_compose_build(env: dict[str, str], project_dir: Path)
 def compose_project_git_head() -> str | None:
     """``git rev-parse HEAD`` at :envvar:`CANARY_COMPOSE_PROJECT_DIR` when that path is a git checkout.
 
-    Does **not** require ``CANARY_COMPOSE_UPDATE_ENABLED`` — many stacks mount the repo for deploy tooling
+    Does **not** require ``CANARY_COMPOSE_UPDATE_ENABLED`` - many stacks mount the repo for deploy tooling
     but leave GUI compose updates off; Admin → Deploy still needs the real checkout SHA.
     """
     raw = (os.getenv("CANARY_COMPOSE_PROJECT_DIR") or "").strip()
@@ -165,7 +165,7 @@ def _host_path_for_compose_project(container_project: Path) -> str:
 
     ``docker run -v`` sources are resolved on the daemon host. When the backend only sees
     ``/canary-compose``, map it via ``/proc/self/mountinfo`` unless ``CANARY_COMPOSE_HOST_PROJECT_DIR``
-    is set (compose project dir only — not ``FILES_ROOT``, which is usually a separate mount).
+    is set (compose project dir only - not ``FILES_ROOT``, which is usually a separate mount).
     """
     target = str(container_project.resolve())
     explicit = (os.getenv("CANARY_COMPOSE_HOST_PROJECT_DIR") or "").strip()
@@ -343,7 +343,7 @@ def _run_compose_up_isolated(
 
         st = docker_inspect_container_state(name)
         if st is not None and st[0] == "exited":
-            # Runner exited before marker visible — brief race, or another coroutine consumed the marker.
+            # Runner exited before marker visible - brief race, or another coroutine consumed the marker.
             time.sleep(0.4)
             if resolve_compose_up_marker(compose_job_id) is not None:
                 continue
@@ -462,7 +462,7 @@ def run_compose_update(
     """Fail closed: in-app Compose updates are disabled (notify-only Admin → Deploy).
 
     The surrounding git/compose helpers in this module are intentionally kept for tests and
-    for reviewability — see the module docstring. Do not re-enable without security review.
+    for reviewability - see the module docstring. Do not re-enable without security review.
     """
     raise RuntimeError(
         "In-app Compose updates are disabled. Apply updates on the host (see docs/DEPLOYMENT.md)."

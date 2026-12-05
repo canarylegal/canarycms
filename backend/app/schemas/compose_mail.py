@@ -12,7 +12,7 @@ class ComposeOfficeDocumentIn(BaseModel):
     precedent_id: uuid.UUID | None = None
     # When ``precedent_id`` is omitted: ``letter`` resolves to the reserved ``BLANK_LETTER`` precedent;
     # ``document`` keeps a minimal empty .docx. If omitted, the server infers from ``original_filename``
-    # (``Letter — …`` vs ``Document — …`` as produced by the web UI).
+    # (``Letter - …`` vs ``Document - …`` as produced by the web UI).
     compose_office_role: Literal["letter", "document"] | None = None
     # Contact for precedent code merge; one of these may be supplied
     case_contact_id: uuid.UUID | None = None   # CaseContact row id
@@ -57,7 +57,7 @@ class CaseEmailMailtoOut(BaseModel):
     body: str
     attachment_count: int
     note: str = (
-        "Standard mailto links cannot attach case files — add attachments manually in your mail program."
+        "Standard mailto links cannot attach case files - add attachments manually in your mail program."
     )
 
 class CaseEmailComposeHandoffOut(BaseModel):

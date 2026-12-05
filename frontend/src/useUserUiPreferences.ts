@@ -92,7 +92,7 @@ export function useUserUiPreferences(me: UserPublic | null | undefined, token: s
         return next
       }
 
-      // Incoming /auth/me prefs are stale relative to optimistic local edits — keep local state.
+      // Incoming /auth/me prefs are stale relative to optimistic local edits - keep local state.
       if (localSnapshot && !uiPreferencesEqual(localSnapshot, server)) {
         const serverResetColumns = columnWidthsCleared(server) && hadCustomColumnWidths(localSnapshot)
         if (!serverResetColumns) {

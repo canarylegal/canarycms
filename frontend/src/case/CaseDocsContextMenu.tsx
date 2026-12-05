@@ -15,6 +15,7 @@ import {
   splitFolderPath,
 } from './folderPathCodec'
 import { isEmlLikeFileSummary } from './officeFiles'
+import { CaseCanarySignAction, type CanarySignAvailability, type CanarySignTarget } from './CaseCanarySignAction'
 import {
   portalContactsForFolder,
   portalSharedFolderDeleteConfirmMessage,
@@ -57,6 +58,7 @@ export type CaseDocsContextMenuProps = {
   caseId: string | undefined
   token: string
   onRefresh: () => void
+  busy: boolean
   setBusy: Dispatch<SetStateAction<boolean>>
   setActionErr: Dispatch<SetStateAction<string | null>>
   allFolderPaths: string[]
@@ -84,10 +86,8 @@ export type CaseDocsContextMenuProps = {
   setDocusignSend: Dispatch<
     SetStateAction<{ fileId: string; fileName: string; amendFromId?: string | null } | null>
   >
-  canarySignEnabled: boolean
-  setCanarySignSend: Dispatch<
-    SetStateAction<{ fileId: string; fileName: string; amendFromId?: string | null } | null>
-  >
+  canarySignAvailability: CanarySignAvailability
+  setCanarySignSend: (target: CanarySignTarget) => void
   setTaskCreatePreset: Dispatch<
     SetStateAction<{ standardTaskId?: string; title?: string } | null>
   >
@@ -112,6 +112,7 @@ export function CaseDocsContextMenu({
   caseId,
   token,
   onRefresh,
+  busy,
   setBusy,
   setActionErr,
   allFolderPaths,
@@ -130,7 +131,7 @@ export function CaseDocsContextMenu({
   docusignEnabled,
   pushNotification,
   setDocusignSend,
-  canarySignEnabled,
+  canarySignAvailability,
   setCanarySignSend,
   setTaskCreatePreset,
   setTaskCreateOpen,
@@ -385,8 +386,20 @@ export function CaseDocsContextMenu({
             {(() => {
               const f = files.find((x) => x.id === docMenu.fileId)
               if (!f) return null
+              const canarySignAction = (
+                <CaseCanarySignAction
+                  file={f}
+                  portalEnabled={portalEnabled}
+                  availability={canarySignAvailability}
+                  busy={busy}
+                  onOpen={(target) => {
+                    setDocMenu(null)
+                    setCanarySignSend(target)
+                  }}
+                />
+              )
               const canOpenDownload = f.category !== 'system' && f.mime_type !== 'application/x-directory'
-              if (!canOpenDownload) return null
+              if (!canOpenDownload) return canarySignAction
               return (
                 <>
                   {isEmlLikeFileSummary(f) ? (
@@ -525,89 +538,63 @@ export function CaseDocsContextMenu({
                       )}
                     </>
                   ) : null}
-                  {canarySignEnabled && portalEnabled && f.category !== 'system' ? (
+                  {canarySignAction}
+                  {canarySignAvailability === 'enabled' && portalEnabled && f.canary_signing?.status === 'pending' ? (
                     <>
-                      {f.canary_signing?.status === 'pending' ? (
-                        <>
-                          <div
-                            className="docContextItem"
-                            onClick={() => {
-                              setDocMenu(null)
-                              void (async () => {
-                                if (!caseId || !f.canary_signing) return
-                                setBusy(true)
-                                try {
-                                  await apiFetch(`/cases/${caseId}/canary-sign/requests/${f.canary_signing.id}/remind`, {
-                                    token,
-                                    method: 'POST',
-                                    json: {},
-                                  })
-                                  pushNotification('Signing reminders queued.')
-                                } catch (e: any) {
-                                  setActionErr(e?.message ?? 'Remind failed')
-                                } finally {
-                                  setBusy(false)
-                                }
-                              })()
-                            }}
-                          >
-                            Remind Canary Sign
-                          </div>
-                          <div
-                            className="docContextItem"
-                            onClick={() => {
-                              setDocMenu(null)
-                              setCanarySignSend({
-                                fileId: f.id,
-                                fileName: f.original_filename,
-                                amendFromId: f.canary_signing!.id,
+                      <div
+                        className="docContextItem"
+                        onClick={() => {
+                          setDocMenu(null)
+                          void (async () => {
+                            if (!caseId || !f.canary_signing) return
+                            setBusy(true)
+                            try {
+                              await apiFetch(`/cases/${caseId}/canary-sign/requests/${f.canary_signing.id}/remind`, {
+                                token,
+                                method: 'POST',
+                                json: {},
                               })
-                            }}
-                          >
-                            Amend & re-send (Canary Sign)
-                          </div>
-                          <div
-                            className="docContextItem"
-                            onClick={() => {
-                              setDocMenu(null)
-                              void (async () => {
-                                if (!caseId || !f.canary_signing) return
-                                const ok = await askConfirm({
-                                  title: 'Void Canary Sign request',
-                                  message: 'Void this signing request? Recipients will no longer be able to sign.',
-                                })
-                                if (!ok) return
-                                setBusy(true)
-                                try {
-                                  await apiFetch(`/cases/${caseId}/canary-sign/requests/${f.canary_signing.id}/void`, {
-                                    token,
-                                    method: 'POST',
-                                    json: { reason: 'Voided from Canary' },
-                                  })
-                                  pushNotification('Canary Sign request voided.')
-                                  onRefresh()
-                                } catch (e: any) {
-                                  setActionErr(e?.message ?? 'Void failed')
-                                } finally {
-                                  setBusy(false)
-                                }
-                              })()
-                            }}
-                          >
-                            Void Canary Sign
-                          </div>
-                        </>
-                      ) : (
-                        <div
-                          className="docContextItem"
-                          onClick={() => {
-                            setDocMenu(null)
-                            setCanarySignSend({ fileId: f.id, fileName: f.original_filename })
-                          }}
-                        >
-                          Send for signature (Canary Sign)
-                        </div>
-                      )}
+                              pushNotification('Signing reminders queued.')
+                            } catch (e: any) {
+                              setActionErr(e?.message ?? 'Remind failed')
+                            } finally {
+                              setBusy(false)
+                            }
+                          })()
+                        }}
+                      >
+                        Remind Canary Sign
+                      </div>
+                      <div
+                        className="docContextItem"
+                        onClick={() => {
+                          setDocMenu(null)
+                          void (async () => {
+                            if (!caseId || !f.canary_signing) return
+                            const ok = await askConfirm({
+                              title: 'Void Canary Sign request',
+                              message: 'Void this signing request? Recipients will no longer be able to sign.',
+                            })
+                            if (!ok) return
+                            setBusy(true)
+                            try {
+                              await apiFetch(`/cases/${caseId}/canary-sign/requests/${f.canary_signing.id}/void`, {
+                                token,
+                                method: 'POST',
+                                json: { reason: 'Voided from Canary' },
+                              })
+                              pushNotification('Canary Sign request voided.')
+                              onRefresh()
+                            } catch (e: any) {
+                              setActionErr(e?.message ?? 'Void failed')
+                            } finally {
+                              setBusy(false)
+                            }
+                          })()
+                        }}
+                      >
+                        Void Canary Sign
+                      </div>
                     </>
                   ) : null}
                 </>

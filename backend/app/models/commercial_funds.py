@@ -1,4 +1,4 @@
-"""SQLAlchemy models — commercial funds policy (global shortfall behaviour)."""
+"""SQLAlchemy models - commercial funds policy (global shortfall behaviour)."""
 
 from __future__ import annotations
 

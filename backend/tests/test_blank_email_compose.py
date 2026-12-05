@@ -57,7 +57,7 @@ def test_blank_email_compose_body_is_not_letter_layout(db, document_compose_fixt
         db,
         case.id,
         ComposeOfficeDocumentIn(
-            original_filename="Letter — test.docx",
+            original_filename="Letter - test.docx",
             folder="",
             precedent_id=None,
             compose_office_role="letter",

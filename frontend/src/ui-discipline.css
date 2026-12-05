@@ -62,7 +62,7 @@ html.dark {
   box-shadow: none !important;
 }
 
-/* Selected tab / filter — not yellow */
+/* Selected tab / filter - not yellow */
 .btn--selected,
 .accountsTabBtn--active,
 .ledgerFilterActive,
@@ -116,7 +116,7 @@ html.dark {
   color: var(--case-rail-text) !important;
 }
 
-/* Docs “New” stays yellow — only the create affordance */
+/* Docs “New” stays yellow - only the create affordance */
 .caseDocsToolbar .btn.btnCaseChrome.caseDocsNewMenuBtn {
   background: var(--primary) !important;
   border-color: color-mix(in srgb, var(--primary) 75%, #0f172a) !important;
@@ -284,7 +284,7 @@ html:not(.dark) .caseLeft.caseLeft--rail .caseFinanceBalance--dr strong {
   border-color: var(--case-rail-sep) !important;
 }
 
-/* Rail actions are secondary — never yellow, even if a button still has .primary. */
+/* Rail actions are secondary - never yellow, even if a button still has .primary. */
 .caseLeft.caseLeft--rail .accBody .btn,
 .caseLeft.caseLeft--rail .accBody .btn.primary,
 .caseLeft.caseLeft--rail .caseLeftCompactBtn,
@@ -308,7 +308,7 @@ html:not(.dark) .caseLeft.caseLeft--rail .caseFinanceBalance--dr strong {
   border-top: 1px solid var(--case-rail-sep);
 }
 
-/* Contacts rail: flatten nested cards — row + separator, not card-in-card. */
+/* Contacts rail: flatten nested cards - row + separator, not card-in-card. */
 .caseLeft.caseLeft--rail .caseLeftContactCard.listCard {
   background: transparent !important;
   border: 0 !important;
@@ -491,7 +491,17 @@ html.dark .ledgerFilterGroup .btn:hover:not(:disabled) {
 }
 
 .canaryCalendar .fc .fc-toolbar.fc-header-toolbar {
+  flex-wrap: wrap;
   gap: 8px;
+  row-gap: 8px;
+}
+
+.canaryCalendar .fc .fc-toolbar-chunk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
 
 /* ── Forms: contrast + constrained width ───────────────────────── */
@@ -534,7 +544,7 @@ html.dark .finAddItemBtn:hover:not(:disabled) {
   margin-top: 4px;
 }
 
-/* Column headers: keep existing list uppercase; document history already title-case —
+/* Column headers: keep existing list uppercase; document history already title-case -
    no force-change here beyond slightly quieter th weight for consistency. */
 .mainMenuShell--mainMenu .tr.th .thbtn {
   font-weight: 650;

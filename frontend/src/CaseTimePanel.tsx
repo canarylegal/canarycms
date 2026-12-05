@@ -21,7 +21,7 @@ function formatHours(tenths: number): string {
 }
 
 function formatMoneyPence(p: number | null | undefined): string {
-  if (p == null) return '—'
+  if (p == null) return '-'
   return `£${(p / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
@@ -282,7 +282,7 @@ export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) 
         </span>
         {!hasRate ? (
           <span className="muted" style={{ display: 'block', fontSize: '0.85em', marginTop: 4 }}>
-            No charge rate on this fee earner — time can only be recorded as non-billable.
+            No charge rate on this fee earner - time can only be recorded as non-billable.
           </span>
         ) : null}
       </label>
@@ -327,7 +327,7 @@ export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) 
                 value={feeEarnerId}
                 onChange={setFeeEarnerId}
                 disabled={busy}
-                placeholder="— You —"
+                placeholder="- You -"
               />
             </div>
           ) : null}
@@ -370,7 +370,7 @@ export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) 
             </>
           ) : null}
           {unbilledSummary.billableMinutes > 0 ? (
-            <> — invoice from the <strong>Ledger</strong> tab → New invoice.</>
+            <> - invoice from the <strong>Ledger</strong> tab → New invoice.</>
           ) : null}
         </div>
       ) : null}

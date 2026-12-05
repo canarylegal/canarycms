@@ -45,4 +45,4 @@ def test_format_time_invoice_description() -> None:
         description="Reviewed contract",
         status=CaseTimeEntryStatus.unbilled,
     )
-    assert format_time_invoice_description(entry) == "2024-06-01 — Reviewed contract (0.5 hr)"
+    assert format_time_invoice_description(entry) == "2024-06-01 - Reviewed contract (0.5 hr)"

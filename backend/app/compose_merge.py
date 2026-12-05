@@ -60,7 +60,7 @@ log = logging.getLogger(__name__)
 def _effective_compose_office_role(body: ComposeOfficeDocumentIn) -> str | None:
     """Letter vs document when ``compose_office_role`` is omitted.
 
-    The web UI names new files ``Letter — ….docx`` and ``Document — ….docx``. Older clients (or proxies)
+    The web UI names new files ``Letter - ….docx`` and ``Document - ….docx``. Older clients (or proxies)
     may omit ``compose_office_role``; without this, letter compose with “Blank (no precedent)” would fall
     through to :func:`write_blank_docx` instead of the ``BLANK_LETTER`` template.
     """
@@ -368,8 +368,8 @@ def merge_compose_docx_bytes(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve)) from ve
 
         # BLANK_LETTER acts as the universal scaffold for every letter precedent. We use BLANK_LETTER
-        # as the base document (so its headers/footers, page geometry, AND body merge codes — address
-        # block, date, refs, salutation, Re: line, etc. — all carry through) and splice the chosen
+        # as the base document (so its headers/footers, page geometry, AND body merge codes - address
+        # block, date, refs, salutation, Re: line, etc. - all carry through) and splice the chosen
         # precedent's body block elements into it. Merge-code substitution then resolves every token
         # in the combined document in one pass. Skipped when the chosen precedent IS the blank letter
         # (no-op) or when no blank-letter template exists. Document/email composes are unaffected.
@@ -479,7 +479,7 @@ def merge_compose_docx_bytes(
                     selected_slot = idx0 + 1
 
         # E-mail compose must always substitute matter/fee-earner fields even when no
-        # recipient contact is selected — otherwise Thunderbird/Outlook get literal
+        # recipient contact is selected - otherwise Thunderbird/Outlook get literal
         # ``[FEE_EARNER]`` / ``[CASE_REF]`` tokens. Contact-only codes stay empty.
         should_merge = (
             merge_all

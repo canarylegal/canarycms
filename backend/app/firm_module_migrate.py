@@ -48,12 +48,12 @@ def run_firm_migrations() -> int:
     status = evaluate_firm_package_status(force=True)
     if status.fault:
         log.error(
-            "firm_module_migrate: refusing firm migrations — %s",
+            "firm_module_migrate: refusing firm migrations - %s",
             status.detail or status.message,
         )
         return 0
     if not firm_package_allows_module(force=False):
-        log.info("firm_module_migrate: firm package not compatible — skip")
+        log.info("firm_module_migrate: firm package not compatible - skip")
         return 0
     manifest = load_manifest(force=True)
     versions = migrations_dir()
@@ -63,7 +63,7 @@ def run_firm_migrations() -> int:
 
     schema = storage_schema(manifest)
     if not schema:
-        log.warning("firm_module_migrate: manifest missing storage.schema — skip")
+        log.warning("firm_module_migrate: manifest missing storage.schema - skip")
         return 0
     if not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", schema):
         raise RuntimeError(f"Invalid firm storage.schema: {schema!r}")

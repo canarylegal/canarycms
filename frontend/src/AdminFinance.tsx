@@ -160,7 +160,7 @@ export function AdminFinance({ token, subTypeId, subTypeName }: Props) {
   return (
     <div className="adminFinanceSection">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-        <div style={{ fontWeight: 600 }}>Finance template — <span style={{ fontWeight: 400 }}>{subTypeName}</span></div>
+        <div style={{ fontWeight: 600 }}>Finance template - <span style={{ fontWeight: 400 }}>{subTypeName}</span></div>
         <button type="button" className="btn" style={SMALL} disabled={busy} onClick={() => void loadTemplate()}>Refresh</button>
       </div>
       <div className="muted" style={{ marginBottom: 10, fontSize: '0.85em' }}>

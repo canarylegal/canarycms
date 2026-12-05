@@ -47,12 +47,12 @@ def run_commercial_migrations() -> int:
     status = evaluate_commercial_package_status(force=True)
     if status.fault:
         log.error(
-            "commercial_module_migrate: refusing — %s",
+            "commercial_module_migrate: refusing - %s",
             status.detail or status.message,
         )
         return 0
     if not commercial_package_allows(force=False):
-        log.info("commercial_module_migrate: commercial package not attached — skip")
+        log.info("commercial_module_migrate: commercial package not attached - skip")
         return 0
     manifest = load_manifest(force=True)
     versions = migrations_dir()
@@ -62,7 +62,7 @@ def run_commercial_migrations() -> int:
 
     schema = storage_schema(manifest)
     if not schema:
-        log.warning("commercial_module_migrate: manifest missing storage.schema — skip")
+        log.warning("commercial_module_migrate: manifest missing storage.schema - skip")
         return 0
     if not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", schema):
         raise RuntimeError(f"Invalid commercial storage.schema: {schema!r}")

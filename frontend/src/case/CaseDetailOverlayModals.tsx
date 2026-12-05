@@ -12,6 +12,7 @@ import type { QuoteAwaitingSaveContext } from '../quoteAwaitingSave'
 import { type PrecedentPickerState } from '../quoteEmailPrecedent'
 import { TextPromptModal } from '../TextPromptModal'
 import type {
+  CanarySignSigningRequestOut,
   CaseContactOut,
   CaseEventsOut,
   CaseOut,
@@ -87,6 +88,7 @@ export type CaseDetailOverlayModalsProps = {
   setCanarySignSend: (
     v: { fileId: string; fileName: string; amendFromId?: string | null } | null,
   ) => void
+  onCanarySignCreated: (request: CanarySignSigningRequestOut) => void
 
   caseEventModalOpen: boolean
   setCaseEventModalOpen: (v: boolean) => void
@@ -309,7 +311,8 @@ export function CaseDetailOverlayModals(props: CaseDetailOverlayModalsProps) {
           existing={files.find((x) => x.id === props.canarySignSend!.fileId)?.canary_signing ?? null}
           open
           onClose={() => props.setCanarySignSend(null)}
-          onSent={() => {
+          onSent={(request) => {
+            props.onCanarySignCreated(request)
             props.setCanarySignSend(null)
             onRefresh()
           }}
@@ -323,7 +326,7 @@ export function CaseDetailOverlayModals(props: CaseDetailOverlayModalsProps) {
           token={token}
           caseLabel={
             caseDetail
-              ? `${caseDetail.case_number}${caseDetail.matter_description ? ` — ${caseDetail.matter_description}` : ''}`.trim()
+              ? `${caseDetail.case_number}${caseDetail.matter_description ? ` - ${caseDetail.matter_description}` : ''}`.trim()
               : ''
           }
           onClose={() => props.setCaseEventModalOpen(false)}

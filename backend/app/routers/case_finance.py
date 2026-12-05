@@ -163,7 +163,7 @@ def generate_completion_statement(
     ensure_files_root()
 
     today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    orig = f"Completion Statement — {today_str}.docx"
+    orig = f"Completion Statement - {today_str}.docx"
 
     file_id = uuid.uuid4()
     src_bytes = build_completion_statement_docx_bytes(case, db)

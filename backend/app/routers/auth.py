@@ -192,7 +192,7 @@ def login(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=(
                     "Your organisation requires a verified second factor at sign-in. "
-                    "This account has a passkey — use Sign in with passkey. "
+                    "This account has a passkey - use Sign in with passkey. "
                     "Password sign-in requires an authenticator app enabled on your account."
                 ),
             )
@@ -451,7 +451,7 @@ def cancel_my_2fa_setup(
     if user.is_2fa_enabled:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="2FA is already enabled — use disable instead of cancel",
+            detail="2FA is already enabled - use disable instead of cancel",
         )
     if not user.totp_secret:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No 2FA setup in progress")

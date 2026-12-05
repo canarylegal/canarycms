@@ -5,11 +5,11 @@ export function quotePortalDeliveryHint(d: QuotePortalDeliverySummary): string {
     case 'pending':
       return `Awaiting ${d.contact_name}`
     case 'accepted':
-      return `Accepted — ${d.contact_name}`
+      return `Accepted - ${d.contact_name}`
     case 'declined':
-      return d.decline_reason ? `Declined — ${d.contact_name}` : `Declined — ${d.contact_name}`
+      return d.decline_reason ? `Declined - ${d.contact_name}` : `Declined - ${d.contact_name}`
     case 'superseded':
-      return 'Superseded — re-send if needed'
+      return 'Superseded - re-send if needed'
     default:
       return d.status
   }

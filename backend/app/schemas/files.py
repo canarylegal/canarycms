@@ -168,27 +168,6 @@ class CaseFileMoveUpdate(BaseModel):
 
     folder_path: str = ""
 
-class FileDesktopCheckoutOut(BaseModel):
-    """WebDAV URLs for ONLYOFFICE Desktop (or any WebDAV client). Treat `token` as a password."""
-
-    token: str
-    webdav_folder_url: str
-    webdav_file_url: str
-    filename: str
-    expires_at: datetime
-    instructions: str
-    onlyoffice_cli_hint: str = Field(
-        description=(
-            "Always empty: ONLYOFFICE Desktop does not open http(s) WebDAV URLs from the CLI (args are local paths only). "
-            "Use in-browser ONLYOFFICE or a WebDAV mount."
-        ),
-    )
-
-class FileEditSessionStatusOut(BaseModel):
-    active: bool
-    expires_at: datetime | None = None
-    webdav_file_url: str | None = None
-
 class OoPersistDownloadIn(BaseModel):
     attempt_id: uuid.UUID | None = None
     """ONLYOFFICE ``downloadAs`` export URL for persisting edits to Canary storage."""
@@ -210,7 +189,7 @@ class OnlyofficeEditorConfigOut(BaseModel):
 
     ONLYOFFICE requires the plain config fields (document, editorConfig) to be passed to
     DocsAPI.DocEditor alongside the JWT token. The JWT is a signature of those fields, not
-    a replacement — without document.url in the plain config the editor creates a blank iframe.
+    a replacement - without document.url in the plain config the editor creates a blank iframe.
     """
 
     document_server_url: str

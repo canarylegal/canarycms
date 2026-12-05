@@ -98,10 +98,10 @@ def _preview_line_out(ln) -> QuotePreviewLineOut:
 
 def _scope_summary(*, head_name: str | None, sub_name: str | None, mh: uuid.UUID | None, ms: uuid.UUID | None) -> str:
     if mh is None and ms is None:
-        return "Global — all cases"
+        return "Global - all cases"
     if ms is None:
-        return f"All sub-types — {head_name or '—'}"
-    return f"{sub_name or '—'}"
+        return f"All sub-types - {head_name or '-'}"
+    return f"{sub_name or '-'}"
 
 
 def _fee_scale_list_order():

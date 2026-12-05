@@ -100,7 +100,7 @@ def get_auth_principal(
     if payload.auth_token_version is None or payload.auth_token_version != int(user.auth_token_version):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Session expired — sign in again.",
+            detail="Session expired - sign in again.",
         )
 
     # Capture only the route template and UUID path identifiers, never query tokens or bodies.
@@ -130,7 +130,7 @@ def get_auth_principal(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail=(
                         "Your organisation requires two-factor authentication (authenticator app) or a registered passkey. "
-                        "Finish the security setup screen first — you cannot use the rest of Canary until enrolment is complete."
+                        "Finish the security setup screen first - you cannot use the rest of Canary until enrolment is complete."
                     ),
                 )
         elif payload.mfa_verified is not True:
@@ -163,7 +163,7 @@ def require_firm_admin(
     return user
 
 
-# Historical name used across admin routers (firm DB admin only — not master recovery).
+# Historical name used across admin routers (firm DB admin only - not master recovery).
 require_admin = require_firm_admin
 
 
@@ -395,7 +395,7 @@ def get_portal_contact(
         if int(getattr(access, "session_version", 1) or 1) != int(session.session_version or 1):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Session expired — sign in again.",
+                detail="Session expired - sign in again.",
             )
         return contact
 
@@ -407,7 +407,7 @@ def get_portal_contact(
     if int(getattr(access, "session_version", 1) or 1) != int(session.session_version or 1):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Session expired — sign in again.",
+            detail="Session expired - sign in again.",
         )
     return contact
 

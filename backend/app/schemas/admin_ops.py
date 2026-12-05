@@ -34,7 +34,7 @@ class AdminDeployStatusOut(BaseModel):
     firm_package: AdminFirmPackageStatusOut | None = None
 
 class AdminDeployTriggerIn(BaseModel):
-    """Legacy body for ``POST /admin/deploy/trigger`` (always returns HTTP 410 — GUI updates removed)."""
+    """Legacy body for ``POST /admin/deploy/trigger`` (always returns HTTP 410 - GUI updates removed)."""
 
     method: Literal["auto", "compose"] = Field(
         default="auto",

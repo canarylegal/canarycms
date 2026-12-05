@@ -1,3 +1,5 @@
+import hashlib
+import json
 import uuid
 from typing import Literal
 from datetime import datetime, timezone
@@ -6,9 +8,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 _MISSING = object()
 from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.admin_access import user_effective_admin
+from app.case_client_sync import sync_case_client_name
+from app.matter_contact_constants import CLIENT_SLUG
 from app.permission_checks import assert_may_be_fee_earner
 from app.db import get_db
 from app.deps import get_current_user, require_case_access
@@ -20,6 +26,7 @@ from app.models import (
     CaseReferenceCounter,
     CaseSource,
     CaseStatus,
+    Contact,
     MatterHeadType,
     MatterSubType,
     MatterSubTypeMenu,
@@ -27,10 +34,12 @@ from app.models import (
     User,
 )
 from app.case_reference import display_case_number
-from app.schemas import CaseCreate, CaseOut, CaseUpdate, MatterSubTypeStandardTaskOut
+from app.schemas import CaseContactCreateFromGlobal, CaseCreate, CaseOut, CaseUpdate, MatterSubTypeStandardTaskOut
 from app.audit import log_event
 from app.ledger_service import get_ledger
 from app.list_search import reject_search_nul, search_cases
+from app.routers.case_contacts import stage_contact_snapshot
+from app.routers.case_property import stage_property_details
 
 
 router = APIRouter(prefix="/cases", tags=["cases"])
@@ -174,7 +183,7 @@ def _menus_for_sub_types(sub_ids: set[uuid.UUID], db: Session) -> dict[uuid.UUID
 
 def _case_out(case: Case, db: Session) -> CaseOut:
     sub_name, head_name = _matter_names(case.matter_sub_type_id, case.matter_head_type_id, db)
-    # After detach, live FKs are null — fall back to persisted name snapshots.
+    # After detach, live FKs are null - fall back to persisted name snapshots.
     if head_name is None and case.matter_head_type_name:
         head_name = case.matter_head_type_name
     if sub_name is None and case.matter_sub_type_name:
@@ -197,16 +206,43 @@ def create_case(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> CaseOut:
-    # Generate 6-digit immutable reference (case_number) using a DB counter row.
-    counter = db.get(CaseReferenceCounter, 1)
-    if not counter:
-        counter = CaseReferenceCounter(id=1, next_value=1)
-        db.add(counter)
+    try:
+        result = _stage_case_creation(payload, user, db)
         db.commit()
-        db.refresh(counter)
+        return result
+    except Exception:
+        db.rollback()
+        raise
 
-    # Lock the counter row for update to prevent duplicate refs.
-    counter = db.execute(select(CaseReferenceCounter).where(CaseReferenceCounter.id == 1).with_for_update()).scalar_one()
+
+def _lock_case_reference_counter(db: Session) -> CaseReferenceCounter:
+    # The counter also serializes retries. Initialize it without committing mid-create.
+    # SQLite's insert acquires its writer lock; PostgreSQL takes the counter row lock below.
+    sqlite = db.get_bind().dialect.name == "sqlite"
+    if sqlite or db.get(CaseReferenceCounter, 1) is None:
+        insert = sqlite_insert if sqlite else pg_insert
+        db.execute(insert(CaseReferenceCounter).values(id=1, next_value=1).on_conflict_do_nothing(index_elements=["id"]))
+    return db.execute(
+        select(CaseReferenceCounter)
+        .where(CaseReferenceCounter.id == 1)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one()
+
+
+def _stage_case_creation(payload: CaseCreate, user: User, db: Session) -> CaseOut:
+    counter = _lock_case_reference_counter(db)
+    fingerprint = None
+    if payload.creation_key is not None:
+        encoded = json.dumps(payload.model_dump(mode="json", exclude={"creation_key"}, exclude_defaults=True), sort_keys=True)
+        fingerprint = hashlib.sha256(encoded.encode()).hexdigest()
+        existing = db.scalar(select(Case).where(Case.created_by == user.id, Case.creation_key == payload.creation_key))
+        if existing is not None:
+            if existing.creation_fingerprint != fingerprint:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This creation key was already used with different matter details.")
+            return _case_out(require_case_access(existing.id, user, db), db)
+
+    # Generate a 6-digit immutable reference only for a new matter.
     ref_num = counter.next_value
     counter.next_value = ref_num + 1
     case_number = f"{ref_num:06d}"
@@ -215,6 +251,10 @@ def create_case(
     if not sub:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Matter sub-type not found")
     _raise_if_hidden_matter_head_for_user(sub.id, None, user, db)
+    if payload.property_details is not None and not any(
+        m["name"].strip().lower() == "property" for m in _menus_for_sub_types({sub.id}, db).get(sub.id, [])
+    ):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Property details are not available for this matter sub-type.")
     resolved_sub = sub.id
     resolved_head = sub.head_type_id
     _require_active_fee_earner(db, payload.fee_earner_user_id)
@@ -238,6 +278,8 @@ def create_case(
         fee_earner_user_id=payload.fee_earner_user_id,
         source_id=resolved_source_id,
         created_by=user.id,
+        creation_key=payload.creation_key,
+        creation_fingerprint=fingerprint,
         is_locked=False,
         lock_mode=CaseLockMode.open_by_default,
         portal_enabled=portal_on,
@@ -245,8 +287,11 @@ def create_case(
     from app.matter_type_snapshot import sync_case_matter_type_snapshot
 
     sync_case_matter_type_snapshot(case, db)
-    db.add(counter)
     db.add(case)
+    db.flush()
+    _stage_case_clients(db, case, payload, actor_user_id=user.id)
+    if payload.property_details is not None:
+        stage_property_details(db, case.id, payload.property_details)
     log_event(
         db,
         actor_user_id=user.id,
@@ -255,17 +300,51 @@ def create_case(
         entity_id=str(case.id),
         meta={"case_number": case.case_number, "client_name": case.client_name, "matter_description": case.title},
     )
-    try:
-        # Phase 4: firm lifecycle — enqueue + deliver in same txn as case create.
-        from app.firm_module_runtime import process_matter_created
+    # Firm lifecycle - enqueue + deliver in the same transaction as the full matter.
+    from app.firm_module_runtime import process_matter_created
 
-        process_matter_created(db, case_id=case.id, actor_user_id=user.id)
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
+    process_matter_created(db, case_id=case.id, actor_user_id=user.id)
+    db.flush()
     db.refresh(case)
     return _case_out(case, db)
+
+
+def _stage_case_clients(db: Session, case: Case, payload: CaseCreate, *, actor_user_id: uuid.UUID) -> None:
+    if not payload.clients:
+        return
+    existing_ids = [client.contact_id for client in payload.clients if client.contact_id is not None]
+    existing = {}
+    if existing_ids:
+        # Lock global contacts in a consistent order, also used by directory merges.
+        existing = {
+            contact.id: contact for contact in db.scalars(
+                select(Contact).where(Contact.id.in_(existing_ids)).order_by(Contact.id).with_for_update(key_share=True)
+            )
+        }
+        if len(existing) != len(existing_ids):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "message": "A selected client is no longer in the contact directory. Replace it and try again.",
+                    "code": "matter_client_missing",
+                },
+            )
+    for client in payload.clients:
+        if client.contact_id is not None:
+            contact = existing[client.contact_id]
+        else:
+            assert client.new_contact is not None
+            contact = Contact(**client.new_contact.model_dump())
+            db.add(contact)
+            db.flush()
+        stage_contact_snapshot(
+            db, case.id, contact, CaseContactCreateFromGlobal(contact_id=contact.id, matter_contact_type=CLIENT_SLUG),
+            actor_user_id=actor_user_id,
+        )
+    sync_case_client_name(db, case.id)
+    # The list summary is limited to 300 chars; full names remain in the snapshots.
+    if case.client_name:
+        case.client_name = case.client_name[:300]
 
 
 def _cases_to_out_list(cases: list[Case], db: Session) -> list[CaseOut]:
@@ -559,7 +638,7 @@ def update_case(
 
         revoke_matter_portal_access_for_case(db, case.id)
     if "status" in data:
-        # Phase 5: firm lifecycle — closed/archived (no hard-delete in product).
+        # Phase 5: firm lifecycle - closed/archived (no hard-delete in product).
         from app.firm_module_runtime import process_matter_status_changed
 
         process_matter_status_changed(

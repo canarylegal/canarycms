@@ -31,7 +31,7 @@ from app.models import (
     QuotePortalDeliveryStatus,
     User,
 )
-from app.portal_form_service import _format_date_response, _validate_responses, complete_submission
+from app.portal_form_service import _format_date_response, _validate_responses, complete_submission, save_draft_responses
 from app.quote_portal_service import respond_to_quote_delivery
 
 
@@ -127,8 +127,8 @@ def _select_field(*, options: list[str], required: bool = True) -> PortalFormTem
 
 def test_format_date_response_uk() -> None:
     assert _format_date_response("2026-10-13") == "13/10/2026"
-    assert _format_date_response("") == "—"
-    assert _format_date_response(None) == "—"
+    assert _format_date_response("") == "-"
+    assert _format_date_response(None) == "-"
 
 
 def test_validate_responses_accepts_iso_date() -> None:
@@ -322,6 +322,48 @@ def test_complete_submission_happy_path(monkeypatch: pytest.MonkeyPatch) -> None
     assert out.responses == {"full_name": "Alex Client"}
     assert out.snapshot_file_id == snapshot_id
     assert out.completed_at is not None
+
+
+def test_save_draft_keeps_the_form_pending_and_its_attachments(monkeypatch: pytest.MonkeyPatch) -> None:
+    db = _session()
+    user, case, contact = _seed_user_case_contact(db)
+    template = PortalFormTemplate(
+        id=uuid.uuid4(),
+        name="Client details",
+        reference=f"REF-{uuid.uuid4().hex[:8]}",
+        owner_id=user.id,
+        created_at=datetime.utcnow(),
+        updated_at=datetime.utcnow(),
+    )
+    db.add(template)
+    db.flush()
+    for key, label, field_type, required in (
+        ("full_name", "Full name", PortalFormFieldType.text, True),
+        ("evidence", "Evidence", PortalFormFieldType.files, False),
+    ):
+        db.add(PortalFormTemplateField(
+            id=uuid.uuid4(), template_id=template.id, field_key=key, label=label,
+            field_type=field_type, required=required, sort_order=0, select_options=[],
+        ))
+    attachment = {"file_id": str(uuid.uuid4()), "filename": "id.pdf"}
+    submission = PortalFormSubmission(
+        id=uuid.uuid4(), case_id=case.id, template_id=template.id, contact_id=contact.id,
+        sent_by_user_id=user.id, status=PortalFormSubmissionStatus.pending,
+        responses={"evidence": [attachment]}, sent_at=datetime.utcnow(),
+    )
+    db.add(submission)
+    db.commit()
+    notified = []
+    monkeypatch.setattr("app.portal_form_service.notify_portal_staff_form_completed", lambda *a, **k: notified.append(True))
+    saved = save_draft_responses(
+        db, submission=submission, contact=contact, responses_in={"full_name": "Alex Client", "evidence": []},
+    )
+    db.commit()
+    assert saved.status == PortalFormSubmissionStatus.pending
+    assert saved.completed_at is None
+    assert saved.responses["full_name"] == "Alex Client"
+    assert saved.responses["evidence"] == [attachment]
+    assert notified == []
 
 
 def test_complete_submission_rejects_non_pending(monkeypatch: pytest.MonkeyPatch) -> None:

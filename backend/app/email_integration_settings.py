@@ -31,7 +31,7 @@ def get_email_integration_settings(db: Session) -> EmailIntegrationSettings:
     row = db.get(EmailIntegrationSettings, 1)
     if row is None:
         raise RuntimeError(
-            "email_integration_settings row missing — run database migrations (alembic upgrade head).",
+            "email_integration_settings row missing - run database migrations (alembic upgrade head).",
         )
     return row
 

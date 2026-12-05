@@ -1,5 +1,5 @@
 /**
- * Product surface layer — floating chrome, pale wash refinements, case ribbons.
+ * Product surface layer - floating chrome, pale wash refinements, case ribbons.
  * Loaded after index.css via canary-theme.css. Token ownership lives in index.css :root only.
  */
 
@@ -39,7 +39,7 @@
   font-display: swap;
 }
 
-/* Slate chrome pack — earlier darker grey-blue navigation / ribbons */
+/* Slate chrome pack - earlier darker grey-blue navigation / ribbons */
 html[data-canary-chrome='slate'] {
   --local-chrome: #1e293b;
   --sidebar-bg: #1e293b;
@@ -88,7 +88,7 @@ body {
 }
 
 /*
- * Collapsed polish only — do NOT re-center icons or display:none labels.
+ * Collapsed polish only - do NOT re-center icons or display:none labels.
  * index.css keeps a fixed icon column so width can animate without a jump.
  */
 .appSidebar--collapsed {
@@ -174,7 +174,7 @@ body {
   box-shadow: var(--shadow-soft);
 }
 
-/* Case view / main menus: no frosted plate — panels float on the page wash */
+/* Case view / main menus: no frosted plate - panels float on the page wash */
 .appMainColumn.appMainColumn--caseView,
 .appMainColumn.appMainColumn--mainMenu {
   border-radius: 0 !important;
@@ -206,7 +206,7 @@ body {
   transform: translateY(-1px);
 }
 
-/* Topbar secondary actions (e.g. recovery Sign out) — do not use page-wash text colour */
+/* Topbar secondary actions (e.g. recovery Sign out) - do not use page-wash text colour */
 .topbar .btn:not(.primary):not(.danger) {
   background: #e8eef8 !important;
   color: var(--local-ink) !important;
@@ -262,7 +262,7 @@ body {
   transform: none;
 }
 
-/* Case documents toolbar — floating chrome ribbon (same pattern as main menu filter bar) */
+/* Case documents toolbar - floating chrome ribbon (same pattern as main menu filter bar) */
 .caseDocsToolbarBar {
   flex-shrink: 0;
   width: 100%;
@@ -281,7 +281,7 @@ body {
 .caseDocsToolbar {
   background: transparent !important;
   border-bottom: none !important;
-  /* Case ribbon is the reference height — do not shrink this. */
+  /* Case ribbon is the reference height - do not shrink this. */
   padding: 14px 18px !important;
   align-items: center !important;
   border-radius: 22px;
@@ -352,7 +352,7 @@ body {
   border-color: var(--local-ink);
 }
 
-/* Admin tab strip — segmented control, not grey pills */
+/* Admin tab strip - segmented control, not grey pills */
 .adminTabStrip {
   display: flex;
   flex-wrap: wrap;
@@ -442,7 +442,7 @@ body {
   gap: 14px;
 }
 
-/* Dark chrome ribbon — height matches collapsed side menu width (do not change sidebar). */
+/* Dark chrome ribbon - height matches collapsed side menu width (do not change sidebar). */
 .mainMenuShell--mainMenu > .mainMenuFilterBar,
 .mainMenuFilterBar {
   background: var(--local-chrome) !important;
@@ -451,11 +451,11 @@ body {
   box-shadow: none !important;
   width: 100%;
   margin: 0 !important;
-  /* 60px collapsed sidebar → same outer height for Cases / Quotes / Tasks pills */
-  height: var(--app-sidebar-width-collapsed);
+  /* One row matches the 60px collapsed sidebar. Extra rows grow the pill instead of spilling onto the list. */
+  height: auto;
   min-height: var(--app-sidebar-width-collapsed);
-  max-height: var(--app-sidebar-width-collapsed);
-  padding: 0 18px !important;
+  max-height: none;
+  padding: 13px 18px !important;
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -470,7 +470,7 @@ body {
 /*
  * Case docs toolbar uses fixed 34px controls (.btnCaseChrome + search).
  * Main-menu .btn / inputs were taller (8–10px padding), which made this ribbon taller
- * even with the same bar padding — lock them to the same footprint.
+ * even with the same bar padding - lock them to the same footprint.
  */
 .mainMenuFilterBar .btn {
   box-sizing: border-box;
@@ -518,7 +518,7 @@ body {
   line-height: 1;
 }
 
-/* List / table panel — separate rounded box below the ribbon */
+/* List / table panel - separate rounded box below the ribbon */
 .mainMenuShell--mainMenu .casesTableCard {
   border-radius: 22px;
   border: 0;
@@ -609,7 +609,7 @@ html.dark .modalOverlay > .card.modal {
   border-color: rgba(148, 163, 184, 0.22) !important;
 }
 
-/* Compact confirm / alert dialogs — not resizable, not padded like large forms */
+/* Compact confirm / alert dialogs - not resizable, not padded like large forms */
 .modalOverlay > .modal.confirmModal,
 .modalOverlay > .card.confirmModal {
   width: min(420px, calc(100vw - 32px)) !important;
@@ -626,7 +626,7 @@ html.dark .modalOverlay > .card.modal {
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28) !important;
 }
 
-/* Login update prompt — simple padded body (no paneHead chrome). */
+/* Login update prompt - simple padded body (no paneHead chrome). */
 .modalOverlay > .modal.loginUpdateModal,
 .modalOverlay > .card.modal.loginUpdateModal {
   min-width: 0 !important;
@@ -649,7 +649,7 @@ html.dark .modalOverlay > .card.modal {
   background: transparent !important;
 }
 
-/* Prompt / small form modals — same chrome as New matter; never resizable */
+/* Prompt / small form modals - same chrome as New matter; never resizable */
 .modalOverlay > .modal.textPromptModal,
 .modalOverlay > .card.textPromptModal {
   resize: none !important;
@@ -879,7 +879,7 @@ html.dark .modalOverlay > .card.modal .field span {
   color: #cbd5e1;
 }
 
-/* Footer action strip — only body/footer rows, never the dark paneHead button row */
+/* Footer action strip - only body/footer rows, never the dark paneHead button row */
 .modalOverlay > .modal > .modalBodyScroll .row:has(> .btn),
 .modalOverlay > .card.modal > .modalBodyScroll .row:has(> .btn),
 .modalOverlay > .modal > .stack:not(.paneHead) > .row:has(> .btn),
@@ -999,7 +999,7 @@ select:focus {
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
 }
 
-/* Native controls — do not inherit text-field chrome (bordered blue square). */
+/* Native controls - do not inherit text-field chrome (bordered blue square). */
 input[type='checkbox'],
 input[type='radio'] {
   background: transparent !important;
@@ -1192,7 +1192,7 @@ label:has(> input[type='checkbox']:focus-visible) {
 }
 
 /* ── Case left rail (radical alternative) ─────────────────────── */
-/* No light-grey “frame” behind the rail — it was only padding on a frosted panel. */
+/* No light-grey “frame” behind the rail - it was only padding on a frosted panel. */
 .main.main--caseView {
   padding: 0 !important;
 }
@@ -1232,7 +1232,7 @@ label:has(> input[type='checkbox']:focus-visible) {
   min-height: 0;
   padding: 0;
   box-sizing: border-box;
-  /* Ribbon + documents card — same 14px wash gap as main menus */
+  /* Ribbon + documents card - same 14px wash gap as main menus */
   gap: 14px;
   /* Let the main-column wash show in the gap (same as shell gutter) */
   background: transparent;
@@ -1411,7 +1411,7 @@ label:has(> input[type='checkbox']:focus-visible) {
   color: #94a3b8;
 }
 
-/* Case details list on the dark rail (light text — not page --text). */
+/* Case details list on the dark rail (light text - not page --text). */
 .caseMatterHeroDetails {
   margin-top: 10px;
   gap: 4px;
@@ -1568,6 +1568,10 @@ label:has(> input[type='checkbox']:focus-visible) {
   gap: 6px;
 }
 
+.taskColourLegendHint {
+  margin-left: auto;
+}
+
 .taskColourSwatch {
   width: 12px;
   height: 12px;
@@ -1641,7 +1645,7 @@ label:has(> input[type='checkbox']:focus-visible) {
   color: #e8eef9;
 }
 
-/* Current view only — blue pill (driven by caseDocPanel). */
+/* Current view only - blue pill (driven by caseDocPanel). */
 .caseLeft.caseLeft--rail .accHead.is-active,
 .caseLeft.caseLeft--rail .accHead[aria-current='page'] {
   background: rgba(37, 99, 235, 0.18);
@@ -1759,7 +1763,7 @@ label:has(> input[type='checkbox']:focus-visible) {
   box-shadow: 0 4px 12px rgba(29, 78, 216, 0.22) !important;
 }
 
-/* Accordion action buttons — same footprint as Matter details */
+/* Accordion action buttons - same footprint as Matter details */
 .caseLeft.caseLeft--rail .accBody .caseLeftRailPreview {
   gap: 4px;
   font-size: 0.78rem;
@@ -1892,8 +1896,18 @@ label:has(> input[type='checkbox']:focus-visible) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
   margin-left: auto;
+  flex: 1 1 16rem;
+  min-width: min(100%, 12rem);
+  max-width: 100%;
+}
+
+.caseDocPanelBarActions .searchInputWrap {
+  flex: 1 1 160px;
+  min-width: min(160px, 100%);
+  max-width: 100%;
 }
 
 .caseDocPanelBar .btn {
@@ -2025,7 +2039,7 @@ html.dark .caseDocsCard .docsTr.docsTr--focused {
   }
 }
 
-/* Finance totals — never inherit unreadable ink on tinted cards */
+/* Finance totals - never inherit unreadable ink on tinted cards */
 .finTotalValue {
   color: var(--text);
 }
@@ -2108,21 +2122,49 @@ html:has(.portalShell) body {
   justify-self: end;
   display: flex;
   align-items: center;
+  gap: 12px;
   padding-top: 4px;
+  width: max-content;
+  max-width: 100%;
 }
 
-.portalSignOutBtn {
+.portalWideTopActions .btn {
+  flex: 0 0 auto;
+  width: auto;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
   background: color-mix(in srgb, var(--portal-brand-ink, #f8fafc) 12%, transparent) !important;
   border-color: color-mix(in srgb, var(--portal-brand-ink, #f8fafc) 28%, transparent) !important;
   color: var(--portal-brand-ink, #e2e8f0) !important;
   box-shadow: none !important;
 }
 
-.portalSignOutBtn:hover:not(:disabled) {
+.portalWideTopActions .btn:hover:not(:disabled) {
   background: color-mix(in srgb, var(--portal-brand-ink, #f8fafc) 20%, transparent) !important;
   border-color: color-mix(in srgb, var(--portal-brand-ink, #f8fafc) 40%, transparent) !important;
   color: var(--portal-brand-ink, #fff) !important;
   transform: none;
+}
+
+@media (max-width: 520px) {
+  .portalWideTop {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .portalWideTop .portalBrandHeader {
+    grid-column: 1;
+    justify-self: center;
+  }
+
+  .portalWideTopActions {
+    grid-column: 1;
+    justify-self: end;
+    padding-top: 0;
+  }
 }
 
 .portalLayout--narrow {
@@ -2159,7 +2201,7 @@ html:has(.portalShell) body {
   color: color-mix(in srgb, var(--portal-brand-ink, #f8fafc) 78%, transparent);
 }
 
-/* Narrow (sign-in): title sits on the white card — default dark ink, honour firm font colour when set */
+/* Narrow (sign-in): title sits on the white card - default dark ink, honour firm font colour when set */
 .portalLayout--narrow .portalBrandTitle {
   color: var(--portal-brand-ink, #0f172a);
 }
@@ -2522,6 +2564,16 @@ html.dark .reportsDdTriggerSummary {
   gap: 22px;
 }
 
+.portalSettingsCard {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.portalSettingsCard p {
+  margin: 0;
+}
+
 .portalPageHeader {
   display: flex;
   flex-direction: column;
@@ -2653,6 +2705,12 @@ html.dark .reportsDdTriggerSummary {
   line-height: 1.4;
   font-weight: 600;
   color: #0f172a;
+  overflow-wrap: anywhere;
+}
+
+.portalMatterTodoLabel {
+  font-size: 13px;
+  line-height: 1.3;
 }
 
 .portalMatterNewLabel {
@@ -2681,11 +2739,6 @@ html.dark .reportsDdTriggerSummary {
 .portalNewBadge--inline {
   margin-left: 8px;
   vertical-align: middle;
-}
-
-.portalMatterTodoLabel {
-  font-size: 13px;
-  line-height: 1.3;
 }
 
 .portalFolderIcon {
@@ -3033,22 +3086,6 @@ html.dark .canarySignPlaceRail {
   text-align: center;
   z-index: 2;
 }
-.canarySignFieldOverlay:has(.canarySignFieldOverlay__img--signature),
-.canarySignFieldOverlay:has(.canarySignFieldOverlay__value--script) {
-  justify-content: flex-start;
-  align-items: flex-end;
-  text-align: left;
-  padding: 2px 6px 6px 8px;
-}
-.canarySignFieldOverlay__img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  pointer-events: none;
-}
-.canarySignFieldOverlay__img--signature {
-  object-position: left bottom;
-}
 .canarySignFieldOverlay--selected {
   border-style: solid;
   z-index: 3;
@@ -3083,14 +3120,6 @@ html.dark .canarySignPlaceRail {
   white-space: nowrap;
   letter-spacing: 0.01em;
 }
-.canarySignFieldOverlay__value--script {
-  font-family: 'Great Vibes', 'Allura', cursive;
-  font-size: clamp(12px, 70%, 28px);
-  font-weight: 400;
-  white-space: nowrap;
-  justify-content: flex-start;
-  text-align: left;
-}
 .canarySignFieldOverlay__resize {
   position: absolute;
   right: -5px;
@@ -3103,18 +3132,4 @@ html.dark .canarySignPlaceRail {
   cursor: nwse-resize;
   z-index: 5;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.35);
-}
-.canarySignStylePreview {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 88px;
-  margin-bottom: 8px;
-  padding: 12px 16px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  background: #fff;
-  font-size: 42px;
-  line-height: 1.2;
-  color: #0f172a;
 }

@@ -2,7 +2,7 @@
 
 Office formats opened as a normal `https://…` download in the browser are almost always saved to **Downloads**. To avoid that, Canary *can* embed **ONLYOFFICE Document Server**: the document loads in an iframe, and saves go to the Canary backend via a server-to-server callback (no copy in `~/Downloads` from that flow).
 
-Set **`VITE_ONLYOFFICE_URL`** so the browser can load the Document Server SDK (e.g. **`/office-ds`** with the Vite proxy). When opening an office file, the user picks **Edit in browser** or **Edit on desktop** (WebDAV link copied); if `VITE_ONLYOFFICE_URL` is unset, the in-browser option is disabled—see `WEBDAV_DESKTOP_EDIT.md`.
+Set **`VITE_ONLYOFFICE_URL`** so the browser can load the Document Server SDK (e.g. **`/office-ds`** with the Vite proxy). Office files open in that editor. If `VITE_ONLYOFFICE_URL` is unset, in-browser editing is disabled.
 
 ## Docker Compose
 
@@ -14,7 +14,7 @@ The root `docker-compose.yml` includes an `onlyoffice` service and wires:
 | `JWT_IN_BODY` (Document Server) | In Docker Compose, set **`"true"`** on the `onlyoffice` service. Default is **false**; the browser SDK often sends the editor JWT in the **request body** instead of only `Authorization`. If this stays false, the editor can stay **blank** and no `GET /webdav/sessions/...` appears in Canary logs. |
 | `ONLYOFFICE_DS_PUBLIC_URL` | Legacy / fallback; API still returns this. In compose it tracks **`ONLYOFFICE_HOST_PORT`** (default **18080** on the host; 8080 is often already in use). Prefer loading the SDK via the Vite **`/office-ds`** proxy. |
 | `ONLYOFFICE_APP_URL_INTERNAL` | Base URL for **`callbackUrl`** and **`document.url`** in the JWT. **Compose default:** **unset** → **`http://backend:8000`** (Compose DNS). Set **`ONLYOFFICE_PREFER_IPV4_FOR_DS=1`** on the backend to put **`http://<IPv4>:8000`** in the JWT instead (only if `backend` does not resolve from the Document Server container). Override with **`http://host.docker.internal:8000`** etc. if needed. **Never** set arbitrary LAN IPs (e.g. `http://192.168.x.x:8000`) unless **`ONLYOFFICE_ALLOW_LAN_INTERNAL=1`** and you have proven `curl` from the `onlyoffice` container works. |
-| `CANARY_PUBLIC_URL` | Used for **WebDAV checkout links** in the browser, **not** for ONLYOFFICE `document.url` (LAN IPs are often unreachable from another container). |
+| `CANARY_PUBLIC_URL` | Public origin for links the browser must open. **Not** the ONLYOFFICE `document.url` inside the JWT (LAN IPs are often unreachable from another container). |
 | `ONLYOFFICE_DOCUMENT_URL` | Optional override for **`document.url`** only, after you prove **`curl` from the `onlyoffice` container** to that URL works. |
 | `VITE_ONLYOFFICE_URL` | Browser base for ONLYOFFICE. In compose this is **`/office-ds`**: Vite proxies to Document Server (`ONLYOFFICE_PROXY_TARGET`, default **`http://onlyoffice:80`** in Docker). On the **host** (no Docker for Vite), the proxy defaults to **`http://127.0.0.1:${ONLYOFFICE_HOST_PORT:-18080}`** — not port 8080. |
 | `ONLYOFFICE_PROXY_TARGET` | **Vite dev server only** (not bundled): upstream for the `/office-ds` proxy. |
@@ -44,7 +44,7 @@ The shared `.modalOverlay` uses **CSS Grid** with **`place-items: center`**, so 
 
 ### Troubleshooting: editor opens but stays a **blank skeleton** (no document text)
 
-**Desktop / WebDAV checkout is not what blocks the in-browser editor.** WebDAV `GET` does not require a prior `LOCK`; ONLYOFFICE Document Server loads the file with a simple HTTP GET to `document.url`. If you previously used **Edit on desktop**, end the session with **Stop desktop editing** or rely on **re-use** of the same session — that does not prevent Document Server from fetching the file.
+ONLYOFFICE Document Server loads the file with a plain HTTP GET of `document.url`. A save does not write back with WebDAV `PUT`.
 
 The ONLYOFFICE **chrome** loaded, but Document Server **never successfully downloaded** `document.url` from Canary (WebDAV session URL in the JWT). Common with **`host.docker.internal`** on Linux + **VPN** or odd host routing.
 
@@ -73,7 +73,7 @@ If **`backend:8000` fails**, fix Docker networking (same `canary` network for `b
 
 You should see **`GET /webdav/sessions/<uuid>/…`** from the Docker network (e.g. `172.x.x.x`), not only `127.0.0.1` health checks. **No** `/webdav` line → Document Server never pulled the file.
 
-**If you see `POST …/release-edit` right after `onlyoffice-config`:** something released the WebDAV session **before** Document Server fetched `document.url` (the JWT token is then invalid). The frontend **defers** `POST …/release-edit` for several seconds after closing the in-browser editor, and **debounces** opening the editor so React Strict Mode does not create two sessions back-to-back. Do not click **Stop desktop editing** for the same file while the ONLYOFFICE iframe is still loading.
+**If you see `POST …/release-edit` right after `onlyoffice-config`:** something released the edit session **before** Document Server fetched `document.url` (the download token is then invalid). The frontend **defers** `POST …/release-edit` for several seconds after closing the editor, and **debounces** opening the editor so React Strict Mode does not create two sessions back-to-back.
 
 **If you see two `onlyoffice-config` lines for the same file:** the backend **reuses** the same WebDAV session when the same user already holds an active session for that file, so the second JWT still matches the same `document.url` token. (Previously each call created a new session and invalidated the previous token while ONLYOFFICE was still loading.)
 
@@ -92,10 +92,6 @@ If **`.docx`** opens but **`.doc`** does not, the issue may be format/conversion
 ## Flow
 
 1. User opens a Word/Excel/PowerPoint (etc.) file → frontend requests `GET /cases/{case_id}/files/{file_id}/onlyoffice-config`.
-2. Backend creates the same **checkout / WebDAV session** as desktop editing, builds a JWT editor config whose `document.url` points at `ONLYOFFICE_APP_URL_INTERNAL/webdav/sessions/{token}/…`.
+2. Backend opens an edit session and builds a JWT editor config whose `document.url` points at `ONLYOFFICE_APP_URL_INTERNAL/webdav/sessions/{token}/…`.
 3. ONLYOFFICE loads the doc from the API, user edits in the embedded editor.
-4. On save/close, Document Server calls `POST /onlyoffice/callback?case_id=…&file_id=…` with a JWT body; Canary downloads the output URL and writes the file (same as a successful WebDAV `PUT`).
-
-## WebDAV desktop
-
-Choose **Edit on desktop — copy WebDAV link** when opening a document, or use **`POST …/checkout-edit`** from the API. Opening that `https` URL in a browser tab will still tend to download—paste the link **inside** the desktop app instead.
+4. On save/close, Document Server calls `POST /onlyoffice/callback?case_id=…&file_id=…` with a JWT body; Canary downloads the output URL and writes the file.

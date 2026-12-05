@@ -103,7 +103,7 @@ export function TimeRecordedReportBody({ shared, state }: { shared: ReportSectio
   return (
     <section className="reportsSection">
       <p className="muted" style={{ marginTop: 0 }}>
-        Time logged on matters by work date — all statuses (unbilled, billed, written off) and nil-rate entries
+        Time logged on matters by work date - all statuses (unbilled, billed, written off) and nil-rate entries
         included. Value is at each fee earner&apos;s charge rate for billable entries only.
       </p>
       <div className="row" style={{ gap: 8, marginTop: 10 }}>
@@ -216,7 +216,7 @@ export function TimeRecordedReportBody({ shared, state }: { shared: ReportSectio
                       <td>{r.description}</td>
                       <td>{r.non_billable ? 'Yes' : 'No'}</td>
                       <td>{timeStatusLabel(r.status)}</td>
-                      <td>{r.non_billable ? '—' : r.value_pence != null ? formatMoneyPence(r.value_pence) : '—'}</td>
+                      <td>{r.non_billable ? '-' : r.value_pence != null ? formatMoneyPence(r.value_pence) : '-'}</td>
                     </tr>
                   ))}
                 </tbody>

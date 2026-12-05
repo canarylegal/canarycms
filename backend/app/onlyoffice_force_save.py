@@ -116,7 +116,7 @@ async def oo_force_save_issue_command(
             db.commit()
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Force-save command failed — is the ONLYOFFICE service running?",
+            detail="Force-save command failed - is the ONLYOFFICE service running?",
         ) from exc
 
 

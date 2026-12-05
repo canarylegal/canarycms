@@ -29,7 +29,7 @@ def access_state(db,contact):
 
 @pytest.mark.parametrize('kind',['form','quote','sign'])
 @pytest.mark.parametrize('state',['absent','disabled','active'])
-def test_send_and_resend_never_provision_login_and_invitation_is_document_only(data,messages,kind,state):
+def test_send_and_resend_never_provision_login_and_invitation_is_document_only(data,messages,kind,state,monkeypatch):
     d=data
     with SessionLocal() as db:
         access=db.scalar(select(ContactPortalAccess).where(ContactPortalAccess.contact_id==d['contact']))
@@ -50,6 +50,8 @@ def test_send_and_resend_never_provision_login_and_invitation_is_document_only(d
             quotes.resend_quote_delivery(db,delivery=row,actor_user_id=d['uid'])
             second=issue(db,kind,row)
         else:
+            from app import canary_sign_delivery as delivery
+
             previous=db.get(CanarySignRequest,d['rid'])
             from app.models import CanarySignStatus
             previous.status=CanarySignStatus.voided;db.flush()
@@ -57,6 +59,11 @@ def test_send_and_resend_never_provision_login_and_invitation_is_document_only(d
             row=sign.send_signing_request(db,case_id=d['cid'],source_file_id=previous.source_file_id,actor=db.get(User,d['uid']),subject='Synthetic invitation',recipient_specs=[{'contact_id':contact.id,'email':contact.email,'name':contact.name}],fields_specs=[{'field_type':'signature','page':1,'x_pct':10,'y_pct':10,'w_pct':30,'h_pct':10}])
             recipient=db.scalar(select(CanarySignRecipient).where(CanarySignRecipient.signing_request_id==row.id))
             first=recipient.sign_token
+            # A queued invitation is not eligible for reminder until its delivery resolves.
+            invitation_id = db.scalar(select(NotificationOutbox.id).where(NotificationOutbox.signing_request_id == row.id))
+            db.commit()
+            monkeypatch.setattr(delivery, "resolve_alert_transport", lambda db: "smtp")
+            assert delivery.deliver(invitation_id, actor_id=d['uid'], sender=lambda db, message: "smtp")["state"] == "sent"
             sign.remind_signing_request(db,req=row,actor=db.get(User,d['uid']))
             db.refresh(recipient);second=recipient.sign_token
             mails=db.scalars(select(NotificationOutbox).where(NotificationOutbox.signing_request_id==row.id)).all()

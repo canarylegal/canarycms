@@ -63,7 +63,7 @@ export function AdminSubMenus({ token }: { token: string }) {
                 </span>
               </div>
             ))}
-            {heads.length === 0 ? <div className="muted">No head types — create them under Matters.</div> : null}
+            {heads.length === 0 ? <div className="muted">No head types - create them under Matters.</div> : null}
           </div>
         </div>
 
@@ -88,7 +88,7 @@ export function AdminSubMenus({ token }: { token: string }) {
                 </div>
               ))}
               {selectedHead!.sub_types.length === 0 ? (
-                <div className="muted">No sub types — add them under Matters.</div>
+                <div className="muted">No sub types - add them under Matters.</div>
               ) : null}
             </div>
           )}

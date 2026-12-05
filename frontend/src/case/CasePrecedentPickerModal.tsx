@@ -52,10 +52,10 @@ export function CasePrecedentPickerModal({
           <div className="paneHead">
             <div>
               <h2 className="precedentPickerTitle">Precedent</h2>
-              <div className="muted">Choose a category, then a template — or blank.</div>
+              <div className="muted">Choose a category, then a template - or blank.</div>
               {!caseDetail?.matter_sub_type_id && !caseDetail?.matter_head_type_id ? (
                 <div className="muted" style={{ marginTop: 4 }}>
-                  This case has no matter type set — only precedents that apply to all cases are available.
+                  This case has no matter type set - only precedents that apply to all cases are available.
                 </div>
               ) : null}
             </div>
@@ -165,7 +165,7 @@ export function CasePrecedentPickerModal({
                         />
                       </span>
                       <span className="precedentPickerColName">Blank (no precedent)</span>
-                      <span className="precedentPickerColRef muted">—</span>
+                      <span className="precedentPickerColRef muted">-</span>
                     </label>
                     {filteredPrecedentChoices.map((p) => (
                       <label

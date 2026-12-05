@@ -66,8 +66,8 @@ export function PortalLayout({
   const bgImageCss = bgImageUrl ? `url("${escapeCssUrl(apiUrl(bgImageUrl))}")` : null
   const ink = useCustomCanvas ? (config.portal_font_color || '').trim() || null : null
 
-  // Narrow (login) title sits on the white card — fall back to dark ink.
-  // Wide (signed-in) title sits on the page chrome — fall back to light ink.
+  // Narrow (login) title sits on the white card - fall back to dark ink.
+  // Wide (signed-in) title sits on the page chrome - fall back to light ink.
   const inkFallback = wide ? '#f8fafc' : '#0f172a'
   const subtitleFallback = wide ? 'rgba(248, 250, 252, 0.78)' : '#64748b'
   const effectiveInk = ink || inkFallback
@@ -116,7 +116,7 @@ html[data-portal-canvas] .portalBrandSubtitle.muted {
   color: ${ink ? effectiveInk : subtitleFallback} !important;
   opacity: ${ink ? '0.78' : '1'} !important;
 }
-html[data-portal-canvas] .portalSignOutBtn {
+html[data-portal-canvas] .portalWideTopActions .btn {
   color: ${effectiveInk} !important;
   border-color: color-mix(in srgb, ${effectiveInk} 28%, transparent) !important;
   background: color-mix(in srgb, ${effectiveInk} 12%, transparent) !important;

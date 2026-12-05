@@ -23,6 +23,6 @@ it('retains duplicate-ID, missing-staff, search and stable ordering semantics', 
   const filters={matterTypes:[],feeEarnerUserIds:[],caseStatuses:[]}
   expect(buildCaseTableRows(cases,users,' FIRST ',filters,'feeEarner','desc').map(c=>c.id)).toEqual(['a','b'])
   expect(buildCaseTableRows(cases,users,'Second',filters,'feeEarner','asc')).toEqual([])
-  expect(buildCaseTableRows(cases,users,'—',filters,'feeEarner','asc').map(c=>c.id)).toEqual(['c'])
+  expect(buildCaseTableRows(cases,users,'-',filters,'feeEarner','asc').map(c=>c.id)).toEqual(['c'])
   expect(cases.map(c=>c.id)).toEqual(['a','b','c'])
 })

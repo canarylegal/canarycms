@@ -1,4 +1,4 @@
-"""SQLAlchemy models — install-wide search provider selection."""
+"""SQLAlchemy models - install-wide search provider selection."""
 
 from __future__ import annotations
 

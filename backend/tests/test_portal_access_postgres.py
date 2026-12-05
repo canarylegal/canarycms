@@ -20,6 +20,8 @@ from app.models import (
     ContactPortalGrant,
     File,
     FirmSettings,
+    CanarySignAuditEvent,
+    CanarySignAuditEventType,
     CanarySignRequest,
     CanarySignRecipient,
     CanarySignStatus,
@@ -561,6 +563,15 @@ def test_fresh_signing_link_is_scoped_and_can_complete(data):
     )
     assert exchange.status_code == 200, exchange.text
     h = {"Authorization": "Bearer " + exchange.json()["session_token"]}
+    assert exchange.json()["signing"]["recipient_status"] == "viewed"
+    assert data["client"].get(f"/portal/canary-sign/{data['rid']}", headers=h).status_code == 200
+    with SessionLocal() as db:
+        views = db.scalars(select(CanarySignAuditEvent).where(
+            CanarySignAuditEvent.signing_request_id == data["rid"],
+            CanarySignAuditEvent.recipient_id == data["recip"],
+            CanarySignAuditEvent.event_type == CanarySignAuditEventType.viewed,
+        )).all()
+        assert len(views) == 1
     assert exchange.json()["grants"] == []
     assert data["client"].get("/portal/session", headers=h).json()["grants"] == []
     assert data["client"].get(url(data, "file"), headers=h).status_code == 403

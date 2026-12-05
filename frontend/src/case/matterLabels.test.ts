@@ -8,9 +8,9 @@ describe('matterContactTypeLabel', () => {
   })
 
   it('returns em dash for empty values', () => {
-    expect(matterContactTypeLabel(null)).toBe('—')
-    expect(matterContactTypeLabel(undefined)).toBe('—')
-    expect(matterContactTypeLabel('  ')).toBe('—')
+    expect(matterContactTypeLabel(null)).toBe('-')
+    expect(matterContactTypeLabel(undefined)).toBe('-')
+    expect(matterContactTypeLabel('  ')).toBe('-')
   })
 
   it('falls back to the raw value when unknown', () => {

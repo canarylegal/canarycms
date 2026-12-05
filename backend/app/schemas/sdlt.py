@@ -1,4 +1,4 @@
-"""SDLT schemas — owned by the commercial package (``canary_commercial.schemas_sdlt``)."""
+"""SDLT schemas - owned by the commercial package (``canary_commercial.schemas_sdlt``)."""
 
 from __future__ import annotations
 

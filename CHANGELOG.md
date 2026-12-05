@@ -6,6 +6,17 @@ All notable releases of Canary CMS are documented here. Prefer a tagged release 
 
 ### Changed
 - ``main`` carries the Canary CMS Development Source Licence (no Production Use). Stable tags such as ``v2.0.0`` keep the Commercial Source Licence Version 2.0 shipped with that release.
+- Matter and quote creation review includes portal and property choices, direct edit links, and one-click client linking with directory match suggestions. Empty lists distinguish no data from no matching results.
+- Canary Sign is available from the document menu, with keyboard field placement and per-signer email delivery status. New requests are confirmed under the Canary notifications icon. On the client side, signers can jump to fields on the PDF, zoom in, and save shared form answers before signing and handing them off.
+- Signers can cycle through unnamed typed styles, place the chosen mark on the document, undo drawing strokes, and reuse a signature on another field in the same request.
+- Canary Sign completion certificates are now searchable, include the recorded signing events, and identify the exact signed PDF with a SHA-256 fingerprint. The shared certificate no longer distributes signers' email addresses, IP addresses, or browser details.
+- A client with one signature sees the document, that signature, and submit; the checklist and field list appear when there are several fields. Decline to sign is a button and asks for a reason. The client portal lists one button per matter and opens that matter's tasks from it. Outstanding tasks say "Click here to complete"; the date appears once a task is completed. Clients can turn sharing emails on or off from Notification settings. Signing, form, and quote emails stay on. After signing, Back returns a portal client to the matter with the task completed, and a signing-only session says the signature is recorded. The client can download the signed document; the receipt does not repeat the document preview or offer the completion certificate. Forms saved and closed are kept for the next sign-in, and show the downloadable receipt on submission. A completed Canary Sign request offers the signed document and completion certificate on the matter, quote review includes PDF zoom and a separate acceptance confirmation, and shared folders support keyboard navigation and upload.
+
+### Fixed
+- Retrying matter creation after an interrupted save no longer duplicates the matter or its client links.
+- A blank drawing no longer counts as a Canary Sign signature. Refreshing a signing session restores the request or its receipt.
+- Canary Sign marks no longer cover the underlying document with a white box, and completion certificates paginate instead of dropping signers.
+- Refresh restores the current matter, form, quote or shared folder. Unsubmitted form answers are saved in the current tab, and an invalid form or quote invitation no longer clears an existing portal session.
 
 ## [2.0.0] — 2026-10-04
 

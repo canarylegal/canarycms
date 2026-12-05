@@ -40,7 +40,7 @@ export function UploadScanningPanel({ token }: { token: string }) {
       <p>Pending: {status.counts.pending ?? 0} · Blocked: {status.counts.blocked ?? 0} · Incomplete: {status.counts.error ?? 0}</p>
       <button type="button" className="btn" onClick={() => void load()}>Refresh status</button>
       {items.map((item) => <div key={item.id}>
-        <span>{item.filename} — {item.state}{item.reason ? ` (${item.reason.replaceAll('_', ' ')})` : ''}</span>
+        <span>{item.filename} - {item.state}{item.reason ? ` (${item.reason.replaceAll('_', ' ')})` : ''}</span>
         {status.mode === 'required' && item.state !== 'pending' && <button type="button" className="btn" onClick={() => void retry(item.id)}>Retry scan</button>}
         <button type="button" className="btn" onClick={() => void discard(item)}>Discard upload</button>
       </div>)}

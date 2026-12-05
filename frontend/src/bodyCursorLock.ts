@@ -1,4 +1,4 @@
-/** Ref-counted ``wait`` cursor on ``document.body`` — always pair lock/unlock or call ``releaseAllBodyCursorLocks``. */
+/** Ref-counted ``wait`` cursor on ``document.body`` - always pair lock/unlock or call ``releaseAllBodyCursorLocks``. */
 
 let lockCount = 0
 let savedCursor = ''

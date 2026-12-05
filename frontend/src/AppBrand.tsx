@@ -12,7 +12,7 @@ type MarkProps = {
   size?: 'toolbar' | 'sidebar' | 'login'
 }
 
-/** App icon mark (rounded square) from ``public/icons/`` — no wordmark. */
+/** App icon mark (rounded square) from ``public/icons/`` - no wordmark. */
 export function CanaryMark({ className, size = 'toolbar' }: MarkProps) {
   const px = size === 'login' ? 48 : size === 'sidebar' ? 44 : 28
   const src =
@@ -63,7 +63,7 @@ export function AppBrand({ onClick, compact = false }: Props) {
         type="button"
         className="appBrand appBrand--button"
         onClick={onClick}
-        aria-label={`${productName} — Main menu`}
+        aria-label={`${productName} - Main menu`}
       >
         {inner}
       </button>

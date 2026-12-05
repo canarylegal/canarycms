@@ -32,9 +32,9 @@ If you are replacing this person with someone else (reusing this contact record)
 If you are only correcting a spelling or updating details for the same person, you can keep the access code.
 
 Choose carefully:
-• Save and revoke access — recommended when replacing the contact
-• Save and keep access — only when this is still the same person
-• Don't save — leave the contact and portal code unchanged`
+• Save and revoke access - recommended when replacing the contact
+• Save and keep access - only when this is still the same person
+• Don't save - leave the contact and portal code unchanged`
 
 export type PortalIdentitySaveChoice = 'cancel' | 'save_revoke' | 'save_keep'
 

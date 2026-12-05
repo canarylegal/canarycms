@@ -310,7 +310,7 @@ export function ManageCaseAccessModal({
               open={accessModeOpen}
               onOpenChange={setAccessModeOpen}
               disabled={busy || loading || !canSetLockMode}
-              placeholder="— select —"
+              placeholder="- select -"
             />
             {!canSetLockMode ? (
               <span className="muted" style={{ fontSize: 13 }}>

@@ -9,8 +9,8 @@ from app.quote_portal_pdf import portal_quote_pdf_filename
 def test_portal_quote_pdf_filename_strips_extension() -> None:
     from types import SimpleNamespace
 
-    row = SimpleNamespace(original_filename="Quote — All clients.docx")
-    assert portal_quote_pdf_filename(row) == "Quote — All clients.pdf"
+    row = SimpleNamespace(original_filename="Quote - All clients.docx")
+    assert portal_quote_pdf_filename(row) == "Quote - All clients.pdf"
 
 
 def test_portal_quote_pdf_filename_for_pdf_source() -> None:

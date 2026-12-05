@@ -106,7 +106,7 @@ export function CaseDetailEventsPanel({
           onEmbeddedActionsChange={onEmbeddedActionsChange}
           caseLabel={
             caseDetail
-              ? `${caseDetail.case_number}${caseDetail.matter_description ? ` — ${caseDetail.matter_description}` : ''}`.trim()
+              ? `${caseDetail.case_number}${caseDetail.matter_description ? ` - ${caseDetail.matter_description}` : ''}`.trim()
               : ''
           }
           onClose={() => {
@@ -189,7 +189,7 @@ export function CaseDetailPortalHubPanel({ caseId, token, busy, backToDocuments,
       <CaseDocPanelChrome title="Portal" onClose={backToDocuments} closeDisabled={busy} />
       <CaseDocPanelScroll>
         <CasePortalPanel token={token} caseId={caseId} onFilesChanged={onRefresh} />
-        {/* Phase 4 stub slot — mounts only if firm bundle exports PortalSection */}
+        {/* Phase 4 stub slot - mounts only if firm bundle exports PortalSection */}
         <FirmModulePortalSectionSlot caseId={caseId} token={token} />
       </CaseDocPanelScroll>
     </div>
@@ -389,10 +389,10 @@ export function CaseDetailEditDetailsPanel({
             open={editCaseDropdown.isOpen('head')}
             onOpenChange={(next) => editCaseDropdown.setOpen('head', next)}
             disabled={busy}
-            placeholder="— select —"
+            placeholder="- select -"
             emptyMessage={
               editMatterHeadOptions.length === 0
-                ? 'No matter types available — add them under Admin → Matters.'
+                ? 'No matter types available - add them under Admin → Matters.'
                 : undefined
             }
           />
@@ -405,10 +405,10 @@ export function CaseDetailEditDetailsPanel({
               open={editCaseDropdown.isOpen('sub')}
               onOpenChange={(next) => editCaseDropdown.setOpen('sub', next)}
               disabled={busy}
-              placeholder="— select —"
+              placeholder="- select -"
               emptyMessage={
                 editMatterSubOptions.length === 0
-                  ? 'No sub-types for this matter type — add them under Admin → Matters.'
+                  ? 'No sub-types for this matter type - add them under Admin → Matters.'
                   : undefined
               }
             />
@@ -440,7 +440,7 @@ export function CaseDetailEditDetailsPanel({
             open={editCaseDropdown.isOpen('status')}
             onOpenChange={(next) => editCaseDropdown.setOpen('status', next)}
             disabled={busy}
-            placeholder="— select —"
+            placeholder="- select -"
           />
           <SingleSelectDropdown
             label="Source"
@@ -450,7 +450,7 @@ export function CaseDetailEditDetailsPanel({
             open={editCaseDropdown.isOpen('source')}
             onOpenChange={(next) => editCaseDropdown.setOpen('source', next)}
             disabled={busy}
-            placeholder="— none —"
+            placeholder="- none -"
           />
           <label className="row field" style={{ gap: 10, alignItems: 'center', cursor: busy ? 'default' : 'pointer' }}>
             <input
@@ -596,7 +596,7 @@ export function CaseDetailTasksPanel({
               value={caseTasksSearch}
               onChange={(e) => setCaseTasksSearch(e.target.value)}
               onClear={() => setCaseTasksSearch('')}
-              style={{ flex: 1, minWidth: 160 }}
+              style={{ flex: '1 1 160px', minWidth: 0, maxWidth: '100%' }}
               aria-label="Search tasks for this matter"
             />
             <button

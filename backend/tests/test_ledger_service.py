@@ -289,7 +289,7 @@ def test_user_with_post_anticipated_may_edit_anticipated_before_approval() -> No
     update_ledger_pair_unapproved(
         case.id,
         pair_id,
-        LedgerPairUpdate(amount_pence=200, description="DocuSign — revised"),
+        LedgerPairUpdate(amount_pence=200, description="DocuSign - revised"),
         editor,
         db,
     )
@@ -299,7 +299,7 @@ def test_user_with_post_anticipated_may_edit_anticipated_before_approval() -> No
     legs = [e for e in ledger.entries if e.pair_id == pair_id]
     assert len(legs) == 1
     assert legs[0].amount_pence == 200
-    assert legs[0].description == "DocuSign — revised"
+    assert legs[0].description == "DocuSign - revised"
     assert ledger.office.balance_pence == 0
 
     approve_ledger_pair(case.id, pair_id, admin, db)
@@ -475,7 +475,7 @@ def test_poster_may_amend_own_anticipated_before_approval() -> None:
     update_ledger_pair_unapproved(
         case.id,
         pair_id,
-        LedgerPairUpdate(amount_pence=3_500, description="Client payment — revised"),
+        LedgerPairUpdate(amount_pence=3_500, description="Client payment - revised"),
         secretary,
         db,
     )
@@ -485,7 +485,7 @@ def test_poster_may_amend_own_anticipated_before_approval() -> None:
     legs = [e for e in ledger.entries if e.pair_id == pair_id]
     assert len(legs) == 1
     assert legs[0].amount_pence == 3_500
-    assert legs[0].description == "Client payment — revised"
+    assert legs[0].description == "Client payment - revised"
 
 
 def test_poster_may_cancel_own_anticipated_before_approval() -> None:

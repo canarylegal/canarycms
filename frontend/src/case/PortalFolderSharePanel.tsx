@@ -159,7 +159,7 @@ export function PortalFolderSharePanel({ token, caseId, folderPath, onChanged }:
               <span>
                 {row.contact_name}
                 {row.is_exchange_contact ? (
-                  <span className="muted"> — exchange{row.portal_access_active ? '' : ' (code will be issued)'}</span>
+                  <span className="muted"> - exchange{row.portal_access_active ? '' : ' (code will be issued)'}</span>
                 ) : null}
               </span>
             </label>

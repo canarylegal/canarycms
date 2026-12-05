@@ -21,6 +21,7 @@ import type {
   CalendarCategoryOut,
   CalendarEventOut,
   CaseEventOut,
+  UserCalendarListItem,
   UserPublic,
 } from '../types'
 import type { CalendarView } from '../useUserUiPreferences'
@@ -88,6 +89,31 @@ export function CalendarPage({
     () => writableCalendarPickerOptions(calendars),
     [calendars],
   )
+
+  const calendarShowGroups = useMemo(() => {
+    const groups = new Map<string, UserCalendarListItem[]>()
+    for (const cal of calendars) {
+      const key = `${cal.source}|${cal.owner.id}|${cal.name.trim().toLowerCase()}`
+      const list = groups.get(key) ?? []
+      list.push(cal)
+      groups.set(key, list)
+    }
+    return [...groups.values()]
+  }, [calendars])
+
+  function toggleCalGroup(ids: string[]) {
+    const selected = new Set(selectedCalIds)
+    const anyOn = ids.some((id) => selected.has(id))
+    if (anyOn) {
+      for (const id of ids) {
+        if (selected.has(id)) toggleCal(id)
+      }
+      return
+    }
+    for (const id of ids) {
+      if (!selected.has(id)) toggleCal(id)
+    }
+  }
 
   const createTargetCalendarName = useMemo(() => {
     if (draft?.kind !== 'create') return null
@@ -494,7 +520,7 @@ export function CalendarPage({
       className="mainMenuShell mainMenuShell--surface"
       style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
-      <div className="paneHead" style={{ alignItems: 'center' }}>
+      <div className="paneHead calendarPageHead">
         <h2 style={{ margin: 0 }}>Calendar</h2>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <button
@@ -540,25 +566,29 @@ export function CalendarPage({
             Show calendars (at least one):
           </div>
           <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-            {calendars.map((c) => (
-              <label key={c.id} className="row" style={{ gap: 6, alignItems: 'center', cursor: 'pointer' }}>
+            {calendarShowGroups.map((group) => {
+              const c = group[0]!
+              const ids = group.map((item) => item.id)
+              return (
+              <label key={ids.join('|')} className="row" style={{ gap: 6, alignItems: 'center', cursor: 'pointer' }}>
                 <input
                   type="checkbox"
-                  checked={selectedCalIds.includes(c.id)}
-                  onChange={() => toggleCal(c.id)}
+                  checked={ids.some((id) => selectedCalIds.includes(id))}
+                  onChange={() => toggleCalGroup(ids)}
                 />
                 <span>
                   {c.name}
                   {c.source !== 'owned' ? (
                     <span className="muted" style={{ fontSize: 12 }}>
                       {' '}
-                      — {c.owner.display_name}
+                      - {c.owner.display_name}
                       {c.access === 'read' ? ' (read-only)' : ''}
                     </span>
                   ) : null}
                 </span>
               </label>
-            ))}
+              )
+            })}
           </div>
         </div>
       ) : null}
@@ -598,6 +628,7 @@ export function CalendarPage({
             if (viewType !== prefs.calendar_view) setPreference('calendar_view', viewType)
           }}
           height={calendarPixelHeight}
+          firstDay={1}
           editable={!needCaldav}
           selectable={!needCaldav}
           selectMirror

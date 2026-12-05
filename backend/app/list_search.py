@@ -122,7 +122,7 @@ def search_cases(
     out: list[Case] = []
     for case in rows:
         # Search currently hides lock-restricted matters; GET /cases (no q) does not.
-        # List visibility is firm-wide by design — keep this filter only if search
+        # List visibility is firm-wide by design - keep this filter only if search
         # is meant to differ from the main list.
         if get_case_if_accessible(case.id, user, db) is None:
             continue

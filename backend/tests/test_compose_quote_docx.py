@@ -67,7 +67,7 @@ def test_compose_quote_produces_docx_with_table(db) -> None:
     db.commit()
 
     body = ComposeQuoteIn(
-        original_filename="Quote — Test.docx",
+        original_filename="Quote - Test.docx",
         folder="",
         fee_scale_id=scale_id,
         precedent_merge_all_clients=True,

@@ -169,9 +169,9 @@ export function CaseDocsList({
             shared={portalEnabled && isPortalSharedFolder(next, portalFolderGrants)}
             contentsSummary={folderSummaries?.[next] ?? folderContentsSummary(files, next)}
           />
-          <div className="td muted docsCenter">—</div>
-          <div className="td muted docsCenter">—</div>
-          <div className="td muted docsCenter">—</div>
+          <div className="td muted docsCenter">-</div>
+          <div className="td muted docsCenter">-</div>
+          <div className="td muted docsCenter">-</div>
         </div>
         )
       }

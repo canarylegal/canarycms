@@ -25,6 +25,27 @@ export type CanarySignFieldOut = {
   filled_at?: string | null
 }
 
+export type CanarySignMailState = 'queued' | 'sending' | 'provider_accepted' | 'failed' | 'uncertain' | 'cancelled'
+
+export type CanarySignMailOut = {
+  id: string
+  kind: 'invitation' | 'reminder'
+  state: CanarySignMailState
+  code?: string | null
+  version: number
+  created_at: string
+  updated_at: string
+  prior_attempt?: { state: CanarySignMailState; code?: string | null } | null
+}
+
+export type CanarySignRecipientDeliveryOut = {
+  state: CanarySignMailState | 'not_recorded' | 'waiting_turn' | 'blocked'
+  code?: string | null
+  can_remind: boolean
+  latest?: CanarySignMailOut | null
+  previous?: CanarySignMailOut | null
+}
+
 export type CanarySignRecipientOut = {
   id: string
   name: string
@@ -36,6 +57,7 @@ export type CanarySignRecipientOut = {
   viewed_at?: string | null
   contact_id?: string | null
   case_contact_id?: string | null
+  delivery?: CanarySignRecipientDeliveryOut | null
 }
 
 export type CanarySignSigningRequestOut = {

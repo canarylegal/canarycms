@@ -15,7 +15,7 @@ export function CaseDocPanelScroll({
   )
 }
 
-/** Dark header chrome for case sub-menus — matches New matter modal paneHead. */
+/** Dark header chrome for case sub-menus - matches New matter modal paneHead. */
 export function CaseDocPanelChrome({
   title,
   subtitle,
@@ -77,7 +77,7 @@ export type CaseLeftMenuIconName =
   | 'events'
   | 'finance'
 
-/** Case left sub-menu icons — reuse main-nav glyphs where the same section exists. */
+/** Case left sub-menu icons - reuse main-nav glyphs where the same section exists. */
 export function CaseLeftMenuIcon({ name }: { name: CaseLeftMenuIconName }) {
   const navName: NavIconName | null =
     name === 'contacts'
@@ -165,7 +165,7 @@ export function CaseLeftMenuIcon({ name }: { name: CaseLeftMenuIconName }) {
       </svg>
     )
   }
-  // Property — no main-nav counterpart
+  // Property - no main-nav counterpart
   return (
     <svg {...common}>
       <path

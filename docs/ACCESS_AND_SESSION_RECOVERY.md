@@ -15,8 +15,8 @@ change its owning matter. Access rules remain managed by the fee earner or admin
   from ONLYOFFICE, so a revocation during that download prevents persistence.
 - Existing WebDAV and ONLYOFFICE callback checks continue to enforce active ownership,
   current matter permissions and document-key binding. Cross-user API tests cover denied
-  read/list/export/rename/move/delete/checkout/save calls, swapped matter/file IDs and
-  revocation of an already issued WebDAV session.
+  read/list/export/rename/move/delete/editor-open/save calls, swapped matter/file IDs and
+  revocation of an already issued download session.
 
 ## Audit
 

@@ -51,7 +51,7 @@ export function matterTypeDisplayLine(caseDetail: CaseOut): string {
     let t = (s ?? '').trim()
     if (!t) return ''
     t = stripEdgeDashes(t)
-    if (!t || t === '—' || t === '-' || t === '\u2014' || t === '–' || t === '\u2212') return ''
+    if (!t || t === '-' || t === '-' || t === '\u2014' || t === '–' || t === '\u2212') return ''
     return t
   }
 
@@ -61,7 +61,7 @@ export function matterTypeDisplayLine(caseDetail: CaseOut): string {
   if (head && sub && head.toLowerCase() === sub.toLowerCase()) return head
 
   if (head && sub) {
-    const j = head.indexOf(' — ')
+    const j = head.indexOf(' - ')
     if (j >= 0) {
       const tail = head.slice(j + 3).trim()
       if (tail && tail.toLowerCase() === sub.toLowerCase()) return head
@@ -69,7 +69,7 @@ export function matterTypeDisplayLine(caseDetail: CaseOut): string {
   }
 
   const parts = [head, sub].filter(Boolean)
-  let out = parts.join(' — ')
-  while (out.includes(' — — ')) out = out.replace(/ — — /g, ' — ')
-  return out || '—'
+  let out = parts.join(' - ')
+  while (out.includes(' - - ')) out = out.replace(/ - - /g, ' - ')
+  return out || '-'
 }

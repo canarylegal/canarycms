@@ -515,7 +515,7 @@ def report_ledger_activity(
         pid = entry.pair_id
         bucket = by_pair.get(pid)
         if bucket is None:
-            poster_name = _fee_earner_label(db, entry.posted_by_user_id) if entry.posted_by_user_id else "—"
+            poster_name = _fee_earner_label(db, entry.posted_by_user_id) if entry.posted_by_user_id else "-"
             if poster and poster.display_name:
                 poster_name = poster.display_name.strip() or poster.email
             bucket = {
@@ -603,7 +603,7 @@ def report_ledger_leg_activity(
 
     out: list[LedgerLegActivityRow] = []
     for entry, _account, case, poster in db.execute(q).all():
-        poster_name = _fee_earner_label(db, entry.posted_by_user_id) if entry.posted_by_user_id else "—"
+        poster_name = _fee_earner_label(db, entry.posted_by_user_id) if entry.posted_by_user_id else "-"
         if poster and poster.display_name:
             poster_name = poster.display_name.strip() or poster.email
         out.append(
@@ -836,7 +836,7 @@ def _pending_ledger_approvals(
         pid = entry.pair_id
         bucket = by_pair.get(pid)
         if bucket is None:
-            poster_name = "—"
+            poster_name = "-"
             if poster and (poster.display_name or poster.email):
                 poster_name = (poster.display_name or poster.email or "").strip()
             bucket = {
@@ -862,7 +862,15 @@ def _pending_ledger_approvals(
             bucket["client_direction"] = entry.direction.value
         elif account.account_type == LedgerAccountType.office:
             bucket["office_direction"] = entry.direction.value
-    out = [PendingLedgerApprovalRow(**b) for b in by_pair.values()]
+    invoice_pair_ids = set(
+        db.execute(
+            select(CaseInvoice.ledger_pair_id).where(
+                CaseInvoice.status == INV_PENDING,
+                CaseInvoice.ledger_pair_id.is_not(None),
+            )
+        ).scalars().all()
+    )
+    out = [PendingLedgerApprovalRow(**b) for b in by_pair.values() if b["pair_id"] not in invoice_pair_ids]
     out.sort(key=lambda r: r.posted_at, reverse=True)
     return out
 
@@ -967,7 +975,7 @@ def _large_postings(
         pid = entry.pair_id
         bucket = by_pair.get(pid)
         if bucket is None:
-            poster_name = "—"
+            poster_name = "-"
             if poster and (poster.display_name or poster.email):
                 poster_name = (poster.display_name or poster.email or "").strip()
             bucket = {

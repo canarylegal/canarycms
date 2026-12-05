@@ -65,6 +65,20 @@ it('does not request a hidden, never-opened menu and clears old rows on session 
   await tick(); expect(result.current.rows.map(r=>r.id)).toEqual(['two'])
 })
 
+it('distinguishes a confirmed empty result from a loading or failed query', async () => {
+  fetch.mockResolvedValueOnce(page([])).mockRejectedValueOnce({message:'Unavailable'})
+  const {result, rerender} = renderHook(({q}) => useMatterPages('session', q, 0, true), {initialProps:{q:'q='}})
+  expect(result.current.loaded).toBe(false)
+  await tick()
+  expect(result.current.loaded).toBe(true)
+  expect(result.current.rows).toEqual([])
+  rerender({q:'q=new'})
+  expect(result.current.loaded).toBe(false)
+  await tick()
+  expect(result.current.loaded).toBe(false)
+  expect(result.current.error).toBe('Unavailable')
+})
+
 
 it.each(['query', 'token', 'revision', 'disabled'])('rejects a stale continuation before reset effects run: %s', async changed => {
   fetch.mockResolvedValueOnce(page(['old'], 'old-cursor')).mockResolvedValue(page(['new']))

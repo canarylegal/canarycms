@@ -1,5 +1,9 @@
 """Signing transitions against isolated PostgreSQL and real PDF artifacts."""
 
+import base64
+import hashlib
+import shutil
+import subprocess
 import uuid
 from io import BytesIO
 from concurrent.futures import ThreadPoolExecutor
@@ -9,8 +13,10 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import select, func
 import pikepdf
+from PIL import Image
 from app.db import SessionLocal
 from app import canary_sign_service as sign
+from app.canary_sign_certificate import CONSENT_VERSION
 from app.models import (
     CanarySignRequest,
     CanarySignRecipient,
@@ -119,9 +125,60 @@ def test_happy_path_real_pdfs_and_certificate():
             row = db.get(File, fid)
             raw = (FILES_ROOT / row.storage_path).read_bytes()
             assert len(pikepdf.Pdf.open(BytesIO(raw)).pages) >= 1
-            import hashlib
-
             assert hashlib.sha256(raw).hexdigest() == row.checksum
+
+
+def test_certificate_matches_exact_signed_bytes_and_records_only_known_evidence():
+    if not (pdftotext := shutil.which("pdftotext")):
+        pytest.skip("Poppler is needed to verify the generated PDF text")
+    rid, _, _, recipients, fields = seed(2)
+    with SessionLocal() as db:
+        request = db.get(CanarySignRequest, rid)
+        first = db.get(CanarySignRecipient, recipients[0])
+        sign.record_view(db, request, first)
+        sign.submit_signature(
+            db, request, first,
+            field_values={str(fields[0]): {"text": "Synthetic signature"}},
+            ip="192.0.2.55", ua="Private synthetic browser",
+            consent_version=CONSENT_VERSION, access_method="signing invitation",
+        )
+    assert submit(rid, recipients[1], fields[1]) == "completed"
+    with SessionLocal() as db:
+        req = db.get(CanarySignRequest, rid)
+        signed = db.get(File, req.signed_file_id)
+        certificate = db.get(File, req.certificate_file_id)
+        signed_raw = (FILES_ROOT / signed.storage_path).read_bytes()
+        text = subprocess.run(
+            [pdftotext, "-", "-"], input=(FILES_ROOT / certificate.storage_path).read_bytes(),
+            check=True, capture_output=True,
+        ).stdout.decode()
+        assert hashlib.sha256(signed_raw).hexdigest() in text
+        assert "First opened by Signer 0" in text
+        assert "First opened by Signer 1" not in text
+        assert "Via signing invitation" in text
+        assert text.count("Electronic consent recorded") == 1
+        assert "192.0.2.55" not in text and "Private synthetic browser" not in text
+        assert "@example.com" not in text
+        assert "Invitation accepted by mail provider" not in text
+        signed_event = db.scalar(select(CanarySignAuditEvent).where(
+            CanarySignAuditEvent.recipient_id == recipients[0],
+            CanarySignAuditEvent.event_type == CanarySignAuditEventType.signed,
+        ))
+        assert signed_event.ip == "192.0.2.55"
+        assert signed_event.user_agent == "Private synthetic browser"
+
+
+def test_missing_stamp_page_does_not_issue_a_signed_document_or_certificate():
+    rid, _, _, recipients, fields = seed()
+    with SessionLocal() as db:
+        db.get(CanarySignField, fields[0]).page = 2
+        db.commit()
+    with pytest.raises(HTTPException):
+        submit(rid, recipients[0], fields[0])
+    with SessionLocal() as db:
+        req = db.get(CanarySignRequest, rid)
+        assert req.status == CanarySignStatus.pending
+        assert req.signed_file_id is None and req.certificate_file_id is None
 
 
 def test_parallel_final_signers_complete_once(monkeypatch):
@@ -249,8 +306,10 @@ def test_failure_rolls_back_signature_and_can_retry(monkeypatch, failure):
         target, name = Session, "commit"
     original = getattr(target, name)
     monkeypatch.setattr(target, name, fail)
-    with pytest.raises(RuntimeError):
+    with pytest.raises(HTTPException if failure == "certificate" else RuntimeError) as error:
         submit(rid, recips[0], fields[0])
+    if failure == "certificate":
+        assert error.value.status_code == 503
     monkeypatch.setattr(target, name, original)
     with SessionLocal() as db:
         assert db.get(CanarySignRequest, rid).status == CanarySignStatus.pending
@@ -272,7 +331,7 @@ def test_sequential_order_then_success():
     assert submit(rid, recips[1], fields[1]) == "completed"
 
 
-@pytest.mark.parametrize("invalid", ["consent", "field", "expired"])
+@pytest.mark.parametrize("invalid", ["consent", "field", "expired", "blank_image", "missing_draw_image"])
 def test_invalid_submission_has_no_signed_artifact(invalid):
     rid, _, _, recips, fields = seed()
     with SessionLocal() as db:
@@ -280,6 +339,13 @@ def test_invalid_submission_has_no_signed_artifact(invalid):
         if invalid == "expired":
             req.expires_at = utcnow() - timedelta(days=1)
             db.commit()
+        value = {"text": "Synthetic signature"}
+        if invalid == "blank_image":
+            stream = BytesIO()
+            Image.new("RGB", (480, 140), "white").save(stream, format="PNG")
+            value = {"image_b64": base64.b64encode(stream.getvalue()).decode()}
+        if invalid == "missing_draw_image":
+            value["mode"] = "draw"
         with pytest.raises(HTTPException):
             sign.submit_signature(
                 db,
@@ -288,12 +354,14 @@ def test_invalid_submission_has_no_signed_artifact(invalid):
                 field_values=(
                     {}
                     if invalid == "field"
-                    else {str(fields[0]): {"text": "Synthetic signature"}}
+                    else {str(fields[0]): value}
                 ),
                 consent=invalid != "consent",
             )
     with SessionLocal() as db:
-        assert db.get(CanarySignRequest, rid).signed_file_id is None
+        req = db.get(CanarySignRequest, rid)
+        assert req.signed_file_id is None
+        assert req.certificate_file_id is None
         assert (
             db.get(CanarySignRecipient, recips[0]).status
             == CanarySignRecipientStatus.pending

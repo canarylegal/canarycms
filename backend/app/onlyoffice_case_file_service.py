@@ -1,4 +1,4 @@
-"""ONLYOFFICE in-browser edit + desktop WebDAV checkout helpers for case files."""
+"""ONLYOFFICE in-browser editing for case files."""
 
 from __future__ import annotations
 from app.document_operations import document_operation
@@ -24,7 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import log_event
-from app.canary_public_url import canary_public_url, onlyoffice_browser_public_base
+from app.canary_public_url import onlyoffice_browser_public_base
 from app.case_file_mutate_service import _erase_case_file_tree
 from app.deps import require_case_access
 from app.desktop_edit_session import acquire_file_edit_session, ensure_session_document_key
@@ -50,8 +50,6 @@ from app.routers.onlyoffice import (
     persist_onlyoffice_browser_url_to_file,
 )
 from app.schemas import (
-    FileDesktopCheckoutOut,
-    FileEditSessionStatusOut,
     OnlyofficeEditorConfigOut,
     OoExportPdfIn,
     OoExportPdfOut,
@@ -67,72 +65,8 @@ def _redact_webdav_url_for_log(url: str) -> str:
     return re.sub(r"(/webdav/sessions/)[^/]+(/[^/]+)$", r"\1<token>\2", url)
 
 
-def _canary_public_url() -> str:
-    return canary_public_url()
-
-
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def _onlyoffice_cli_hint() -> str:
-    """ONLYOFFICE DesktopEditors treats CLI arguments as *local file paths* only, not http(s) URLs.
-
-    Running ``desktopeditors 'https://…/webdav/…'`` makes the app look for a file literally named like
-    the URL string, which surfaces as "file type is not supported". Prefer **Edit in browser**
-    (Document Server) or an OS WebDAV mount. We return an empty string so clients do not suggest a
-    broken terminal command.
-    """
-    return ""
-
-
-def checkout_desktop_edit(
-    case_id: uuid.UUID,
-    file_id: uuid.UUID,
-    user: User,
-    db: Session,
-) -> FileDesktopCheckoutOut:
-    require_case_access(case_id, user, db)
-    sess, row = acquire_file_edit_session(db, case_id=case_id, file_id=file_id, user=user)
-
-    base = _canary_public_url()
-    fn = Path(row.original_filename).name
-    enc = quote(fn, safe="")
-    file_url = f"{base}/webdav/sessions/{sess.token}/{enc}"
-    folder_url = f"{base}/webdav/sessions/{sess.token}/"
-    log.info(
-        "checkout_edit file_id=%s case_id=%s webdav_origin=%s (if ONLYOFFICE never hits the server, logs will show "
-        "this line but no following /webdav access lines)",
-        row.id,
-        case_id,
-        base,
-    )
-    onlyoffice_cli_hint = _onlyoffice_cli_hint()
-    instructions = (
-        "Prefer Canary \"Edit in browser (ONLYOFFICE)\". For desktop editing, mount the folder URL with "
-        "davfs2/GVfs (or another WebDAV client) and open the file locally, or paste the file URL into a "
-        "desktop app that supports remote WebDAV URLs. ONLYOFFICE Desktop CLI does not accept http(s) URLs. "
-        "Use Stop desktop editing when finished."
-    )
-
-    log_event(
-        db,
-        actor_user_id=user.id,
-        action="case.file.checkout_edit",
-        entity_type="file",
-        entity_id=str(row.id),
-        meta={"case_id": str(case_id), "expires_at": sess.expires_at.isoformat()},
-    )
-
-    return FileDesktopCheckoutOut(
-        token=sess.token,
-        webdav_folder_url=folder_url,
-        webdav_file_url=file_url,
-        filename=fn,
-        expires_at=sess.expires_at,
-        instructions=instructions,
-        onlyoffice_cli_hint=onlyoffice_cli_hint,
-    )
 
 
 def get_onlyoffice_editor_config(
@@ -186,7 +120,7 @@ def get_onlyoffice_editor_config(
         )
     doc_type, file_type = types
     # Correct fileType when the extension claims old binary format but the file is actually OOXML/ZIP.
-    # e.g. a .DOC file that is really a DOCX (Word 2007+) — OO DS reports "download failed" otherwise.
+    # e.g. a .DOC file that is really a DOCX (Word 2007+) - OO DS reports "download failed" otherwise.
     file_type = _correct_file_type(file_type, src)
 
     def _base(env_name: str) -> str:
@@ -224,7 +158,7 @@ def get_onlyoffice_editor_config(
         )
     else:
         log.info(
-            "onlyoffice_config file_id=%s document_base=callback_base=%s — expect GET /webdav/sessions/... from DS",
+            "onlyoffice_config file_id=%s document_base=callback_base=%s - expect GET /webdav/sessions/... from DS",
             row.id,
             internal,
         )
@@ -235,13 +169,13 @@ def get_onlyoffice_editor_config(
     )
 
     # JWT must mirror the browser config (document + editorConfig + documentType). Omitting
-    # documentType breaks PDF opens when JWT is enabled — DocsAPI reports invalid documentType.
+    # documentType breaks PDF opens when JWT is enabled - DocsAPI reports invalid documentType.
     # Do not add type/width/height to the JWT (those break validation on some DS builds).
     #
     # ``lang``: Use ``en-GB`` so the editor uses British English (interface + document language defaults on DS 7.2+).
     # Two-letter ``en`` maps to US-centric behaviour and shows “English (United States)” for the document.
     # ``region``: ``en-GB`` for UK date/currency (spreadsheets) and measurement defaults where applicable.
-    # The .docx should also set ``w:docDefaults`` to en-GB — see ``docx_util.ensure_docx_proofing_language_en_gb_bytes``.
+    # The .docx should also set ``w:docDefaults`` to en-GB - see ``docx_util.ensure_docx_proofing_language_en_gb_bytes``.
     #
     # JWT document.url = Docker-internal URL (DS validates JWT and uses this to fetch the file).
     # Plain document.url = public URL (browser JS uses this; cannot reach Docker-internal hosts).
@@ -534,47 +468,6 @@ def discard_onlyoffice_edit(
         meta={"case_id": str(case_id)},
     )
     db.commit()
-
-
-def get_desktop_edit_session(
-    case_id: uuid.UUID,
-    file_id: uuid.UUID,
-    user: User,
-    db: Session,
-) -> FileEditSessionStatusOut:
-    require_case_access(case_id, user, db)
-    row = db.get(DbFile, file_id)
-    if not row or row.case_id != case_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
-
-    now = _utcnow()
-    sess = (
-        db.execute(
-            select(FileEditSession)
-            .where(
-                FileEditSession.file_id == file_id,
-                FileEditSession.user_id == user.id,
-                FileEditSession.released_at.is_(None),
-                FileEditSession.expires_at > now,
-            )
-            .order_by(FileEditSession.created_at.desc())
-            .limit(1)
-        )
-        .scalars()
-        .first()
-    )
-
-    if not sess:
-        return FileEditSessionStatusOut(active=False)
-
-    base = _canary_public_url()
-    fn = Path(row.original_filename).name
-    enc = quote(fn, safe="")
-    return FileEditSessionStatusOut(
-        active=True,
-        expires_at=sess.expires_at,
-        webdav_file_url=f"{base}/webdav/sessions/{sess.token}/{enc}",
-    )
 
 
 def release_desktop_edit(

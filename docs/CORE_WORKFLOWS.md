@@ -40,8 +40,8 @@ Transfer requests and browser delivery are in `documentRequests.ts` and `documen
 
 The matter/document layout and double-click/right-click interaction model are unchanged. Recovery uses the existing dialogs and editor error surface.
 
-The suite also verifies cross-user document access, audited denials, edit-session
-ownership, revocation of issued WebDAV sessions and real session-expiry recovery.
+The suite also verifies cross-user document access, audited denials, editor-session
+ownership, revocation of issued download sessions and real session-expiry recovery.
 See [ACCESS_AND_SESSION_RECOVERY.md](ACCESS_AND_SESSION_RECOVERY.md) for the
 permission policy, audit scope and pinned ONLYOFFICE startup readiness gate.
 

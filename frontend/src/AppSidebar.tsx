@@ -25,7 +25,7 @@ const SIDEBAR_EXPANDED_KEY = 'canary-sidebar-expanded'
 function readSidebarExpanded(): boolean {
   try {
     const raw = localStorage.getItem(SIDEBAR_EXPANDED_KEY)
-    // Explicit preference only — default collapsed until the user expands once.
+    // Explicit preference only - default collapsed until the user expands once.
     if (raw === '1') return true
     if (raw === '0') return false
     return false
@@ -72,7 +72,7 @@ export type AppSidebarView =
 
 type Props = {
   view: AppSidebarView
-  /** Open matter is a quote — keep Quotes highlighted instead of Cases. */
+  /** Open matter is a quote - keep Quotes highlighted instead of Cases. */
   caseMenuQuoteContext?: boolean
   goMainMenu: () => void
   onQuotes: () => void
@@ -92,7 +92,7 @@ type Props = {
   token?: string | null
 }
 
-/** Primary app navigation — vertical sidebar (Option 4). */
+/** Primary app navigation - vertical sidebar (Option 4). */
 export function AppSidebar({
   view,
   caseMenuQuoteContext = false,
@@ -296,7 +296,7 @@ export function AppSidebar({
           aria-invalid={firmFault || undefined}
           title={
             firmFault
-              ? [firmPackage?.message, firmPackage?.detail].filter(Boolean).join(' — ')
+              ? [firmPackage?.message, firmPackage?.detail].filter(Boolean).join(' - ')
               : 'Notifications'
           }
           onClick={() => setNotifyOpen((o) => !o)}
@@ -550,7 +550,7 @@ export function AppSidebar({
         kind={ticketKind ?? 'support'}
         onClose={() => setTicketKind(null)}
         onSubmitted={() => {
-          void alert('Thanks — your message has been sent to Canary support.', 'Sent')
+          void alert('Thanks - your message has been sent to Canary support.', 'Sent')
         }}
       />
     </aside>

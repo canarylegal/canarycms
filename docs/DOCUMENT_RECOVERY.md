@@ -14,8 +14,8 @@ acknowledgement is lost, the published candidate is retained. Never remove a
 candidate merely because a commit call raised an exception.
 
 This covers case-file and folder deletion (including cascaded attachments),
-precedent-file deletion, ONLYOFFICE callback and browser-export saves, WebDAV
-PUT, comment edits and restoring an editor backup. It does not make every
+precedent-file deletion, ONLYOFFICE callback and browser-export saves, comment
+edits and restoring an editor backup. It does not make every
 filesystem operation in Canary transactional: uploads, rename/move operations,
 whole-matter deletion and external signing integrations require their own review.
 

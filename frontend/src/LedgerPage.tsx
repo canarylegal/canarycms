@@ -26,6 +26,7 @@ import type {
 } from './types'
 import type { FirmBankAccountOut, PaymentMethod } from './types/bank'
 import { PAYMENT_METHOD_LABELS } from './types/bank'
+import { UkDateInput } from './UkDateInput'
 import {
   canAmendLedgerPair,
   canApproveLedgerPair,
@@ -83,6 +84,18 @@ type AccountFilter = 'all' | 'client' | 'office'
 type PostKind = 'actual' | 'anticipated'
 
 /** After approval, strip draft suffix for display if the server still returned an older description once. */
+function invoiceStatusLabel(status: string): string {
+  if (status === 'pending_approval') return 'Pending approval'
+  if (status === 'approved') return 'Approved'
+  if (status === 'voided') return 'Voided'
+  return status.replaceAll('_', ' ')
+}
+
+function notifyCaseLedgerChanged(caseId: string, onCaseChanged?: () => void) {
+  onCaseChanged?.()
+  window.dispatchEvent(new CustomEvent('canary-ledger-changed', { detail: { caseId } }))
+}
+
 function ledgerDescriptionDisplay(e: LedgerEntryOut): string {
   let d = e.description ?? ''
   if (!isLedgerEntryPending(e)) {
@@ -381,7 +394,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
 
     // Validate contact field
     if (!contactMode) {
-      setPostError('Party is required — select a contact, "Other", or "N/A".')
+      setPostError('Party is required - select a contact, "Other", or "N/A".')
       return
     }
     if (contactMode === 'matter' && !contactPickId) {
@@ -389,7 +402,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
       return
     }
     if (contactMode === 'global' && !contactPickId) {
-      setPostError('Select a global contact or choose a different option.')
+      setPostError('Search for a contact, or choose a different party.')
       return
     }
     if (contactMode === 'other' && !contactOther.trim()) {
@@ -459,7 +472,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
       postingRequest.current = null
       setPostOpen(false)
       await load()
-      if (!postingAnticipated) onCaseChanged?.()
+      if (!postingAnticipated) notifyCaseLedgerChanged(caseId, onCaseChanged)
     } catch (e) {
       setPostError((e as ApiError).message ?? 'Failed to post transaction')
     } finally {
@@ -509,7 +522,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
     try {
       await apiFetch(`/cases/${caseId}/ledger/approve/${pairId}`, { method: 'POST', token })
       await load()
-      onCaseChanged?.()
+      notifyCaseLedgerChanged(caseId, onCaseChanged)
     } catch (e) {
       setError((e as ApiError).message ?? 'Could not approve')
     } finally {
@@ -528,6 +541,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
       })
       setRejectTarget(null)
       await load()
+      notifyCaseLedgerChanged(caseId, onCaseChanged)
     } catch (e) {
       setError((e as ApiError).message ?? 'Could not reject posting')
     } finally {
@@ -666,6 +680,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
       await apiFetch(`/cases/${caseId}/invoices/${id}/approve`, { method: 'POST', token })
       await load()
       await loadInvoices()
+      notifyCaseLedgerChanged(caseId, onCaseChanged)
     } catch (e) {
       setError((e as ApiError).message ?? 'Could not approve invoice')
     } finally {
@@ -687,6 +702,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
       })
       await load()
       await loadInvoices()
+      notifyCaseLedgerChanged(caseId, onCaseChanged)
     } catch (e) {
       setError((e as ApiError).message ?? 'Could not void invoice')
     } finally {
@@ -712,7 +728,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
 
   const partySelectOptions = useMemo(
     () => [
-      { value: '', label: '— select party —' },
+      { value: '', label: '- select party -' },
       { value: 'na', label: 'N/A' },
       ...caseContacts.map((c) => ({
         value: `matter:${c.id}`,
@@ -809,6 +825,23 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
 
       {error && <div className="error">{error}</div>}
 
+      {ledger ? (
+        <div className="ledgerBalanceStrip">
+          <span>
+            Client balance{' '}
+            <strong className={ledger.client.balance_pence < 0 ? 'ledgerBalNeg' : undefined}>
+              {pence(ledger.client.balance_pence)}
+            </strong>
+          </span>
+          <span>
+            Office balance{' '}
+            <strong className={ledger.office.balance_pence < 0 ? 'ledgerBalNeg' : undefined}>
+              {pence(ledger.office.balance_pence)}
+            </strong>
+          </span>
+        </div>
+      ) : null}
+
       {/* Entries table */}
       <div className="ledgerTableWrap">
         {busy && !ledger ? (
@@ -816,7 +849,10 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
         ) : visible.length === 0 ? (
           <div className="empty">No entries yet.</div>
         ) : (
-          <table className="ledgerTable ledgerTable--fixed ledgerTable--fourAmt" style={{ tableLayout: 'fixed', width: '100%' }}>
+          <table
+            className={`ledgerTable ledgerTable--fixed${filter === 'all' ? ' ledgerTable--fourAmt' : ''}`}
+            style={{ tableLayout: 'fixed', width: '100%' }}
+          >
             {filter === 'all' ? (
               <colgroup>
                 <col className="ledgerColW8" />
@@ -825,9 +861,9 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
                 <col className="ledgerColW7" />
                 <col className="ledgerColW8" />
                 <col className="ledgerColW8" />
-                <col className="ledgerColW8" />
-                <col className="ledgerColW8" />
                 <col className="ledgerColW11" />
+                <col className="ledgerColW8" />
+                <col className="ledgerColW8" />
                 <col className="ledgerColW11" />
               </colgroup>
             ) : filter === 'client' ? (
@@ -867,23 +903,23 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
                 </th>
                 {filter === 'all' ? (
                   <>
-                    <th className="ledgerThCell ledgerAmtCol ledgerColOfficeDr">
-                      <span>Office debits</span>
-                    </th>
-                    <th className="ledgerThCell ledgerAmtCol ledgerColOfficeCr">
-                      <span>Office credits</span>
-                    </th>
                     <th className="ledgerThCell ledgerAmtCol ledgerColClientDr">
                       <span>Client debits</span>
                     </th>
                     <th className="ledgerThCell ledgerAmtCol ledgerColClientCr">
                       <span>Client credits</span>
                     </th>
-                    <th className="ledgerThCell ledgerAmtCol ledgerColOfficeBal">
-                      <span>Office balance</span>
-                    </th>
                     <th className="ledgerThCell ledgerAmtCol ledgerColClientBal">
                       <span>Client balance</span>
+                    </th>
+                    <th className="ledgerThCell ledgerAmtCol ledgerColOfficeDr">
+                      <span>Office debits</span>
+                    </th>
+                    <th className="ledgerThCell ledgerAmtCol ledgerColOfficeCr">
+                      <span>Office credits</span>
+                    </th>
+                    <th className="ledgerThCell ledgerAmtCol ledgerColOfficeBal">
+                      <span>Office balance</span>
                     </th>
                   </>
                 ) : filter === 'client' ? (
@@ -951,6 +987,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
                     <td className="ledgerDateCell ledgerColDate">{formatLedgerEntryDate(e)}</td>
                     <td className="ledgerPartyCell ledgerColParty">{e.contact_label ?? <span className="muted">N/A</span>}</td>
                     <td className="ledgerColDesc">
+                      <div className="ledgerDescStack">
                       <span className={pending ? 'ledgerPendingDesc' : undefined}>
                         {ledgerDescriptionDisplay(e)}
                         {anticipated ? <span className="muted"> (anticipated)</span> : null}
@@ -999,19 +1036,20 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
                           ) : null}
                         </span>
                       ) : null}
+                      </div>
                     </td>
                     <td className="ledgerRefCell ledgerColRef">{e.reference ?? ''}</td>
                     {filter === 'all' ? (
                       <>
-                        <td className="ledgerAmtCol ledgerColOfficeDr ledgerDebitCell">{od}</td>
-                        <td className="ledgerAmtCol ledgerColOfficeCr ledgerCreditCell">{oc}</td>
                         <td className="ledgerAmtCol ledgerColClientDr ledgerDebitCell">{cd}</td>
                         <td className="ledgerAmtCol ledgerColClientCr ledgerCreditCell">{cc}</td>
-                        <td className={`ledgerAmtCol ledgerColOfficeBal${rc && rc.o < 0 ? ' ledgerBalNeg' : ''}`}>
-                          {rc ? balanceLabel(rc.o) : ''}
-                        </td>
                         <td className={`ledgerAmtCol ledgerColClientBal${rc && rc.c < 0 ? ' ledgerBalNeg' : ''}`}>
                           {rc ? balanceLabel(rc.c) : ''}
+                        </td>
+                        <td className="ledgerAmtCol ledgerColOfficeDr ledgerDebitCell">{od}</td>
+                        <td className="ledgerAmtCol ledgerColOfficeCr ledgerCreditCell">{oc}</td>
+                        <td className={`ledgerAmtCol ledgerColOfficeBal${rc && rc.o < 0 ? ' ledgerBalNeg' : ''}`}>
+                          {rc ? balanceLabel(rc.o) : ''}
                         </td>
                       </>
                     ) : filter === 'client' ? (
@@ -1065,7 +1103,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
                 return (
                   <tr key={inv.id} className={pending ? 'ledgerInvoiceRow--pending' : undefined}>
                     <td>{inv.invoice_number}</td>
-                    <td>{inv.status}</td>
+                    <td>{invoiceStatusLabel(inv.status)}</td>
                     <td>{pence(inv.total_pence)}</td>
                     <td className="ledgerInvoiceActionsCell">
                       <div className="ledgerInvoiceActions">
@@ -1158,7 +1196,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
         >
           <div className="card ledgerPostModal">
             <h3 id="allocateInvoiceTitle" className="ledgerPostTitle">
-              Allocate — {allocateTarget.invoiceNumber}
+              Allocate - {allocateTarget.invoiceNumber}
             </h3>
             <p className="muted" style={{ marginTop: 0 }}>
               Remaining {pence(allocateTarget.remainingPence)}. Enter the ledger pair id for the
@@ -1280,7 +1318,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
 
             {caseContacts.length === 0 ? (
               <p className="muted" style={{ margin: '4px 0 0', fontSize: '0.92em' }}>
-                No matter contacts on this file yet — add contacts on the matter or choose Other / global contact.
+                No matter contacts on this file yet - add contacts on the matter, or search contacts.
               </p>
             ) : null}
 
@@ -1296,7 +1334,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
             ) : (
               <div className="ledgerGlobalContactPick">
                 <button type="button" className="btn" onClick={openGlobalContactPicker}>
-                  Select global contact…
+                  Search contacts…
                 </button>
               </div>
             )}
@@ -1477,10 +1515,9 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
                 <span>
                   Anticipated payment date <span aria-hidden>*</span>
                 </span>
-                <input
-                  type="date"
+                <UkDateInput
                   value={anticipatedForDate}
-                  onChange={(e) => setAnticipatedForDate(e.target.value)}
+                  onChange={setAnticipatedForDate}
                   required
                 />
               </label>
@@ -1601,7 +1638,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
                           }}
                         />
                         <span style={{ flex: 1 }}>
-                          <strong>{e.work_date}</strong> · {e.user_display_name} · {e.duration_tenths / 10} hr —{' '}
+                          <strong>{e.work_date}</strong> · {e.user_display_name} · {e.duration_tenths / 10} hr -{' '}
                           {e.description}
                           {!billable ? (
                             <span className="muted"> (no charge rate)</span>
@@ -1652,7 +1689,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
                           <SingleSelectDropdown
                             label="Preset"
                             options={[
-                              { value: '', label: '— Custom —' },
+                              { value: '', label: '- Custom -' },
                               ...presets.map((t) => ({ value: t.id, label: t.label })),
                             ]}
                             value={ln.presetId}
@@ -1745,7 +1782,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
                         </label>
                       ) : (
                         <span className="muted" style={{ fontSize: 12, alignSelf: 'flex-end', paddingBottom: 4 }}>
-                          VAT-only line — amount is the VAT charge (£).
+                          VAT-only line - amount is the VAT charge (£).
                         </span>
                       )}
                     </div>
@@ -1901,9 +1938,9 @@ export function LedgerStandalone({ caseId, token }: { caseId: string; token: str
   const reloadCaseRef = () => {
     void apiFetch<CaseOut>(`/cases/${caseId}`, { token })
       .then((c) => {
-        const label = [c.case_number, c.client_name, c.matter_description].filter(Boolean).join(' — ')
+        const label = [c.case_number, c.client_name, c.matter_description].filter(Boolean).join(' - ')
         setCaseRef(label || caseId)
-        document.title = canaryDocumentTitle(`Accounts — ${label || caseId}`)
+        document.title = canaryDocumentTitle(`Accounts - ${label || caseId}`)
       })
       .catch(() => {
         document.title = canaryDocumentTitle('Accounts')

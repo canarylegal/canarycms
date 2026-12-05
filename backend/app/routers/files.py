@@ -59,11 +59,7 @@ from app.onlyoffice_file_types import (  # noqa: F401
     _onlyoffice_types_for_file,
 )
 from app.onlyoffice_case_file_service import (
-    _onlyoffice_cli_hint,  # noqa: F401
-    _redact_webdav_url_for_log,  # noqa: F401
-    checkout_desktop_edit as checkout_desktop_edit_service,
     discard_onlyoffice_edit as discard_onlyoffice_edit_service,
-    get_desktop_edit_session as get_desktop_edit_session_service,
     get_onlyoffice_editor_config as get_onlyoffice_editor_config_service,
     oo_export_pdf as oo_export_pdf_service,
     oo_force_save as oo_force_save_service,
@@ -103,8 +99,6 @@ from app.schemas import (
     CommentFileUpdate,
     ComposeOfficeDocumentIn,
     ComposeQuoteIn,
-    FileDesktopCheckoutOut,
-    FileEditSessionStatusOut,
     FilePinUpdate,
     OnlyofficeEditorConfigOut,
     OoExportPdfIn,
@@ -739,16 +733,6 @@ def delete_case_file(
     return delete_case_file_service(case_id=case_id, file_id=file_id, user=user, db=db)
 
 
-@router.post("/{file_id}/checkout-edit", response_model=FileDesktopCheckoutOut, status_code=status.HTTP_201_CREATED)
-def checkout_desktop_edit(
-    case_id: uuid.UUID,
-    file_id: uuid.UUID,
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> FileDesktopCheckoutOut:
-    return checkout_desktop_edit_service(case_id=case_id, file_id=file_id, user=user, db=db)
-
-
 @router.get("/{file_id}/onlyoffice-config", response_model=OnlyofficeEditorConfigOut)
 def get_onlyoffice_editor_config(
     case_id: uuid.UUID,
@@ -869,16 +853,6 @@ def discard_onlyoffice_edit(
 ) -> None:
     """Discard in-browser edits: restore pre-edit backup and release the edit session."""
     return discard_onlyoffice_edit_service(case_id=case_id, file_id=file_id, user=user, db=db)
-
-
-@router.get("/{file_id}/edit-session", response_model=FileEditSessionStatusOut)
-def get_desktop_edit_session(
-    case_id: uuid.UUID,
-    file_id: uuid.UUID,
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> FileEditSessionStatusOut:
-    return get_desktop_edit_session_service(case_id=case_id, file_id=file_id, user=user, db=db)
 
 
 @router.post("/{file_id}/release-edit", status_code=status.HTTP_204_NO_CONTENT)

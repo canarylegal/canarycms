@@ -27,7 +27,7 @@ type Props = {
   backNavLabel?: string
 }
 
-/** Loads and renders an open matter — isolated from App so other menus do not pay case state costs. */
+/** Loads and renders an open matter - isolated from App so other menus do not pay case state costs. */
 export function CaseViewRoute({
   token,
   caseId,
@@ -92,7 +92,7 @@ export function CaseViewRoute({
     onCaseDetailChangeRef.current(null)
     setDetailErr(null)
     void (async () => {
-      // Inline fetch so this effect depends only on caseId — soft refreshes must not
+      // Inline fetch so this effect depends only on caseId - soft refreshes must not
       // remount CaseDetail (that reset the doc panel to Overview after Sync with Casera).
       setDetailErr(null)
       try {

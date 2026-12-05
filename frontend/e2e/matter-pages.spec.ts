@@ -29,3 +29,18 @@ test('failed matter search recovers using Refresh without changing saved prefere
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect((await (await page.request.get('/api/auth/me')).json()).ui_preferences).toEqual(before)
 })
+
+test('empty matters offer creation while a search with no results explains the mismatch', async ({page}) => {
+  await page.route('**/api/cases/menu?**', route =>
+    route.fulfill({ json: { items: [], next_cursor: null } }),
+  )
+  await login(page)
+  await expect(page.getByText('No matters yet.', {exact: true})).toBeVisible()
+  await page.getByRole('button', {name: 'Create your first matter', exact: true}).click()
+  const wizard = page.getByRole('dialog')
+  await expect(wizard.getByRole('heading', {name: 'New matter'})).toBeVisible()
+  await wizard.getByRole('button', {name: 'Close', exact: true}).click()
+  await page.getByRole('textbox', {name: 'Search cases', exact: true}).fill('not found')
+  await expect(page.getByText('No cases match.', {exact: true})).toBeVisible()
+  await expect(page.getByRole('button', {name: 'Create your first matter', exact: true})).toHaveCount(0)
+})

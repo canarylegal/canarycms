@@ -227,7 +227,7 @@ def parse_caldav_event(
                 d1 = dtend_decoded.date() if isinstance(dtend_decoded, datetime) else dtend_decoded
             else:
                 d1 = d0 + timedelta(days=1)
-        # RFC 5545: DTEND is exclusive; same-day DTSTART/DTEND is invalid — treat as one local day.
+        # RFC 5545: DTEND is exclusive; same-day DTSTART/DTEND is invalid - treat as one local day.
         if d1 <= d0:
             d1 = d0 + timedelta(days=1)
         start_s = d0.isoformat()

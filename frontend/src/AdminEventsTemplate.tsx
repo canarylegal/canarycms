@@ -15,7 +15,7 @@ const SMALL: React.CSSProperties = { padding: '3px 8px', fontSize: '0.82em' }
 const INLINE: React.CSSProperties = { flex: 1, width: 'auto', minWidth: 120 }
 
 const NOTIFY_UNIT_OPTIONS = [
-  { value: '', label: '—' },
+  { value: '', label: '-' },
   { value: 'days', label: 'days' },
   { value: 'weeks', label: 'weeks' },
   { value: 'months', label: 'months' },
@@ -165,7 +165,7 @@ export function AdminEventsTemplate({ token, subTypeId, subTypeName }: Props) {
     <div className="adminFinanceSection" style={{ marginTop: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
         <div style={{ fontWeight: 600 }}>
-          Calendar template — <span style={{ fontWeight: 400 }}>{subTypeName}</span>
+          Calendar template - <span style={{ fontWeight: 400 }}>{subTypeName}</span>
         </div>
         <button type="button" className="btn" style={SMALL} disabled={busy} onClick={() => void load()}>
           Refresh
@@ -229,7 +229,7 @@ export function AdminEventsTemplate({ token, subTypeId, subTypeName }: Props) {
                           notify_every_unit: v as EditRow['notify_every_unit'],
                         })
                       }
-                      placeholder="—"
+                      placeholder="-"
                     />
                   </div>
                   <span className="muted" style={{ fontSize: '0.85em' }}>before (lead-up)</span>
@@ -337,7 +337,7 @@ export function AdminEventsTemplate({ token, subTypeId, subTypeName }: Props) {
               value={newEveryUnit}
               disabled={busy}
               onChange={(v) => setNewEveryUnit(v as typeof newEveryUnit)}
-              placeholder="—"
+              placeholder="-"
             />
           </div>
           <span className="muted" style={{ fontSize: '0.85em' }}>before (lead-up)</span>

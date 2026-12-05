@@ -87,7 +87,7 @@ export function AdminTasks({ token }: { token: string }) {
                 </span>
               </div>
             ))}
-            {heads.length === 0 ? <div className="muted">No head types — create them under Matters.</div> : null}
+            {heads.length === 0 ? <div className="muted">No head types - create them under Matters.</div> : null}
           </div>
         </div>
 
@@ -112,7 +112,7 @@ export function AdminTasks({ token }: { token: string }) {
                 </div>
               ))}
               {selectedHead!.sub_types.length === 0 ? (
-                <div className="muted">No sub types — add them under Matters.</div>
+                <div className="muted">No sub types - add them under Matters.</div>
               ) : null}
             </div>
           )}
@@ -171,7 +171,7 @@ export function AdminTasks({ token }: { token: string }) {
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 600 }}>{t.title}</div>
                       <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>
-                        Built-in — applies to all matter types and sub-types; cannot be edited or removed.
+                        Built-in - applies to all matter types and sub-types; cannot be edited or removed.
                       </div>
                     </div>
                   ) : (

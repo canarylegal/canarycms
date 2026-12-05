@@ -23,7 +23,7 @@ Menu = Literal['main', 'quotes']
 def expressions():
     stored_reference = func.regexp_replace(func.btrim(Case.case_number), '^[Qq]([0-9])', r'\1')
     reference = case((Case.status == CaseStatus.quote, literal('Q') + stored_reference), else_=stored_reference)
-    staff = func.coalesce(User.display_name, '—')
+    staff = func.coalesce(User.display_name, '-')
     source = func.coalesce(CaseSource.name, '')
     status = cast(Case.status, String)
     status_label = case({'open': 'Active', 'post_completion': 'Post-completion', 'closed': 'Closed',
@@ -31,7 +31,7 @@ def expressions():
     head = func.coalesce(MatterHeadType.name, Case.matter_head_type_name, '')
     sub = func.coalesce(MatterSubType.name, Case.matter_sub_type_name, '')
     matter_type = case((and_(head != '', sub != ''), head + ' · ' + sub),
-                       (head != '', head), (sub != '', sub), else_='—')
+                       (head != '', head), (sub != '', sub), else_='-')
     fields = {'reference': reference, 'client': func.coalesce(Case.client_name, ''),
               'matter': func.coalesce(Case.title, ''), 'feeEarner': staff, 'status': status,
               'source': source, 'created': Case.created_at}

@@ -6,8 +6,9 @@ export const MAIN_MENU_CASES_TABLE_GRID =
 /** Quotes list uses the same five-column grid as the main menu (Source replaces Status). */
 export const QUOTES_MENU_CASES_TABLE_GRID = MAIN_MENU_CASES_TABLE_GRID
 
+/** Date · Priority · Assigned · Task · Description · Client · Reference. Task is wider than the matter description. */
 export const TASKS_MENU_TABLE_GRID =
-  'minmax(90px, 8.768fr) minmax(64px, 6.427fr) minmax(80px, 8.768fr) minmax(140px, 20.459fr) minmax(180px, 30fr) minmax(120px, 18.267fr) minmax(80px, 7.311fr)'
+  'minmax(96px, 9fr) minmax(64px, 6fr) minmax(80px, 8fr) minmax(200px, 30fr) minmax(140px, 18fr) minmax(120px, 16fr) minmax(80px, 8fr)'
 
 export const CONTACTS_TABLE_GRID =
   'minmax(140px, 90fr) minmax(90px, 70fr) minmax(180px, 70fr) minmax(120px, 70fr)'

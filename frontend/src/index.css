@@ -26,13 +26,13 @@
   --app-main-menu-toolbar-height: 2.75rem;
   /* First primary CTA in nav / list toolbars (Cases, New matter, New quote, …). */
   --toolbar-lead-btn-width: 7.5rem;
-  /* Brand canary yellow — dark ink on primary buttons for contrast. */
+  /* Brand canary yellow - dark ink on primary buttons for contrast. */
   --primary: #f0d010;
   --primary-rgb: 240, 208, 16;
   --text-on-primary: #0f172a;
   /* Text on top bar buttons that use ``--page-bg`` as fill (set from ``theme.ts``). */
   --text-on-page-bg: #0f172a;
-  /* Text on dark navigation chrome (sidebar, filter ribbons) — independent of pale page wash. */
+  /* Text on dark navigation chrome (sidebar, filter ribbons) - independent of pale page wash. */
   --text-on-chrome: #f1f5f9;
   --danger: #dc2626;
   --card: #f7f9fc;
@@ -49,7 +49,7 @@
   --local-surface-border: 1px solid rgba(15, 23, 42, 0.1);
   --local-surface-shadow: 0 10px 28px rgba(15, 23, 42, 0.07);
   --local-chip: #e7edf7;
-  /* Type scale — use these instead of one-off px sizes where practical. */
+  /* Type scale - use these instead of one-off px sizes where practical. */
   --text-xs: 0.75rem; /* 12px */
   --text-sm: 0.8125rem; /* 13px */
   --text-base: 0.9375rem; /* 15px */
@@ -64,7 +64,7 @@
   --canary-table-font-size: 1rem;
   --canary-table-line-height: 1.4;
   /*
-   * Viewport-aware surface sizing — modals, dropdowns, and nested scroll panels grow with
+   * Viewport-aware surface sizing - modals, dropdowns, and nested scroll panels grow with
    * content until these caps, then scroll (avoids arbitrary px cliffs + tiny scrollbars).
    */
   --viewport-inset-top: max(16px, env(safe-area-inset-top, 0px));
@@ -198,7 +198,7 @@ body {
   line-height: var(--leading-normal);
 }
 
-/* Section titles in cards / settings — share one scale instead of UA defaults. */
+/* Section titles in cards / settings - share one scale instead of UA defaults. */
 .card > h2,
 .card > h3,
 .paneHead h2,
@@ -214,7 +214,7 @@ body {
 }
 
 /*
- * Global keyboard focus — visible ring on interactive controls.
+ * Global keyboard focus - visible ring on interactive controls.
  * Components may refine colour; do not remove outline without an equivalent.
  */
 :focus {
@@ -226,7 +226,7 @@ body {
   outline-offset: 2px;
 }
 
-/* Radios/checkboxes are square in the box model — suppress the square focus ring. */
+/* Radios/checkboxes are square in the box model - suppress the square focus ring. */
 input[type='radio']:focus-visible,
 input[type='checkbox']:focus-visible {
   outline: none;
@@ -319,7 +319,7 @@ a {
   --app-sidebar-width: var(--app-sidebar-width-collapsed);
 }
 
-/* Sidebar rows: fixed icon lane + label column — layout never changes during width animation. */
+/* Sidebar rows: fixed icon lane + label column - layout never changes during width animation. */
 .appSidebarBrand,
 .sidebarNavBtn,
 .appSidebarSignOut,
@@ -1035,7 +1035,7 @@ html.dark .topbar--content .btn:not(.primary):not(.danger) {
   overflow-y: auto;
 }
 
-/* Case matter view: no browser/main scrollbar — `.caseShell` + `.caseDocsScroll` own vertical scroll. */
+/* Case matter view: no browser/main scrollbar - `.caseShell` + `.caseDocsScroll` own vertical scroll. */
 .main--caseView {
   overflow: hidden;
 }
@@ -1077,7 +1077,7 @@ html.dark .topbar--content .btn:not(.primary):not(.danger) {
   min-height: 0;
 }
 
-/* Full-page menu panels (fee scale editor, etc.) — scroll within the viewport */
+/* Full-page menu panels (fee scale editor, etc.) - scroll within the viewport */
 .mainMenuShell--mainMenu.mainMenuShell--pageScroll {
   flex: 1 1 auto;
   min-height: 0;
@@ -1114,7 +1114,7 @@ html.dark .topbar--content .btn:not(.primary):not(.danger) {
   overflow: hidden;
 }
 
-/* Reports placeholder — full width like other menu tables; copy top-left */
+/* Reports placeholder - full width like other menu tables; copy top-left */
 .mainMenuShell--mainMenu .reportsPageShell {
   flex: 1 1 auto;
   min-height: 0;
@@ -1615,7 +1615,7 @@ html.dark .topbar--content .btn:not(.primary):not(.danger) {
     minmax(88px, 10fr) minmax(140px, 26.25fr) minmax(180px, 34.375fr) minmax(120px, 18.125fr) minmax(90px, 11.25fr);
 }
 
-/* Closed / archived matters — muted row (main menu cases list only). */
+/* Closed / archived matters - muted row (main menu cases list only). */
 .mainMenuShell--mainMenu .casesTableScroll .tr.rowbtn.casesRowInactive {
   color: var(--muted);
   opacity: 0.78;
@@ -1632,11 +1632,11 @@ html.dark .topbar--content .btn:not(.primary):not(.danger) {
 
 /*
  * Tasks list (left → right): Date · Priority · Assigned · Task · Description · Client · Reference
- * Grid matches TASKS_MENU_TABLE_GRID in App.tsx — Description is 30fr / 100fr (30% of row).
+ * Grid matches TASKS_MENU_TABLE_GRID - the task title is wider than the matter description.
  */
 .mainMenuShell--mainMenu .tasksTableScroll .tr {
   grid-template-columns:
-    minmax(90px, 8.768fr) minmax(64px, 6.427fr) minmax(80px, 8.768fr) minmax(140px, 20.459fr) minmax(180px, 30fr) minmax(120px, 18.267fr) minmax(80px, 7.311fr);
+    minmax(96px, 9fr) minmax(64px, 6fr) minmax(80px, 8fr) minmax(200px, 30fr) minmax(140px, 18fr) minmax(120px, 16fr) minmax(80px, 8fr);
 }
 
 .taskMenuRow--overdue {
@@ -1648,6 +1648,12 @@ html.dark .topbar--content .btn:not(.primary):not(.danger) {
 }
 
 
+
+.taskMenuRow .td:nth-child(4) {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+}
 
 .taskTitleOpenBtn {
   appearance: none;
@@ -1663,9 +1669,9 @@ html.dark .topbar--content .btn:not(.primary):not(.danger) {
   text-decoration-color: transparent;
   text-underline-offset: 2px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 100%;
+  overflow: visible;
+  white-space: normal;
 }
 
 .taskTitleOpenBtn:hover {
@@ -1690,7 +1696,7 @@ html.dark .topbar--content .btn:not(.primary):not(.danger) {
   box-shadow: var(--shadow);
 }
 
-/* Global contacts list (Contacts page): Name 30%; Type · Email · Phone share 70% equally — matches CONTACTS_TABLE_GRID in App.tsx */
+/* Global contacts list (Contacts page): Name 30%; Type · Email · Phone share 70% equally - matches CONTACTS_TABLE_GRID in App.tsx */
 .mainMenuShell--mainMenu .contactsTableScroll .tr {
   grid-template-columns: minmax(140px, 90fr) minmax(90px, 70fr) minmax(180px, 70fr) minmax(120px, 70fr);
 }
@@ -1735,10 +1741,13 @@ html.dark .topbar--content .btn:not(.primary):not(.danger) {
   flex-shrink: 0;
 }
 
-/* Main menu cases: action buttons left, search/filter right */
+/* Main menu cases: action buttons left, search/filter right.
+   The left cluster may shrink and wrap so a narrow window does not push it out of the ribbon. */
 .mainMenuFilterRow--searchRight > .mainMenuFilterRowLeft {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .mainMenuFilterRow--searchRight > .mainMenuFilterRowRight {
@@ -1747,6 +1756,7 @@ html.dark .topbar--content .btn:not(.primary):not(.danger) {
   justify-content: flex-end;
   gap: 12px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .mainMenuFilterRow--searchRight > .mainMenuFilterRowRight .caseToolbarDropdownWrap {
@@ -1756,7 +1766,7 @@ html.dark .topbar--content .btn:not(.primary):not(.danger) {
 .mainMenuFilterRow--searchRight > .mainMenuFilterRowRight .mainMenuSearchInput {
   flex: 1 1 286px;
   width: auto;
-  min-width: 208px;
+  min-width: min(208px, 100%);
   max-width: 468px;
 }
 
@@ -2623,7 +2633,7 @@ input[type='checkbox'] {
   box-shadow: none;
 }
 
-/** Radio must not inherit ``width: 100%`` from generic ``input`` — otherwise flex rows break (Admin E-mail, etc.). */
+/** Radio must not inherit ``width: 100%`` from generic ``input`` - otherwise flex rows break (Admin E-mail, etc.). */
 input[type='radio'] {
   width: 1.125rem;
   height: 1.125rem;
@@ -2822,7 +2832,7 @@ select {
   gap: 8px;
 }
 
-/* Fee scales tree — Reddit-style thread indentation by scope */
+/* Fee scales tree - Reddit-style thread indentation by scope */
 .feeScaleTreeBlockTitle {
   margin: 0 0 10px;
   font-size: 0.95rem;
@@ -3269,7 +3279,7 @@ select {
   text-align: center;
 }
 
-/* Filled folder glyph — same yellow in light and dark mode */
+/* Filled folder glyph - same yellow in light and dark mode */
 .docsFolderIconWrap {
   color: #e8c048;
   display: inline-flex;
@@ -3635,7 +3645,7 @@ select {
   flex: 0 0 auto;
 }
 
-/* “New ▾” — space between label and chevron */
+/* “New ▾” - space between label and chevron */
 .caseDocsNewMenuBtn {
   display: inline-flex;
   align-items: center;
@@ -3663,7 +3673,7 @@ select {
   padding: 4px 0;
 }
 
-/* Escapes case docs sticky header stacking — rendered via createPortal on document.body */
+/* Escapes case docs sticky header stacking - rendered via createPortal on document.body */
 .caseToolbarDropdown.caseToolbarDropdown--portal {
   position: fixed;
   top: auto;
@@ -4085,7 +4095,7 @@ select {
 }
 
 /*
- * Floating ONLYOFFICE editor window — draggable and resizable.
+ * Floating ONLYOFFICE editor window - draggable and resizable.
  * Position (top/left/width/height) is set via DOM in useLayoutEffect; only structural styles live here.
  */
 .ooEditorWindow {
@@ -4369,7 +4379,7 @@ select {
   font-size: 12px;
 }
 
-/* FullCalendar (in-app calendar) — selection/today use main-menu blue, not brand yellow */
+/* FullCalendar (in-app calendar) - selection/today use main-menu blue, not brand yellow */
 .canaryCalendar .fc {
   --canary-cal-select-rgb: 37, 99, 235;
   --fc-border-color: var(--border);
@@ -4394,6 +4404,19 @@ select {
 
 .canaryCalendar .fc .fc-toolbar-title {
   font-size: 1.15rem;
+}
+
+/* Narrow window: title stays put and the action buttons take the next full row. */
+.calendarPageHead {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.calendarPageHead > .row {
+  flex: 1 1 16rem;
+  justify-content: flex-end;
+  min-width: min(100%, 12rem);
+  max-width: 100%;
 }
 
 .canaryCalendar .fc .fc-col-header-cell-cushion,
@@ -4428,7 +4451,7 @@ select {
   padding-inline: 4px;
 }
 
-/* Timed events: wrap clock text as (HH:MM) — complements eventTimeFormat 24h */
+/* Timed events: wrap clock text as (HH:MM) - complements eventTimeFormat 24h */
 .canaryCalendar .fc .fc-daygrid-event:not([data-canary-allday]) .fc-event-time::before,
 .canaryCalendar .fc .fc-timegrid-event:not([data-canary-allday]) .fc-event-time::before {
   content: '(';
@@ -4446,7 +4469,7 @@ select {
   display: none !important;
 }
 
-/* List view: FC defaults time column to 1px — timed text then overlaps the title cell. */
+/* List view: FC defaults time column to 1px - timed text then overlaps the title cell. */
 .canaryCalendar .fc .fc-list-event td.fc-list-event-title .fc-event-time {
   display: none !important;
 }
@@ -4686,6 +4709,37 @@ select {
   min-width: 1100px;
 }
 
+.caseDocLedgerEmbed .ledgerTable--fixed,
+.caseDocLedgerEmbed .ledgerTable--fixed.ledgerTable--fourAmt {
+  min-width: 720px;
+}
+
+.ledgerBalanceStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+  margin: 0 0 10px;
+  font-size: 0.95rem;
+}
+
+.ledgerBalanceStrip strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.ledgerDescStack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ledgerRowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .ledgerColW7 { width: 7%; min-width: 72px; }
 .ledgerColW8 { width: 8%; min-width: 84px; }
 .ledgerColW9 { width: 9%; min-width: 96px; }
@@ -4784,8 +4838,9 @@ html.dark .ledgerBalanceBand--client {
 
 .ledgerTable--fixed td.ledgerColDesc,
 .ledgerTable--fixed th.ledgerColDesc {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: unset;
 }
 
 .ledgerTable tfoot td {
@@ -5300,7 +5355,7 @@ html.dark .ledgerBalanceBand--client {
   min-width: 11rem;
 }
 
-/* Fixed at 2× prior 26rem cap — does not grow with panel width */
+/* Fixed at 2× prior 26rem cap - does not grow with panel width */
 .feeScaleQuoteTable .feeScaleColDesc {
   width: 52rem;
   max-width: 52rem;
@@ -5388,7 +5443,7 @@ html.dark .ledgerBalanceBand--client {
   border: none !important;
   border-top: 1px solid var(--border) !important;
   background: transparent !important;
-  /* Yellow text on pale rows fails contrast — use dark ink instead. */
+  /* Yellow text on pale rows fails contrast - use dark ink instead. */
   color: #1e3a8a !important;
 }
 .finAddItemBtn:hover:not(:disabled) {
@@ -5480,7 +5535,7 @@ html.dark .ledgerBalanceBand--client {
   flex-wrap: wrap;
 }
 
-/* Precedent picker (New → Letter / Document / E-mail) — large dialog (~2× default footprint) */
+/* Precedent picker (New → Letter / Document / E-mail) - large dialog (~2× default footprint) */
 .precedentPickerModal {
   max-width: 1640px;
   width: min(96vw, 1640px);
@@ -5809,7 +5864,8 @@ html.dark .ledgerBalanceBand--client {
 .caseToolbarSearch.searchInputWrap,
 .caseDocsToolbarSearch.searchInputWrap {
   flex: 1 1 220px;
-  max-width: 360px;
+  min-width: min(160px, 100%);
+  max-width: min(360px, 100%);
 }
 
 /* Same vertical footprint as .btnCaseChrome so the documents toolbar row doesn’t float buttons */
@@ -5870,7 +5926,7 @@ html.dark .ledgerRow--anticipated td .btn {
   color: var(--text);
 }
 
-/* Ledger pending postings — whole row muted; inline Approve stays a normal button */
+/* Ledger pending postings - whole row muted; inline Approve stays a normal button */
 .ledgerRow--pending td {
   color: var(--muted);
 }
@@ -5891,13 +5947,13 @@ html.dark .ledgerRow--pending td .btn {
 }
 
 .ledgerApproveBtn {
-  margin-left: 10px;
+  margin-left: 0;
   padding: 2px 8px;
   font-size: 12px;
   vertical-align: baseline;
 }
 
-/* Invoices table — pending row muted; Approve / Void share one geometry */
+/* Invoices table - pending row muted; Approve / Void share one geometry */
 .ledgerInvoiceRow--pending td:not(.ledgerInvoiceActionsCell) {
   color: var(--muted);
 }
@@ -5961,7 +6017,7 @@ html.dark .ledgerInvoiceActions .ledgerInvoiceActionBtnDanger {
   bottom: 2px;
 }
 
-/* Case documents — .eml in-app preview (square ~50% viewport; not `.modal` — that caps width at 720px) */
+/* Case documents - .eml in-app preview (square ~50% viewport; not `.modal` - that caps width at 720px) */
 .modalOverlay.emlPreviewOverlay {
   align-items: center;
   justify-content: center;

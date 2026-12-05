@@ -63,7 +63,7 @@ type Props = {
   token: string
   /** Existing saved fee scale */
   scaleId?: string
-  /** New fee scale — held locally until Save & finish setup */
+  /** New fee scale - held locally until Save & finish setup */
   draftCreate?: FeeScaleDraftCreate
   /** Pre-built draft content (e.g. clone); defaults to empty scale */
   draftInitialDetail?: FeeScaleDetailOut | null
@@ -600,7 +600,7 @@ export function FeeScaleEditor({ token, scaleId, draftCreate, draftInitialDetail
         <div className="card muted" style={{ padding: 12, fontSize: 13 }}>
           {setupMode
             ? 'Start by adding a category (e.g. “Our Fees”), then add line items inside it.'
-            : 'No categories yet — add one to define quote lines.'}
+            : 'No categories yet - add one to define quote lines.'}
         </div>
       ) : null}
 
@@ -614,7 +614,7 @@ export function FeeScaleEditor({ token, scaleId, draftCreate, draftInitialDetail
           </div>
           {cat.lines.length === 0 ? (
             <div className="muted" style={{ fontSize: 12 }}>
-              No lines — add section headers, items, subtotals, and totals in order.
+              No lines - add section headers, items, subtotals, and totals in order.
             </div>
           ) : (
             <table className="finTable feeScaleQuoteTable" style={{ fontSize: 13 }}>
@@ -754,7 +754,7 @@ function LineEditor({
   const isItem = line.line_kind === 'item'
   const vatDisplay = isItem
     ? formatVatCell(line.default_amount_pence, treatment, vatRateBps)
-    : '—'
+    : '-'
 
   useEffect(() => {
     setAmountStr(penceToPounds(line.default_amount_pence))
@@ -832,7 +832,7 @@ function LineEditor({
             }}
           />
         ) : (
-          <span className="muted">—</span>
+          <span className="muted">-</span>
         )}
       </td>
       <td className="feeScaleVatTreatmentCol">
@@ -846,7 +846,7 @@ function LineEditor({
             onChange={(v) => onUpdate({ vat_treatment: v })}
           />
         ) : (
-          <span className="muted">—</span>
+          <span className="muted">-</span>
         )}
       </td>
       <td className="finAmtCell" style={{ textAlign: 'right' }}>

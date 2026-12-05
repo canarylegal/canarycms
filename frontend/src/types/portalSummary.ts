@@ -23,7 +23,7 @@ export type PortalSummaryRowOut = {
   fee_earner_user_id?: string | null
   fee_earner_display_name?: string | null
   created_at?: string | null
-  /** Present for quote rows — used to call quote-portal resend. */
+  /** Present for quote rows - used to call quote-portal resend. */
   file_id?: string | null
 }
 

@@ -34,7 +34,7 @@ export function SupportTicketModal({ open, kind, onClose, onSubmitted }: Props) 
   const confirmLabel = kind === 'bug' ? 'Send bug report' : 'Send support ticket'
   const urgencyHint = URGENCY_OPTIONS.find((o) => o.value === urgency)?.hint ?? ''
 
-  // Reset only when the dialog opens or the ticket kind changes — not on parent re-renders.
+  // Reset only when the dialog opens or the ticket kind changes - not on parent re-renders.
   useEffect(() => {
     if (!open) return
     setSubject('')

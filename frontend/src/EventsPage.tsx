@@ -434,7 +434,7 @@ export function EventsPage({
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Calendar</h2>
             <div className="muted" style={{ marginTop: 4 }}>
-              Matter events always appear on this calendar. Optionally sync to your external calendar (CalDAV) — that also
+              Matter events always appear on this calendar. Optionally sync to your external calendar (CalDAV) - that also
               creates a fee-earner task when the date is within five UK working days or overdue. Edits are staged until you
               Save and close.
               {hasUnsavedChanges ? (
@@ -487,7 +487,7 @@ export function EventsPage({
           ) : null}
           {undatedEvents.length > 0 ? (
             <div className="muted stack" style={{ fontSize: 13, gap: 6 }}>
-              <span>Events without a date do not appear on the grid — click a name to set a date and tracking:</span>
+              <span>Events without a date do not appear on the grid - click a name to set a date and tracking:</span>
               <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
                 {undatedEvents.map((ev) => (
                   <button

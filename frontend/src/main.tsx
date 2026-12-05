@@ -40,7 +40,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { err: Error |
         >
           <h1 style={{ color: '#b91c1c' }}>Something went wrong</h1>
           <p style={{ color: '#64748b', marginBottom: 12 }}>
-            Reload Canary to continue. Reference: <code>{this.state.refId || '—'}</code>
+            Reload Canary to continue. Reference: <code>{this.state.refId || '-'}</code>
           </p>
           <button
             type="button"
@@ -79,7 +79,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { err: Error |
 
 const el = document.getElementById('root')
 if (!el) {
-  document.body.innerHTML = '<p style="padding:24px;font-family:sans-serif">Missing #root — index.html is invalid.</p>'
+  document.body.innerHTML = '<p style="padding:24px;font-family:sans-serif">Missing #root - index.html is invalid.</p>'
 } else {
   const root = createRoot(el)
 
@@ -130,7 +130,7 @@ if (!el) {
       root.render(<OnlyOfficePrintPage />)
     })
   } else if (window.location.pathname.startsWith('/editor/')) {
-    // Reset the html { zoom: 1.2 } from index.css — OO DS needs unscaled coordinates
+    // Reset the html { zoom: 1.2 } from index.css - OO DS needs unscaled coordinates
     document.documentElement.style.zoom = '1'
     // No StrictMode: ONLYOFFICE DocEditor is a third-party embed and breaks on double mount.
     root.render(

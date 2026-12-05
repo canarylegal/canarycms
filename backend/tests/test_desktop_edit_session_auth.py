@@ -102,8 +102,8 @@ def test_raise_if_files_checked_out_conflicts() -> None:
         raise AssertionError("expected 409")
     except HTTPException as exc:
         assert exc.status_code == 409
-        assert "checked out" in str(exc.detail).lower() or (
-            isinstance(exc.detail, dict) and "checked out" in exc.detail["message"].lower()
+        assert "open for editing" in str(exc.detail).lower() or (
+            isinstance(exc.detail, dict) and "open for editing" in exc.detail["message"].lower()
         )
 
 

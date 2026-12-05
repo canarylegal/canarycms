@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import base64
 import uuid
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
 from unittest.mock import patch
 
 import pytest
 from fastapi import HTTPException
+from PIL import Image, ImageDraw
 from sqlalchemy import JSON, create_engine
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, sessionmaker
@@ -269,10 +272,46 @@ def test_validate_signature_requires_image_or_text() -> None:
     assert exc.value.status_code == 400
 
 
-def test_validate_signature_accepts_image() -> None:
+def _encoded_signature(background, ink=None) -> str:
+    image = Image.new("RGBA", (40, 20), background)
+    if ink is not None:
+        ImageDraw.Draw(image).line([(3, 13), (11, 6), (19, 10), (31, 5)], fill=ink, width=2)
+    stream = BytesIO()
+    image.save(stream, format="PNG")
+    return base64.b64encode(stream.getvalue()).decode()
+
+
+@pytest.mark.parametrize("background", [(255, 255, 255, 255), (0, 0, 0, 0)])
+def test_validate_signature_accepts_visible_mark(background) -> None:
     field = _field(field_type=CanarySignFieldType.signature)
-    out = _validate_field_value(field, {"image_b64": "abc"})
-    assert out["image_b64"] == "abc"
+    encoded = _encoded_signature(background, (16, 20, 45, 255))
+    value = {"image_b64": encoded, "text": "Ada Lovelace"}
+    assert _validate_field_value(field, value) == value
+    drawn = {"mode": "draw", "image_b64": encoded}
+    assert _validate_field_value(field, drawn) == drawn
+    legacy = {"png_b64": "data:image/png;base64," + encoded}
+    assert _validate_field_value(field, legacy) == legacy
+    assert _validate_field_value(field, {"text": "Ada Lovelace"}) == {"text": "Ada Lovelace"}
+
+
+@pytest.mark.parametrize("encoded", [
+    "abc",
+    _encoded_signature((255, 255, 255, 255)),
+    _encoded_signature((0, 0, 0, 0)),
+    _encoded_signature((255, 255, 255, 255), (0, 0, 0, 5)),
+    _encoded_signature((0, 0, 0, 255)),
+])
+def test_validate_signature_rejects_non_rendering_or_blank_images(encoded: str) -> None:
+    field = _field(field_type=CanarySignFieldType.initials)
+    with pytest.raises(HTTPException, match="visible mark"):
+        _validate_field_value(field, {"image_b64": encoded, "text": "AL"})
+
+
+@pytest.mark.parametrize("image", [None, ""])
+def test_validate_drawn_signature_does_not_fall_back_to_text(image) -> None:
+    field = _field(field_type=CanarySignFieldType.signature)
+    with pytest.raises(HTTPException, match="visible mark"):
+        _validate_field_value(field, {"mode": "draw", "image_b64": image, "text": "Ada Lovelace"})
 
 
 def test_validate_checkbox_required() -> None:

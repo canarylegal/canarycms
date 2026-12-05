@@ -214,7 +214,7 @@ def write_invoice_docx(
         matter_bits.append(client_name.strip())
     if matter_description and matter_description.strip():
         matter_bits.append(matter_description.strip())
-    matter_para = doc.add_paragraph("Matter: " + " — ".join(matter_bits))
+    matter_para = doc.add_paragraph("Matter: " + " - ".join(matter_bits))
     matter_para.runs[0].font.size = Pt(10)
 
     if fee_earner_name and fee_earner_name.strip():

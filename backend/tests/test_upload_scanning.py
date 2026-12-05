@@ -196,13 +196,12 @@ def test_portal_upload_remains_visible_and_revoked_grant_blocks_release(sample,e
         if not revoke:assert c.get(base+'/'+identity,headers=headers).status_code==200
 
 
-def test_pending_checkout_and_export_cannot_access(sample,enabled,monkeypatch):
+def test_pending_editor_config_cannot_access(sample,enabled,monkeypatch):
     monkeypatch.setenv('ONLYOFFICE_JWT_SECRET','synthetic-secret')
     monkeypatch.setenv('ONLYOFFICE_DS_PUBLIC_URL','http://synthetic-onlyoffice')
     with TestClient(app) as c:
         identity=upload(c,sample,'example.docx',b'synthetic docx').json()['id']
         base=f"/cases/{sample['case']}/files/{identity}"
-        assert c.post(base+'/checkout-edit',headers=sample['admin_headers']).status_code==423
         assert c.get(base+'/onlyoffice-config',headers=sample['admin_headers']).status_code==423
 
 

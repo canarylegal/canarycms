@@ -1,4 +1,4 @@
-"""SQLAlchemy models — fee_scale domain."""
+"""SQLAlchemy models - fee_scale domain."""
 from __future__ import annotations
 
 import enum
@@ -93,8 +93,8 @@ class FeeScaleAmountKind(str, enum.Enum):
 class FeeScaleVatTreatment(str, enum.Enum):
     """How VAT applies to a line item amount."""
 
-    included = "included"  # Including / No VAT — amount is final; no separate VAT column
-    plus_vat = "plus_vat"  # Plus VAT — amount is net; VAT shown in VAT column
+    included = "included"  # Including / No VAT - amount is final; no separate VAT column
+    plus_vat = "plus_vat"  # Plus VAT - amount is net; VAT shown in VAT column
 
 class FeeScaleCategory(Base):
     __tablename__ = "fee_scale_category"

@@ -17,7 +17,7 @@ os.environ.setdefault(
     "DATA_ENCRYPTION_KEY",
     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 )
-# app.file_storage resolves FILES_ROOT at import — routers load before tests without Docker env.
+# app.file_storage resolves FILES_ROOT at import - routers load before tests without Docker env.
 _files_root = os.path.join(tempfile.gettempdir(), "canary-pytest-files-root")
 os.makedirs(_files_root, exist_ok=True)
 os.environ.setdefault("FILES_ROOT", _files_root)
@@ -27,7 +27,7 @@ os.environ.setdefault("MASTER_ADMIN_PASSWORD", "ci-master-pytest-password")
 os.environ.setdefault("MASTER_ADMIN_REQUIRE_2FA", "false")
 os.environ.setdefault("MASTER_ADMIN_TOTP_SECRET", "")
 
-# Commercial package (DocuSign / Casera / HMLR) — sibling checkout when present.
+# Commercial package (DocuSign / Casera / HMLR) - sibling checkout when present.
 _commercial = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "..", "..", "canary-commercial")
 )
@@ -39,7 +39,7 @@ if os.path.isdir(os.path.join(_commercial, "python", "canary_commercial")):
 def db():
     """Shared DB session for tests that need a migrated schema (Postgres in CI with DATABASE_URL).
 
-    Default CI uses in-memory SQLite without migrations — those tests skip rather than error.
+    Default CI uses in-memory SQLite without migrations - those tests skip rather than error.
     """
     from app.db import SessionLocal
 

@@ -89,7 +89,7 @@ def build_xero_journal_csv(
     count = 0
     for e, case in db.execute(q).all():
         matter = case.case_number or str(case.id)[:8]
-        narr = f"{matter} — {e.description}"[:200]
+        narr = f"{matter} - {e.description}"[:200]
         dt = e.posted_at.date().isoformat()
         amt = f"{e.amount_pence / 100:.2f}"
         # Heuristic: invoice-like office debit → income; credit → bank/receipt

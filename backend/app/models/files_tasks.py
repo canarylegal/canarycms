@@ -1,4 +1,4 @@
-"""SQLAlchemy models — files_tasks domain."""
+"""SQLAlchemy models - files_tasks domain."""
 from __future__ import annotations
 
 import enum
@@ -104,11 +104,11 @@ class File(Base):
     source_internet_message_id: Mapped[str | None] = mapped_column(Text, nullable=True)
     # RFC5322 Date header from root .eml / rfc822 (parsed on upload & refresh); UI “Created” for e-mail.
     source_mail_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # Outlook thread id (Office.js ``conversationId``) when filing from read mode — used to match replies on send.
+    # Outlook thread id (Office.js ``conversationId``) when filing from read mode - used to match replies on send.
     source_outlook_conversation_id: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Outlook/Exchange REST item id from the Office add-in when filing from Outlook (OWA read deeplink).
     source_outlook_item_id: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # Microsoft Graph message id (often same string as REST item id) — OWA read deeplink / desktop open.
+    # Microsoft Graph message id (often same string as REST item id) - OWA read deeplink / desktop open.
     outlook_graph_message_id: Mapped[str | None] = mapped_column(String(450), nullable=True)
     # Graph ``webLink`` when available (preferred one-click open in the browser).
     outlook_web_link: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -127,7 +127,7 @@ class File(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
 
 class FileEditSession(Base):
-    """Short-lived WebDAV edit lease for a single case file (desktop editors, e.g. ONLYOFFICE)."""
+    """Short-lived capability lease so Document Server can download one case file."""
 
     __tablename__ = "file_edit_session"
 
@@ -136,7 +136,7 @@ class FileEditSession(Base):
     file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file.id", ondelete="CASCADE"), nullable=False)
     case_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("case.id", ondelete="CASCADE"), nullable=True)
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("user.id", ondelete="CASCADE"), nullable=False)
-    # ONLYOFFICE document.key for this checkout (null for desktop-WebDAV-only leases).
+    # ONLYOFFICE document.key for this editor session.
     document_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

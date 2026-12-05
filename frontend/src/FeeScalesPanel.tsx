@@ -90,7 +90,7 @@ function MatterScopeFields({
         placeholder="Choose…"
         emptyMessage={
           matterTypesReady && matterTypeOptions.length === 0
-            ? 'No matter types available — add them under Admin → Matters.'
+            ? 'No matter types available - add them under Admin → Matters.'
             : undefined
         }
       />
@@ -106,7 +106,7 @@ function MatterScopeFields({
           placeholder="Choose…"
           emptyMessage={
             subTypeOptions.length === 0
-              ? 'No sub-types for this matter type — add them under Admin → Matters.'
+              ? 'No sub-types for this matter type - add them under Admin → Matters.'
               : undefined
           }
         />
@@ -334,7 +334,7 @@ export function FeeScalesPanel({ token, onBack }: { token: string; onBack: () =>
         </button>
         <h2 style={{ margin: '8px 0 0', fontSize: 18 }}>Fee scales</h2>
         <p className="muted" style={{ margin: '4px 0 0' }}>
-          Configure quote fee tables in Canary — categories, line items, value bands, VAT and totals. Star a scale to
+          Configure quote fee tables in Canary - categories, line items, value bands, VAT and totals. Star a scale to
           show it first when creating quotes. Quotes are generated as Word documents on your quote letterhead.
         </p>
       </div>
@@ -409,7 +409,7 @@ export function FeeScalesPanel({ token, onBack }: { token: string; onBack: () =>
           if (block.kind === 'global') {
             return (
               <section key="global" className="feeScaleTreeBlock">
-                <h4 className="feeScaleTreeBlockTitle">Global — all cases</h4>
+                <h4 className="feeScaleTreeBlockTitle">Global - all cases</h4>
                 <FeeScaleScaleRows
                   depth={0}
                   scales={block.scales.map((p) => ({
@@ -464,7 +464,7 @@ export function FeeScalesPanel({ token, onBack }: { token: string; onBack: () =>
             </section>
           )
         })}
-        {items.length === 0 ? <div className="muted">No fee scales yet — create one above.</div> : null}
+        {items.length === 0 ? <div className="muted">No fee scales yet - create one above.</div> : null}
       </div>
     </div>
   )

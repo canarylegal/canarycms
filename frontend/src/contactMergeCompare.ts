@@ -10,7 +10,7 @@ export type ContactCompareField = {
 
 function display(value: string | null | undefined): string {
   const t = (value ?? '').trim()
-  return t || '—'
+  return t || '-'
 }
 
 function norm(value: string | null | undefined): string {
@@ -21,7 +21,7 @@ function addressLines(c: ContactOut): string {
   const parts = [c.address_line1, c.address_line2, c.city, c.county, c.postcode, c.country]
     .map((p) => (p ?? '').trim())
     .filter(Boolean)
-  return parts.length ? parts.join(', ') : '—'
+  return parts.length ? parts.join(', ') : '-'
 }
 
 function personNameParts(c: ContactOut): string {
@@ -54,7 +54,7 @@ function field(
     label,
     keep,
     absorb,
-    mismatch: norm(keepRaw) !== norm(absorbRaw) && !(keep === '—' && absorb === '—'),
+    mismatch: norm(keepRaw) !== norm(absorbRaw) && !(keep === '-' && absorb === '-'),
   }
 }
 

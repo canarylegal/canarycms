@@ -76,7 +76,7 @@ def test_sync_firm_assets_seeds_when_empty(tmp_path: Path, monkeypatch) -> None:
     assert row.letterhead_file_id is not None
     assert row.portal_logo_file_id is not None
 
-    # Idempotent — does not clobber
+    # Idempotent - does not clobber
     assert sync_firm_assets_from_seed(db) == 0
     row2 = db.get(FirmSettings, 1)
     assert row2.letterhead_file_id == row.letterhead_file_id

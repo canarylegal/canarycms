@@ -30,7 +30,7 @@ function selectedMatterLines(
 ): { primary: string; secondary: string | null } {
   if (mode === 'referenceAndDescription') {
     const desc = c.matter_description?.trim()
-    const primary = desc ? `${c.case_number} — ${desc}` : c.case_number
+    const primary = desc ? `${c.case_number} - ${desc}` : c.case_number
     const client = c.client_name?.trim()
     return { primary, secondary: client || null }
   }
@@ -187,7 +187,7 @@ export function MatterSearchPicker({
           </ul>
           {matches.length >= MATTER_PICKER_LIMIT ? (
             <p className="muted calendarMatterPickerHint" style={{ margin: 0 }}>
-              Showing the first matches — refine your search if needed.
+              Showing the first matches - refine your search if needed.
             </p>
           ) : null}
         </>

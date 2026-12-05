@@ -1,4 +1,4 @@
-"""Firm module APIs (Phase 4 — published slots, UI bundle, lifecycle contract)."""
+"""Firm module APIs (Phase 4 - published slots, UI bundle, lifecycle contract)."""
 
 from __future__ import annotations
 
@@ -90,7 +90,7 @@ def _ui_out(manifest: dict[str, Any]) -> FirmModuleUiOut | None:
     exports_raw = ui.get("exports") if isinstance(ui.get("exports"), dict) else {}
     exports = {str(k): str(v) for k, v in exports_raw.items() if k and v}
     bundle = str(ui.get("bundle") or "ui/dist/firm-module.js").strip()
-    # Public path relative to API — host loads via /firm-modules/active/ui/…
+    # Public path relative to API - host loads via /firm-modules/active/ui/…
     filename = bundle.rsplit("/", 1)[-1] if bundle else "firm-module.js"
     return FirmModuleUiOut(
         bundle_url=f"/firm-modules/active/ui/{filename}",
@@ -130,7 +130,7 @@ def get_pipeline(_user: User = Depends(get_current_user), db: Session = Depends(
 
 @router.get("/active/ui/{asset_path:path}")
 def get_ui_asset(asset_path: str) -> FileResponse:
-    """Serve the firm package UI bundle (same-origin, build-time artifact — not remote JS).
+    """Serve the firm package UI bundle (same-origin, build-time artifact - not remote JS).
 
     Unauthenticated: the bundle contains no matter data; APIs remain token-gated.
     """

@@ -173,7 +173,7 @@ def delete_rule(
     )
     if res.rowcount == 0:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule not found")
-    # Removing an allow (or any) rule can revoke access under allow-list mode — drop open edits.
+    # Removing an allow (or any) rule can revoke access under allow-list mode - drop open edits.
     from app.desktop_edit_session import release_edit_sessions_for_user
 
     release_edit_sessions_for_user(db, user_id, case_id=case_id)

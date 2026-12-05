@@ -1,0 +1,143 @@
+.portalQuoteReview {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin-top: 16px;
+  padding: clamp(12px, 3vw, 22px);
+}
+
+.portalQuoteReviewHeader,
+.portalQuoteReviewActions,
+.portalQuotePreviewTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.portalQuoteReviewHeader h2,
+.portalQuoteReview h3,
+.portalQuoteReview p,
+.portalQuoteReviewDetails,
+.portalQuoteReviewDetails dd {
+  margin: 0;
+}
+
+.portalQuoteReviewHeader h2 {
+  font-size: 1.125rem;
+}
+
+.portalQuoteReview h3 {
+  font-size: 1rem;
+}
+
+.portalQuoteReviewDetails,
+.portalQuoteReviewDocument,
+.portalQuoteReviewDecision {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.portalQuoteReviewDetails > div {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  gap: 8px;
+}
+
+.portalQuoteReviewDetails dt,
+.portalQuoteReviewCheck {
+  font-weight: 600;
+}
+
+.portalQuoteReviewDecision {
+  padding: 14px;
+  border: 1px solid var(--border, #d6dee9);
+  border-radius: 10px;
+}
+
+.portalQuoteReviewCheck {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: fit-content;
+  padding-block: 4px;
+}
+
+.portalQuoteReviewCheck input {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.portalQuoteReviewDecision textarea {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.portalQuotePreview {
+  min-width: 0;
+  border: 1px solid var(--border, #d6dee9);
+  border-radius: 10px;
+}
+
+.portalQuotePreviewTools {
+  justify-content: space-between;
+  padding: 8px;
+}
+
+.portalQuotePreviewTools[hidden] {
+  display: none;
+}
+
+.portalQuotePreviewTools [aria-live] {
+  min-width: 3.5ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.portalQuotePreview .portalQuotePreviewMessage,
+.portalQuotePreviewAlternative {
+  padding: 8px;
+  margin: 0;
+}
+
+.portalQuotePreviewAlternative p {
+  margin-top: 8px;
+}
+
+.portalQuotePreviewAlternative pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+
+.portalQuotePreviewViewport {
+  max-height: min(65vh, 44rem);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.portalQuotePreviewViewport:focus-visible {
+  outline-offset: -2px;
+}
+
+.portalQuotePreviewPages:not(:empty) {
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 100%;
+  padding: 8px;
+  background: #e7edf5;
+}
+
+.portalQuotePreviewPage {
+  display: block;
+  margin: 0 auto;
+  background: white;
+  box-shadow: 0 1px 5px #0f172a26;
+}
+
+.portalQuotePreviewPage + .portalQuotePreviewPage {
+  margin-top: 8px;
+}

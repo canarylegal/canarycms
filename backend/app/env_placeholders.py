@@ -14,14 +14,14 @@ def reject_insecure_placeholder(name: str, value: str) -> None:
         return
     if all(ch == "#" for ch in stripped):
         raise RuntimeError(
-            f"{name} is still the .env.example placeholder — generate a real secret "
+            f"{name} is still the .env.example placeholder - generate a real secret "
             "(see docs/DEPLOYMENT.md §3)"
         )
     upper = stripped.upper()
     for marker in ("CHANGE_ME", "REPLACE_ME", "YOUR_CANARY", "PASTE_"):
         if marker in upper:
             raise RuntimeError(
-                f"{name} still looks like a placeholder ({marker}) — generate a real secret "
+                f"{name} still looks like a placeholder ({marker}) - generate a real secret "
                 "(see docs/DEPLOYMENT.md §3)"
             )
 
@@ -38,7 +38,7 @@ def validate_core_secrets_at_startup() -> None:
             Fernet(data_key.encode() if isinstance(data_key, str) else data_key)
         except Exception as exc:
             raise RuntimeError(
-                "DATA_ENCRYPTION_KEY is not a valid Fernet key — generate with: "
+                "DATA_ENCRYPTION_KEY is not a valid Fernet key - generate with: "
                 'python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"'
             ) from exc
     for name in (

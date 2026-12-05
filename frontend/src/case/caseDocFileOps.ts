@@ -115,7 +115,7 @@ function clickProtocolHref(href: string): void {
 /**
  * Ask the OS / Thunderbird to wake and poll the pending-eml queue.
  *
- * Prefer canary-eml: — that is an OS-level handler (Linux .desktop). Firefox treats
+ * Prefer canary-eml: - that is an OS-level handler (Linux .desktop). Firefox treats
  * ext+… as its own extension scheme and will NOT launch Thunderbird when TB is closed.
  * Still fire ext+canary as a secondary nudge for environments where TB already owns it.
  */
@@ -158,7 +158,7 @@ async function waitForPendingEmlClaimed(
         const stillGone =
           !st2.active || (!!st2.file_id && String(st2.file_id) !== String(fileId))
         if (stillGone) return true
-        // Re-queued after a failed open — keep waiting for the next claim cycle.
+        // Re-queued after a failed open - keep waiting for the next claim cycle.
       }
     } catch {
       /* keep waiting */
@@ -175,10 +175,10 @@ async function waitForPendingEmlClaimed(
 
 /**
  * Open a filed .eml in Thunderbird:
- * 1) Instant bridge when Canary is open inside Thunderbird (no queue — avoids poller double-open)
+ * 1) Instant bridge when Canary is open inside Thunderbird (no queue - avoids poller double-open)
  * 2) Otherwise queue for the add-on poller
  * 3) After a brief wait, fire ext+canary (starts TB if closed; also nudges an open TB to poll)
- * 4) Keep waiting after the wake — closed TB should still pick the queue up once it starts
+ * 4) Keep waiting after the wake - closed TB should still pick the queue up once it starts
  */
 export async function openEmlViaDesktopToken(
   caseId: string,
@@ -206,7 +206,7 @@ export async function openEmlViaDesktopToken(
   let filename = (opts?.filename || 'message.eml').trim() || 'message.eml'
   if (!/\.eml$/i.test(filename)) filename = `${filename.replace(/\.[^.]+$/, '') || 'message'}.eml`
 
-  // Bridge first, and do NOT queue while bridging — that race was opening the message twice.
+  // Bridge first, and do NOT queue while bridging - that race was opening the message twice.
   if (await pingThunderbirdBridge(350)) {
     if (await tryOpenEmlInThunderbirdBridge(url, filename)) {
       return 'thunderbird'
@@ -239,7 +239,7 @@ export async function openEmlViaDesktopToken(
   }
 
   // Still queued: add-on never claimed (not installed, not signed in, wrong origin, or
-  // OS protocol handler missing — install linux/install-protocol-handler.sh).
+  // OS protocol handler missing - install linux/install-protocol-handler.sh).
   try {
     const st = await apiFetch<{ active: boolean; file_id?: string | null }>(
       `/mail-plugin/pending-eml-open`,

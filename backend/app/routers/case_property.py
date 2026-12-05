@@ -95,6 +95,20 @@ def put_property_details(
     db: Session = Depends(get_db),
 ) -> CasePropertyDetailsOut:
     require_case_access(case_id, user, db)
+    row, payload = stage_property_details(db, case_id, payload_in)
+    db.commit()
+    db.refresh(row)
+    return CasePropertyDetailsOut(
+        has_details=_has_details(payload),
+        payload=payload,
+        updated_at=row.updated_at,
+    )
+
+
+def stage_property_details(
+    db: Session, case_id: uuid.UUID, payload_in: CasePropertyPayload,
+) -> tuple[CasePropertyDetails, CasePropertyPayload]:
+    """Validate and stage property details in the caller's transaction."""
     payload = _normalize_payload(payload_in.model_dump())
     _validate_lender_contact(db, case_id=case_id, contact_id=payload.existing_lender_case_contact_id)
     row = db.get(CasePropertyDetails, case_id)
@@ -106,10 +120,4 @@ def put_property_details(
         row.payload = payload.model_dump(mode="json")
         row.updated_at = now
         db.add(row)
-    db.commit()
-    db.refresh(row)
-    return CasePropertyDetailsOut(
-        has_details=_has_details(payload),
-        payload=payload,
-        updated_at=row.updated_at,
-    )
+    return row, payload

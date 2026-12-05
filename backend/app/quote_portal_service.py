@@ -170,7 +170,7 @@ def quote_delivery_grants_file_access(
     case_id: uuid.UUID,
     file_id: uuid.UUID,
 ) -> QuotePortalDelivery | None:
-    """Delivery-scoped file access (pending, accepted, or declined — not superseded)."""
+    """Delivery-scoped file access (pending, accepted, or declined - not superseded)."""
     return (
         db.execute(
             select(QuotePortalDelivery)
@@ -229,7 +229,7 @@ def send_quote_via_portal(
     _cc, contact, email = recipient(db, case_id, contact_id)
 
 
-    # Quotes are delivery-scoped — folder grants are optional (used for portal navigation when present).
+    # Quotes are delivery-scoped - folder grants are optional (used for portal navigation when present).
     grant = _grant_covering_file(
         db,
         case_id=case_id,

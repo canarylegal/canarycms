@@ -261,7 +261,7 @@ export function AdminBilling({ token }: Props) {
                 </span>
               </div>
             ))}
-            {heads.length === 0 ? <div className="muted">No head types — create them under Matters.</div> : null}
+            {heads.length === 0 ? <div className="muted">No head types - create them under Matters.</div> : null}
           </div>
         </div>
 
@@ -294,7 +294,7 @@ export function AdminBilling({ token }: Props) {
       {selectedSub ? (
         <div className="stack" style={{ gap: 16 }}>
           <h3 style={{ margin: 0 }}>
-            Billing presets — <span style={{ fontWeight: 400 }}>{selectedSub.name}</span>
+            Billing presets - <span style={{ fontWeight: 400 }}>{selectedSub.name}</span>
           </h3>
 
           <div className="card" style={{ padding: 12 }}>

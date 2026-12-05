@@ -192,7 +192,7 @@ export function CaseContactPickModal({
                   setContactPickTypeOpen(next)
                   if (next) setContactPickMatterOpen(false)
                 }}
-                placeholder="— select —"
+                placeholder="- select -"
               />
             ) : null}
             {pickLinkGlobal && pickLinkType.trim().toLowerCase() === LAWYERS_TYPE_SLUG ? (

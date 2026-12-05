@@ -132,7 +132,7 @@ def evaluate_firm_package_status(*, force: bool = False) -> FirmPackageStatus:
                 requires_canary=None,
                 canary_version=canary_ver,
                 message="Firm package incompatible",
-                detail="canary-firm.json missing — firm features disabled until a package manifest is present.",
+                detail="canary-firm.json missing - firm features disabled until a package manifest is present.",
                 mounts=[],
                 modules=[],
             )
@@ -228,6 +228,6 @@ def firm_package_allows_module(*, force: bool = False) -> bool:
     """True when a firm module may load (package compatible or no package attached)."""
     status = evaluate_firm_package_status(force=force)
     if not status.attached:
-        # No package manifest — module-only attach still allowed (legacy Phase 3/4 mounts).
+        # No package manifest - module-only attach still allowed (legacy Phase 3/4 mounts).
         return True
     return status.compatible

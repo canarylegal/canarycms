@@ -50,18 +50,18 @@ from app.portal_browse_service import (
     download_file as download_file_service,
     download_grant_zip as download_grant_zip_service,
     download_quote_delivery_file as download_quote_delivery_file_service,
-    file_out as _file_out,  # noqa: F401 — re-export
-    form_pending_out as _form_pending_out,  # noqa: F401 — re-export
-    grant_summaries as _grant_summaries,  # noqa: F401 — re-export
+    file_out as _file_out,  # noqa: F401 - re-export
+    form_pending_out as _form_pending_out,  # noqa: F401 - re-export
+    grant_summaries as _grant_summaries,  # noqa: F401 - re-export
     issue_file_open_token as issue_file_open_token_service,
     list_files as list_files_service,
     list_forms as list_forms_service,
     open_file_with_token as open_file_with_token_service,
-    pending_forms_for_grant as _pending_forms_for_grant,  # noqa: F401 — re-export
+    pending_forms_for_grant as _pending_forms_for_grant,  # noqa: F401 - re-export
     portal_session as portal_session_service,
     quote_delivery_view as _quote_delivery_view,
-    safe_zip_name as _safe_zip_name,  # noqa: F401 — re-export
-    unlink_if_exists as _unlink_if_exists,  # noqa: F401 — re-export
+    safe_zip_name as _safe_zip_name,  # noqa: F401 - re-export
+    unlink_if_exists as _unlink_if_exists,  # noqa: F401 - re-export
     upload_file as upload_file_service,
 )
 from app.quote_portal_service import (
@@ -91,6 +91,7 @@ from app.portal_form_service import (
     portal_form_detail,
     upload_submission_file,
 )
+from app.portal_notifications import apply_contact_notification_prefs, contact_notification_access, notification_prefs_out
 from app.portal_service import get_grant_for_contact
 from app.schemas import (
     PortalAuthIn,
@@ -107,6 +108,8 @@ from app.schemas import (
     PortalFileOut,
     PortalCodeResetConfirmIn,
     PortalCodeResetConfirmOut,
+    ContactPortalNotificationPrefsIn,
+    ContactPortalNotificationPrefsOut,
     PortalCodeResetRequestIn,
     PortalPreviewExchangeIn,
     PortalQuoteDeliveryViewOut,
@@ -275,6 +278,35 @@ def portal_download_quote_delivery_file(
     )
 
 
+@router.get("/notification-settings", response_model=ContactPortalNotificationPrefsOut)
+def portal_notification_settings(
+    contact: Contact = Depends(get_portal_contact),
+    session: PortalSessionPayload = Depends(get_portal_session),
+    db: Session = Depends(get_db),
+) -> ContactPortalNotificationPrefsOut:
+    require_portal_client_audience(session)
+    row = contact_notification_access(db, contact.id)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification settings are not available for this sign-in")
+    return notification_prefs_out(row)
+
+
+@router.patch("/notification-settings", response_model=ContactPortalNotificationPrefsOut)
+def portal_update_notification_settings(
+    payload: ContactPortalNotificationPrefsIn,
+    contact: Contact = Depends(get_portal_contact),
+    session: PortalSessionPayload = Depends(get_portal_session),
+    db: Session = Depends(get_db),
+) -> ContactPortalNotificationPrefsOut:
+    require_portal_client_audience(session)
+    if session.staff_preview:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Notification settings cannot be changed in preview")
+    row = contact_notification_access(db, contact.id)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification settings are not available for this sign-in")
+    return apply_contact_notification_prefs(db, row, payload)
+
+
 @router.get("/session", response_model=PortalSessionOut)
 def portal_session(
     contact: Contact = Depends(get_portal_contact),
@@ -351,6 +383,24 @@ def portal_download_form_snapshot(
     from app.portal_form_service import download_submission_snapshot
 
     return download_submission_snapshot(db, submission_id=submission_id, contact=contact)
+
+
+@router.put("/forms/{submission_id}/draft", response_model=PortalFormDetailOut)
+def portal_save_form_draft(
+    submission_id: uuid.UUID,
+    payload: PortalFormSubmitIn,
+    contact: Contact = Depends(get_portal_contact),
+    session: PortalSessionPayload = Depends(get_portal_session),
+    db: Session = Depends(get_db),
+) -> PortalFormDetailOut:
+    from app.portal_form_service import portal_form_detail, save_draft_responses
+
+    require_portal_client_write(session)
+    sub = get_submission_for_contact(db, submission_id, contact.id)
+    updated = save_draft_responses(db, submission=sub, contact=contact, responses_in=payload.responses or {})
+    db.commit()
+    db.refresh(updated)
+    return PortalFormDetailOut.model_validate(portal_form_detail(db, updated))
 
 
 @router.post("/forms/{submission_id}/submit", response_model=PortalFormSubmissionOut)
@@ -527,9 +577,12 @@ def portal_start_signing(
 @router.post("/canary-sign-exchange", response_model=PortalCanarySignExchangeOut)
 def portal_canary_sign_exchange(
     payload: PortalCanarySignExchangeIn,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> PortalCanarySignExchangeOut:
-    return portal_canary_sign_exchange_service(payload, db)
+    return portal_canary_sign_exchange_service(
+        payload, db, ip=client_ip_from_request(request), ua=request.headers.get("user-agent"),
+    )
 
 
 @router.get("/canary-sign", response_model=list[PortalCanarySignOut])
@@ -649,6 +702,8 @@ def portal_canary_sign_submit(
         ip=ip,
         ua=ua,
         consent=bool(payload.consent),
+        consent_version=payload.consent_version if "consent" in payload.model_fields_set else None,
+        access_method="signing invitation" if session.resource_kind == "sign" and session.invitation else "client portal session",
     )
     from app.canary_sign_delivery import dispatch_request
     if updated.sent_by_user_id:

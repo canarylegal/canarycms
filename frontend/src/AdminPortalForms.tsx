@@ -627,7 +627,7 @@ export function AdminPortalForms({ token }: { token: string }) {
                         ) : null}
                         {f.field_type !== 'section' ? (
                           <details>
-                            <summary style={{ cursor: 'pointer', fontSize: 13 }}>Advanced — field key</summary>
+                            <summary style={{ cursor: 'pointer', fontSize: 13 }}>Advanced - field key</summary>
                             <label className="field" style={{ marginTop: 8 }}>
                               <span>Field key</span>
                               <input

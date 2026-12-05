@@ -234,7 +234,7 @@ export function AdminEmail({ token, onSaved }: { token: string; onSaved?: () => 
         <h3 style={{ marginTop: 0 }}>Sending e-mail from Canary</h3>
         <p className="muted" style={{ marginTop: 8, lineHeight: 1.5 }}>
           <strong>New → E-mail</strong> always opens compose with merged To, subject, and body (<code>mailto:</code> or
-          Outlook web — see Profile → E-mail). Case file attachments use the Canary add-in{' '}
+          Outlook web - see Profile → E-mail). Case file attachments use the Canary add-in{' '}
           <strong>Compose from matter</strong>, not this page. Optional Microsoft Graph below adds OWA links for filed
           mail and Outlook category helpers (Entra app + admin consent).
         </p>
@@ -257,7 +257,7 @@ export function AdminEmail({ token, onSaved }: { token: string; onSaved?: () => 
               style={{ marginTop: '0.2em', flexShrink: 0 }}
             />
             <span style={{ flex: 1, minWidth: 0 }}>
-              <strong>No Microsoft Graph</strong> — compose and attachments rely on the mail program and Canary add-ins;
+              <strong>No Microsoft Graph</strong> - compose and attachments rely on the mail program and Canary add-ins;
               automated alerts use SMTP.
             </span>
           </label>
@@ -278,7 +278,7 @@ export function AdminEmail({ token, onSaved }: { token: string; onSaved?: () => 
               style={{ marginTop: '0.2em', flexShrink: 0 }}
             />
             <span style={{ flex: 1, minWidth: 0 }}>
-              <strong>Microsoft 365 (Entra / Graph)</strong> — OWA deep links for filed e-mail, Outlook category helpers,
+              <strong>Microsoft 365 (Entra / Graph)</strong> - OWA deep links for filed e-mail, Outlook category helpers,
               and automated alert e-mail via Graph.
             </span>
           </label>
@@ -288,7 +288,7 @@ export function AdminEmail({ token, onSaved }: { token: string; onSaved?: () => 
       {integrationMode === 'microsoft_graph' ? (
         <>
           <div className="card">
-            <h3 style={{ marginTop: 0 }}>Entra app (optional — overrides .env)</h3>
+            <h3 style={{ marginTop: 0 }}>Entra app (optional - overrides .env)</h3>
             <p className="muted" style={{ lineHeight: 1.5 }}>
               Values below are stored encrypted on the server (except identifiers) and override{' '}
               <code>CANARY_MS_GRAPH_*</code> when set. Leave fields empty to keep using environment variables. The client

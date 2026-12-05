@@ -105,6 +105,11 @@ export function CalendarManageModal({
   async function createCal() {
     const name = newName.trim()
     if (name.length < 1) return
+    if (owned.some((c) => c.name.trim().toLowerCase() === name.toLowerCase())) {
+      setErr('You already have a calendar with that name.')
+      setNewName('')
+      return
+    }
     setBusy(true)
     setErr(null)
     try {
@@ -285,7 +290,7 @@ export function CalendarManageModal({
             <h4 style={{ margin: '0 0 8px' }}>Access</h4>
             <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
               Other Canary users you add here see this calendar in the app (merged by the server). It does not appear in
-              their external CalDAV client — only calendars on their own account sync there.
+              their external CalDAV client - only calendars on their own account sync there.
             </div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 8 }}>
               <div style={{ flex: '1 1 220px', minWidth: 0 }}>
@@ -316,7 +321,7 @@ export function CalendarManageModal({
             <ul style={{ margin: '0 0 20px', paddingLeft: 18 }}>
               {shares.map((s) => (
                 <li key={s.grantee_user_id} style={{ marginBottom: 4 }}>
-                  {s.grantee_display_name} ({s.grantee_email}) — {s.can_write ? 'edit' : 'view'}
+                  {s.grantee_display_name} ({s.grantee_email}) - {s.can_write ? 'edit' : 'view'}
                   <button
                     type="button"
                     className="btn"
@@ -410,8 +415,8 @@ export function CalendarManageModal({
                     <div>
                       <strong>{r.name}</strong>
                       <div className="muted" style={{ fontSize: 12 }}>
-                        {r.owner.display_name} — {r.is_public ? 'public' : 'shared with you'}
-                        {r.shared_directly ? ' — already shared' : ''}
+                        {r.owner.display_name} - {r.is_public ? 'public' : 'shared with you'}
+                        {r.shared_directly ? ' - already shared' : ''}
                       </div>
                     </div>
                     {r.can_subscribe ? (
@@ -420,7 +425,7 @@ export function CalendarManageModal({
                       </button>
                     ) : (
                       <span className="muted" style={{ fontSize: 13 }}>
-                        {r.already_in_my_list ? 'In your list' : '—'}
+                        {r.already_in_my_list ? 'In your list' : '-'}
                       </span>
                     )}
                   </div>
@@ -460,7 +465,7 @@ export function CalendarManageModal({
           {calendars.filter((c) => c.source === 'subscription').map((c) => (
             <div key={c.id} className="row" style={{ justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
               <span>
-                {c.name} <span className="muted">— {c.owner.display_name}</span>
+                {c.name} <span className="muted">- {c.owner.display_name}</span>
               </span>
               <button type="button" className="btn" disabled={busy} onClick={() => void unsubscribe(c.id)}>
                 Unsubscribe
@@ -477,7 +482,7 @@ export function CalendarManageModal({
           <p className="muted">Add a calendar using its URL below and your own CalDAV username and app password from User settings. Shared calendars keep the access granted by their owner.</p>
           {calendars.map((c) => (
             <label key={c.id} style={{ display: 'block', marginBottom: 12 }}>
-              {c.name} — {c.access === 'read' ? 'Read only' : 'Editable'}
+              {c.name} - {c.access === 'read' ? 'Read only' : 'Editable'}
               <input
                 readOnly
                 aria-label={`CalDAV URL for ${c.name}`}

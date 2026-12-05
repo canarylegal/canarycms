@@ -192,7 +192,7 @@ def download_reconciliation_report(
         entity_id=str(row.id),meta={'archive_state':'legacy-unarchived' if row.status.value=='approved' else 'draft'})
     db.commit()
     period_label = row.period_end_date.strftime("%Y-%m")
-    filename = f"Client account reconcile report — {period_label}.docx"
+    filename = f"Client account reconcile report - {period_label}.docx"
     bio = BytesIO(data)
     return StreamingResponse(
         bio,

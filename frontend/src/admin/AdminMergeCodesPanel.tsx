@@ -123,7 +123,7 @@ export function AdminMergeCodesPanel({ token, onError }: Props) {
       >
         <div className="stack" style={{ gap: 10, flex: 1, minWidth: 0 }}>
           <span className="muted" style={{ fontSize: 13 }}>
-            Merge codes — stored in the database; edit descriptions here or round-trip via Excel. Codes themselves
+            Merge codes - stored in the database; edit descriptions here or round-trip via Excel. Codes themselves
             come from Canary releases (sync on startup).
           </span>
           <div
@@ -345,7 +345,7 @@ export function AdminMergeCodesPanel({ token, onError }: Props) {
               ) : null}
               {!mergeLoading && mergeRows.length === 0 ? (
                 <div className="muted" style={{ padding: 12 }}>
-                  No catalog rows yet — ensure the backend has run a migration and restarted so merge codes sync from the
+                  No catalog rows yet - ensure the backend has run a migration and restarted so merge codes sync from the
                   server defaults.
                 </div>
               ) : null}

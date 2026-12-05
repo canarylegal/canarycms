@@ -2,7 +2,7 @@
 
 Trigger / compose-job routes remain as deliberate HTTP 410 stubs so old clients fail closed
 with a clear message. The former updater implementation is retained under
-``app.local_compose_update`` / ``app.compose_deploy_job`` — see those modules — and must not
+``app.local_compose_update`` / ``app.compose_deploy_job`` - see those modules - and must not
 be treated as unmarked dead code or silently re-enabled.
 """
 
@@ -28,7 +28,7 @@ router = APIRouter(prefix="/admin/deploy", tags=["admin-deploy"])
 
 _GUI_UPDATE_GONE = (
     "In-app Compose updates were removed for security (no Docker socket in the backend). "
-    "Apply updates on the host via SSH or CI — see docs/DEPLOYMENT.md. "
+    "Apply updates on the host via SSH or CI - see docs/DEPLOYMENT.md. "
     "Admin → Deploy can still check whether this install is behind GitHub."
 )
 

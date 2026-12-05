@@ -88,7 +88,7 @@ def list_task_menu(
             h = head_map.get(sub.head_type_id)
             head_name = h.name if h else None
         label_parts = [x for x in (head_name, sub_name) if x]
-        matter_label = " · ".join(label_parts) if label_parts else "—"
+        matter_label = " · ".join(label_parts) if label_parts else "-"
         dt = task.due_at or task.created_at
         assign = user_map.get(task.assigned_to_user_id) if task.assigned_to_user_id else None
         pr = task.priority if task.priority in _PRI else "normal"

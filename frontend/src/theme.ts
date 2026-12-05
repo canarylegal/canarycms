@@ -9,7 +9,7 @@ const KEYS = {
   pageBg: 'canary.pageBackground',
 } as const
 
-/** Brand canary yellow — primary action colour (dark ink on buttons). */
+/** Brand canary yellow - primary action colour (dark ink on buttons). */
 export const DEFAULT_ACCENT = '#f0d010'
 /** Stored in ``appearance_accent`` to select slate navigation chrome (primary buttons stay yellow). */
 export const SLATE_CHROME_ACCENT = '#1e293b'
@@ -35,7 +35,7 @@ export function accentForChromeStyle(chrome: ChromeStyle): string {
   return chrome === 'slate' ? SLATE_CHROME_ACCENT : DEFAULT_ACCENT
 }
 
-/** Quick picks restored in Appearance — navigation chrome only (buttons stay Canary yellow). */
+/** Quick picks restored in Appearance - navigation chrome only (buttons stay Canary yellow). */
 export const CHROME_STYLE_OPTIONS: { id: ChromeStyle; label: string; swatch: string; hint: string }[] = [
   {
     id: 'canary',
@@ -164,7 +164,7 @@ export const FONT_OPTIONS: { value: string; label: string }[] = [
   { value: 'Consolas, "Liberation Mono", Menlo, Courier, monospace', label: 'Code (Consolas / Liberation Mono)' },
 ]
 
-/** Quick picks for accent — any hex still works in the field above. */
+/** Quick picks for accent - any hex still works in the field above. */
 export const ACCENT_COLOR_PRESETS: { label: string; value: string }[] = [
   { label: 'Canary', value: '#f0d010' },
   { label: 'Blue', value: '#2563eb' },
@@ -178,7 +178,7 @@ export const ACCENT_COLOR_PRESETS: { label: string; value: string }[] = [
   { label: 'Slate', value: '#475569' },
 ]
 
-/** Quick picks for page background — empty string = built‑in default for light/dark mode. */
+/** Quick picks for page background - empty string = built‑in default for light/dark mode. */
 export const PAGE_BG_COLOR_PRESETS: { label: string; value: string }[] = [
   { label: 'App default', value: '' },
   { label: 'Pale wash', value: '#e8edf5' },

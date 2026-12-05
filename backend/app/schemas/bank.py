@@ -1,4 +1,4 @@
-"""Pydantic schemas — firm bank accounts, statement recon, EOM, Xero, journals."""
+"""Pydantic schemas - firm bank accounts, statement recon, EOM, Xero, journals."""
 from __future__ import annotations
 
 import uuid

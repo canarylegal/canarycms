@@ -60,6 +60,7 @@ import type { CaseDetailLeftDocPanel } from './CaseDetailLeftNav'
 import { CaseDetailPanelHost } from './CaseDetailPanelHost'
 import { CaseMatterHero } from './CaseMatterHero'
 import { CaseDocsContextMenu } from './CaseDocsContextMenu'
+import type { CanarySignAvailability } from './CaseCanarySignAction'
 import { CaseDetailOverlayModals } from './CaseDetailOverlayModals'
 
 export type CaseOpenDocPanel = 'accounts' | 'portal-hub'
@@ -145,13 +146,16 @@ export function CaseDetail({
       .catch(() => setDocusignEnabled(false))
   }, [token])
   useEffect(() => {
-    if (!token) {
-      setCanarySignEnabled(false)
-      return
-    }
-    void apiFetch<{ enabled: boolean }>('/canary-sign/options', { token })
-      .then((o) => setCanarySignEnabled(Boolean(o.enabled)))
-      .catch(() => setCanarySignEnabled(false))
+    if (!token) return
+    const controller = new AbortController()
+    void apiFetch<{ enabled: boolean }>('/canary-sign/options', { token, signal: controller.signal })
+      .then((o) => {
+        if (!controller.signal.aborted) setCanarySignOptions({ token, availability: o.enabled ? 'enabled' : 'disabled' })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCanarySignOptions({ token, availability: 'unavailable' })
+      })
+    return () => controller.abort()
   }, [token])
   useEffect(() => {
     if (!busy) return
@@ -378,7 +382,8 @@ export function CaseDetail({
     fileName: string
     amendFromId?: string | null
   } | null>(null)
-  const [canarySignEnabled, setCanarySignEnabled] = useState(true)
+  const [canarySignOptions, setCanarySignOptions] = useState<{ token: string; availability: CanarySignAvailability } | null>(null)
+  const canarySignAvailability = !token ? 'unavailable' : canarySignOptions?.token === token ? canarySignOptions.availability : 'checking'
   const [canarySignSend, setCanarySignSend] = useState<{
     fileId: string
     fileName: string
@@ -511,7 +516,7 @@ export function CaseDetail({
 
   const openPortalSharePanel = useCallback((folderPath: string) => {
     if (!portalEnabled) return
-    // Matter root cannot be shared via the portal — only named folders.
+    // Matter root cannot be shared via the portal - only named folders.
     if (!(folderPath || '').trim()) return
     setPortalShareFolderPath(folderPath)
     setCaseDocPanel('portal-share')
@@ -730,7 +735,7 @@ export function CaseDetail({
   }, [caseDetail?.status])
   const editSourceOptions = useMemo(
     () => [
-      { value: '', label: '— none —' },
+      { value: '', label: '- none -' },
       ...caseSources.map((s) => ({ value: s.id, label: s.name })),
     ],
     [caseSources],
@@ -911,21 +916,30 @@ export function CaseDetail({
     let cancelled = false
     setAccountsPreview(null)
     setAccountsPreviewErr(null)
-    void apiFetch<LedgerOut>(`/cases/${caseId}/ledger`, { token })
-      .then((d) => {
+    async function loadAccountsPreview() {
+      try {
+        const d = await apiFetch<LedgerOut>(`/cases/${caseId}/ledger`, { token })
         if (!cancelled) {
           setAccountsPreview(d)
           setAccountsPreviewErr(null)
         }
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) {
           setAccountsPreview(null)
           setAccountsPreviewErr('Could not load balances.')
         }
-      })
+      }
+    }
+    function onLedgerChanged(ev: Event) {
+      const detail = (ev as CustomEvent<{ caseId?: string }>).detail
+      if (detail?.caseId && detail.caseId !== caseId) return
+      void loadAccountsPreview()
+    }
+    void loadAccountsPreview()
+    window.addEventListener('canary-ledger-changed', onLedgerChanged)
     return () => {
       cancelled = true
+      window.removeEventListener('canary-ledger-changed', onLedgerChanged)
     }
   }, [caseId, token, leftOpen.accounts])
 
@@ -1158,7 +1172,7 @@ export function CaseDetail({
 
       const safeContact = label.replace(/[/\\]/g, '_').slice(0, 120)
       const precedentStem = (contactPickModal.precedentName || 'Letter').replace(/[/\\]/g, '_').slice(0, 120)
-      const fn = `${precedentStem} — ${safeContact}.docx`
+      const fn = `${precedentStem} - ${safeContact}.docx`
       await composeOfficeFile(
         fn,
         contactPickModal.precedentId,
@@ -1366,7 +1380,7 @@ export function CaseDetail({
                 try {
                 const f = files.find((x) => x.id === fileId) ?? await apiFetch<FileSummary>(`/cases/${caseId}/files/${fileId}/metadata`, {token})
                 if (!f) {
-                  setActionErr('Search document not found — try Sync with Casera, then refresh.')
+                  setActionErr('Search document not found - try Sync with Casera, then refresh.')
                   return
                 }
                 setDocFolder((f.folder_path || 'Searches').trim() || 'Searches')
@@ -1447,6 +1461,11 @@ export function CaseDetail({
           setDocusignSend={setDocusignSend}
           canarySignSend={canarySignSend}
           setCanarySignSend={setCanarySignSend}
+          onCanarySignCreated={(request) => {
+            const created = request.subject ? `Signing request created: ${request.subject}.` : 'Signing request created.'
+            const queued = request.recipients?.some((recipient) => recipient.delivery?.state === 'queued')
+            pushNotification(`${created}${queued ? ' Invitations queued.' : ''} Check delivery in Matter → Portal → Canary Sign.`)
+          }}
           caseEventModalOpen={caseEventModalOpen}
           setCaseEventModalOpen={setCaseEventModalOpen}
           setEventsPreview={setEventsPreview}
@@ -1539,7 +1558,8 @@ export function CaseDetail({
             docusignEnabled={docusignEnabled}
             pushNotification={pushNotification}
             setDocusignSend={setDocusignSend}
-            canarySignEnabled={canarySignEnabled}
+            canarySignAvailability={canarySignAvailability}
+            busy={busy}
             setCanarySignSend={setCanarySignSend}
             setTaskCreatePreset={setTaskCreatePreset}
             setTaskCreateOpen={setTaskCreateOpen}

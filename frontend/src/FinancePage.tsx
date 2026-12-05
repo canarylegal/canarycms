@@ -673,7 +673,7 @@ export function FinancePage({ caseId, token, onSaved, embedded = false, onEmbedd
                             checked={plusVat}
                             onChange={(e) => setDraft(item.id, { plusVat: e.target.checked })}
                             disabled={busy}
-                            title="Plus VAT — calculate VAT from amount using Admin → Billing default rate"
+                            title="Plus VAT - calculate VAT from amount using Admin → Billing default rate"
                             aria-label={`Plus VAT for ${item.name}`}
                           />
                         )}
@@ -684,7 +684,7 @@ export function FinancePage({ caseId, token, onSaved, embedded = false, onEmbedd
                           type="number"
                           min="0"
                           step="0.01"
-                          placeholder="—"
+                          placeholder="-"
                           style={{ width: 110, textAlign: 'right' }}
                           value={d.vatStr}
                           onChange={(e) => setDraft(item.id, { vatStr: e.target.value })}
@@ -813,9 +813,9 @@ export function FinanceStandalone({ caseId, token }: { caseId: string; token: st
   useEffect(() => {
     apiFetch<CaseOut>(`/cases/${caseId}`, { token })
       .then((c) => {
-        const label = [c.case_number, c.client_name].filter(Boolean).join(' — ')
+        const label = [c.case_number, c.client_name].filter(Boolean).join(' - ')
         setCaseRef(label || caseId)
-        document.title = canaryDocumentTitle(`Finance — ${label || caseId}`)
+        document.title = canaryDocumentTitle(`Finance - ${label || caseId}`)
       })
       .catch(() => {
         document.title = canaryDocumentTitle('Finance')

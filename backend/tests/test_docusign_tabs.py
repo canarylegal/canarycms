@@ -1,4 +1,4 @@
-"""DocuSign default tab placement — lives in canary-commercial."""
+"""DocuSign default tab placement - lives in canary-commercial."""
 
 from __future__ import annotations
 
