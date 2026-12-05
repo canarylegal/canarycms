@@ -34,7 +34,7 @@ export function useCalendarGrid({
   const [calendarsLoaded, setCalendarsLoaded] = useState(false)
   const [selectionReady, setSelectionReady] = useState(false)
   const [eventsLoading, setEventsLoading] = useState(true)
-  const [caldavSyncing, setCaldavSyncing] = useState(false)
+  const [eventsFetchBusy, setEventsFetchBusy] = useState(false)
   const [banner, setBanner] = useState<string | null>(null)
 
   const [calendars, setCalendars] = useState<UserCalendarListItem[]>([])
@@ -48,7 +48,7 @@ export function useCalendarGrid({
     const reset = () => {
       advanceEpoch()
       calRef.current?.getApi().removeAllEvents()
-      setCaldavSyncing(false)
+      setEventsFetchBusy(false)
     }
     reset()
     window.addEventListener(CALENDAR_SESSION_RESET, reset)
@@ -194,6 +194,7 @@ export function useCalendarGrid({
       failureCallback: (error: Error) => void,
     ) => {
       const gen = ++fetchGenRef.current
+      setEventsFetchBusy(true)
       setBanner(null)
       setNeedCaldav(false)
 
@@ -216,7 +217,6 @@ export function useCalendarGrid({
           if (localRows.length > 0) {
             successCallback(mapCalendarEventsToFullCalendar(localRows))
             painted = true
-            setCaldavSyncing(true)
           }
         } catch {
           /* local-only feed is best-effort */
@@ -227,23 +227,22 @@ export function useCalendarGrid({
         const rows = await apiFetch<CalendarEventOut[]>(`/users/me/calendar/events?${params}`, { token })
         if (gen !== fetchGenRef.current) return
         successCallback(mapCalendarEventsToFullCalendar(rows))
-        setCaldavSyncing(false)
       } catch (e: unknown) {
         if (gen !== fetchGenRef.current) return
         const err = e as ApiError
         if (err.status === 403) {
           setNeedCaldav(true)
-          setCaldavSyncing(false)
           successCallback([])
           return
         }
-        setCaldavSyncing(false)
         if (painted) {
           setBanner(err.message ?? 'Could not refresh personal calendar events from CalDAV')
           return
         }
         setBanner(err.message ?? 'Could not load events')
         failureCallback(err instanceof Error ? err : new Error(String(e)))
+      } finally {
+        if (gen === fetchGenRef.current) setEventsFetchBusy(false)
       }
     },
     [token],
@@ -275,7 +274,7 @@ export function useCalendarGrid({
     calendarsLoaded,
     selectionReady,
     setEventsLoading,
-    caldavSyncing,
+    eventsFetchBusy,
     banner,
     setBanner,
     calendars,

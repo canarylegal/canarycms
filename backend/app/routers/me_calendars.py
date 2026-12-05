@@ -1,6 +1,7 @@
 """User calendar CRUD, sharing, public directory, and subscriptions."""
 from __future__ import annotations
 
+import threading
 import uuid
 from datetime import datetime, timezone
 
@@ -52,10 +53,38 @@ def _mini(u: User) -> CalendarOwnerMini:
     return CalendarOwnerMini(id=u.id, display_name=u.display_name, email=u.email)  # type: ignore[arg-type]
 
 
+def _sync_remote_calendars_background(user_id: uuid.UUID) -> None:
+    """Import remote collections without holding the calendar list response."""
+    from app.db import SessionLocal
+
+    db = SessionLocal()
+    try:
+        user = db.get(User, user_id)
+        if user is not None:
+            sync_remote_calendars_into_db(db, user)
+    finally:
+        db.close()
+
+
 @router.get("", response_model=list[UserCalendarOut])
 def list_my_calendars(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list[UserCalendarOut]:
     _require_caldav(user)
-    sync_remote_calendars_into_db(db, user)
+    has_calendar = (
+        db.execute(select(UserCalendar.id).where(UserCalendar.owner_user_id == user.id).limit(1)).first()
+        is not None
+    )
+    if has_calendar:
+        from app.calendar_caldav_cache import should_skip_remote_calendar_sync
+
+        if not should_skip_remote_calendar_sync(user.id):
+            threading.Thread(
+                target=_sync_remote_calendars_background,
+                args=(user.id,),
+                name="canary-calendar-sync",
+                daemon=True,
+            ).start()
+    else:
+        sync_remote_calendars_into_db(db, user)
     out: list[UserCalendarOut] = []
 
     owned = db.execute(select(UserCalendar).where(UserCalendar.owner_user_id == user.id)).scalars().all()
