@@ -33,7 +33,7 @@ GIT_COMMIT=$(git rev-parse HEAD) docker compose --profile prod build
 docker compose --profile prod up -d
 ```
 
-Production stack: nginx frontend, FastAPI backend, PostgreSQL, ONLYOFFICE Document Server, and optional Radicale (CalDAV). See `.env.example` and `docker-compose.yml` for configuration.
+Production stack: nginx frontend, FastAPI backend, PostgreSQL, ONLYOFFICE Document Server, optional Radicale (CalDAV), and optional ClamAV scanning. The normal Compose file does not start the scanner. See `.env.example` and `docker-compose.yml` for configuration.
 
 First-time firm administrators are created via the **master recovery** login (configured in `.env`) or by an existing admin under **Admin → Users**.
 
@@ -48,6 +48,7 @@ Operational guides live under **[docs/](docs/)**:
 | [docs/ONLYOFFICE_BROWSER_EDIT.md](docs/ONLYOFFICE_BROWSER_EDIT.md) | In-browser editing (ONLYOFFICE) |
 | [docs/TESTING.md](docs/TESTING.md) | Unit tests, portal smoke (`make smoke-portal`), CI |
 | [docs/FIRM_PACKAGE.md](docs/FIRM_PACKAGE.md) | Attach a private firm package (precedents, portal forms, assets) |
+| [docs/upload-scanning.md](docs/upload-scanning.md) | Optional ClamAV scanning and quarantine (off unless enabled) |
 | [`.env.proprietary.example`](.env.proprietary.example) | White-label / fork brand profile (`CANARY_BRAND_*`) |
 
 Mail add-on detail: [Canary Thunderbird](https://github.com/canarylegal/canary-thunderbird), [Canary Outlook](https://github.com/canarylegal/canary-outlook).
