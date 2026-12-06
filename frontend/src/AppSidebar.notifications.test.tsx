@@ -61,7 +61,7 @@ function openNotifications() {
 it('keeps the unread count on the Canary icon and opens unread notes at the bottom right', async () => {
   const css = readFileSync('src/index.css', 'utf8')
   expect(css).toMatch(/\.appSidebarNotifyPanel\s*\{[^}]*z-index:\s*900;[^}]*right:\s*16px;[^}]*bottom:\s*16px;/s)
-  expect(css).toMatch(/\.appSidebarNotifyItem--unread\s*\{[^}]*background:\s*var\(--panel,\s*#fff\);/s)
+  expect(css).toMatch(/\.appSidebarNotifyItem--unread\s*\{[^}]*background:\s*var\(--panel,\s*#fff\);[^}]*border-left:\s*3px solid #c2410c;/s)
 
   renderSidebar()
   fireEvent.click(screen.getByRole('button', { name: 'Push Quote converted to Active.' }))

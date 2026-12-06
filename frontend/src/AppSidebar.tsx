@@ -479,9 +479,7 @@ export function AppSidebar({
   const shownNotifications = showHistory
     ? notifications
     : notifications.filter((n) => leavingIds.has(n.id) || (!n.read && !tuckedIds.has(n.id)))
-  const stackedNotifications = [...shownNotifications].reverse()
-  const displayedNotifications = showHistory ? shownNotifications : stackedNotifications
-  const topNotificationId = stackedNotifications[0]?.id
+  const displayedNotifications = showHistory ? shownNotifications : [...shownNotifications].reverse()
 
   function openTicket(kind: SupportTicketKind) {
     setSupportMenuOpen(false)
@@ -581,7 +579,29 @@ export function AppSidebar({
                       </button>
                     </div>
                   </div>
-                ) : null}
+                ) : (
+                  <div className="appSidebarNotifyStackHead">
+                    <button
+                      type="button"
+                      className="btnLink appSidebarNotifyClear"
+                      onClick={() => {
+                        setSettingsOpen(false)
+                        setShowHistory(true)
+                      }}
+                    >
+                      Full history
+                    </button>
+                    <button
+                      type="button"
+                      className="appSidebarNotifyIconBtn"
+                      aria-label="Notification settings"
+                      aria-expanded={settingsOpen}
+                      onClick={() => setSettingsOpen((open) => !open)}
+                    >
+                      <NotifyGearIcon />
+                    </button>
+                  </div>
+                )}
                 {settingsOpen ? (
                   <div className="appSidebarNotifySettings" role="dialog" aria-label="Notification settings">
                     <div className="appSidebarNotifySettingsHead">
@@ -610,35 +630,11 @@ export function AppSidebar({
                 ) : null}
                 {displayedNotifications.length === 0 ? (
                   <div className="appSidebarNotifyEmpty muted">
-                    {showHistory ? null : (
-                      <div className="appSidebarNotifyItemTop">
-                        <button
-                          type="button"
-                          className="btnLink appSidebarNotifyClear"
-                          onClick={() => {
-                            setSettingsOpen(false)
-                            setShowHistory(true)
-                          }}
-                        >
-                          Full history
-                        </button>
-                        <button
-                          type="button"
-                          className="appSidebarNotifyIconBtn"
-                          aria-label="Notification settings"
-                          aria-expanded={settingsOpen}
-                          onClick={() => setSettingsOpen((open) => !open)}
-                        >
-                          <NotifyGearIcon />
-                        </button>
-                      </div>
-                    )}
                     {showHistory ? 'No notifications yet.' : 'No unread notifications.'}
                   </div>
                 ) : (
                   <ul className="appSidebarNotifyList">
                     {displayedNotifications.map((n) => {
-                      const isTop = !showHistory && n.id === topNotificationId
                       const itemTools = n.read ? null : (
                         <>
                           {showHistory ? null : (
@@ -670,32 +666,7 @@ export function AppSidebar({
                         className={`appSidebarNotifyItem${n.read ? '' : ' appSidebarNotifyItem--unread'}${leaving ? ' appSidebarNotifyItem--leaving' : ''}`}
                         style={leaving ? ({ '--notify-leave-height': `${leaveHeights.get(n.id) ?? 160}px` } as CSSProperties) : undefined}
                       >
-                        {isTop ? (
-                          <div className="appSidebarNotifyItemTop">
-                            <button
-                              type="button"
-                              className="btnLink appSidebarNotifyClear"
-                              onClick={() => {
-                                setSettingsOpen(false)
-                                setShowHistory((current) => !current)
-                              }}
-                            >
-                              {showHistory ? 'Unread' : 'Full history'}
-                            </button>
-                            <div className="appSidebarNotifyHeadActions">
-                              <button
-                                type="button"
-                                className="appSidebarNotifyIconBtn"
-                                aria-label="Notification settings"
-                                aria-expanded={settingsOpen}
-                                onClick={() => setSettingsOpen((open) => !open)}
-                              >
-                                <NotifyGearIcon />
-                              </button>
-                              {itemTools}
-                            </div>
-                          </div>
-                        ) : itemTools ? (
+                        {itemTools ? (
                           <div className="appSidebarNotifyItemTools">{itemTools}</div>
                         ) : null}
                         {copy.title ? <div className="appSidebarNotifyTitle">{copy.title}</div> : null}
