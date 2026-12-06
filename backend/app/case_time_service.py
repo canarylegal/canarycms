@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.admin_access import user_effective_admin
+from app.matter_support import support_ids_by_case
 from app.billing_service import get_billing_settings
 from app.models import Case, CaseInvoiceLine, CaseTimeEntry, CaseTimeEntryStatus, User
 from app.schemas import CaseInvoiceLineCreate
@@ -182,6 +183,22 @@ def wip_age_bucket(age_days: int) -> str:
     return "90+"
 
 
+def user_display_name(user: User | None) -> str:
+    return (user.display_name or user.email or "").strip() if user else ""
+
+
+def people_recorded_on_case(db: Session, case: Case) -> set[uuid.UUID]:
+    """Fee earner and support currently stored on the matter."""
+    people = set(support_ids_by_case(db, [case.id]).get(case.id, []))
+    if case.fee_earner_user_id:
+        people.add(case.fee_earner_user_id)
+    return people
+
+
+def user_is_case_support(db: Session, case: Case, user_id: uuid.UUID) -> bool:
+    return user_id in support_ids_by_case(db, [case.id]).get(case.id, [])
+
+
 def user_may_modify_time_entry(entry: CaseTimeEntry, actor: User, db: Session) -> bool:
     if entry.created_by_user_id == actor.id or entry.user_id == actor.id:
         return True
@@ -200,30 +217,41 @@ def resolve_time_entry_user_id(
     *,
     payload_user_id: uuid.UUID | None,
     actor: User,
+    case: Case,
     db: Session,
 ) -> uuid.UUID:
+    """Who the time is credited to. The caller remains the recorder on the entry."""
     if payload_user_id is None or payload_user_id == actor.id:
         return actor.id
-    if not user_effective_admin(actor, db):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only admins can log time for another user.",
-        )
     target = db.get(User, payload_user_id)
     if not target or not target.is_active:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="User not found.")
-    return target.id
+    if user_effective_admin(actor, db):
+        return target.id
+    if user_is_case_support(db, case, actor.id) and target.id in people_recorded_on_case(db, case):
+        return target.id
+    if user_is_case_support(db, case, actor.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Time can only be recorded against the fee earner or support on this file.",
+        )
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Only admins can log time for another user.",
+    )
 
 
 def time_entry_out(entry: CaseTimeEntry, db: Session) -> dict:
     user = db.get(User, entry.user_id)
+    recorder = db.get(User, entry.created_by_user_id)
     rate = user.charge_rate_pence_per_hour if user else None
     return {
         "id": entry.id,
         "case_id": entry.case_id,
         "user_id": entry.user_id,
-        "user_display_name": (user.display_name or user.email or "").strip() if user else "",
+        "user_display_name": user_display_name(user),
         "created_by_user_id": entry.created_by_user_id,
+        "created_by_display_name": user_display_name(recorder),
         "work_date": entry.work_date,
         "duration_minutes": entry.duration_minutes,
         "duration_tenths": entry.duration_minutes // TIME_UNIT_MINUTES,

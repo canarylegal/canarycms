@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.audit import log_event
 from app.case_task_visibility import case_task_list_visibility_clause, case_task_visible_to_user
 from app.db_errors import raise_if_missing_case_task_is_private
+from app.event_tracked_tasks import people_on_file
 from app.db import get_db
 from app.deps import get_current_user, require_case_access
 from app.models import Case, CaseTask, CaseTaskStatus, MatterSubTypeStandardTask, User
@@ -159,6 +160,11 @@ def update_task(
         au = db.get(User, data["assigned_to_user_id"])
         if not au or not au.is_active:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid assignee")
+        if task.case_event_id and data["assigned_to_user_id"] not in people_on_file(db, case):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This event task can only be given to the fee earner or support on the file.",
+            )
 
     for k, v in data.items():
         setattr(task, k, v)

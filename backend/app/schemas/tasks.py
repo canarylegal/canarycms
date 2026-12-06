@@ -115,6 +115,7 @@ class CaseTimeEntryOut(BaseModel):
     user_id: uuid.UUID
     user_display_name: str
     created_by_user_id: uuid.UUID
+    created_by_display_name: str = ""
     work_date: date
     duration_minutes: int
     duration_tenths: int

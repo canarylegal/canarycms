@@ -27,6 +27,7 @@ from app.signature_image import (
     signature_storage_filename,
     validate_and_reencode_signature_image,
 )
+from app.matter_support import replace_user_team, team_member_ids
 from app.permission_checks import (
     user_may_access_accounts_workspace,
     user_may_approve_invoice,
@@ -37,6 +38,7 @@ from app.permission_checks import (
     user_may_post_anticipated,
 )
 from app.radicale_htpasswd import remove_user, upsert_user
+from app.models import StaffAppNotification
 from app.schemas import (
     LedgerPermissionsOut,
     UserAppearanceUpdate,
@@ -48,6 +50,7 @@ from app.schemas import (
     UserSignatureUpdate,
     UserUiPreferencesUpdate,
 )
+from app.schemas.auth import UserNotificationChannelUpdate
 from app.security import verify_password
 from app.user_appearance import normalize_appearance_update
 from app.user_ui_preferences import UserUiPreferencesPatch, merge_ui_preferences_patch, user_ui_preferences_out
@@ -80,6 +83,14 @@ def _caldav_principal_url(user_id: uuid.UUID) -> str:
 
 def _caldav_username(user: User) -> str:
     return str(user.id)
+
+
+class TeamMembersOut(BaseModel):
+    user_ids: list[uuid.UUID]
+
+
+class TeamMembersUpdate(BaseModel):
+    user_ids: list[uuid.UUID] = []
 
 
 class UserSummary(BaseModel):
@@ -304,6 +315,95 @@ def put_my_email_handling(
     return build_user_public(user, db)
 
 
+@router.put("/me/notification-channel", response_model=UserPublic)
+def put_my_notification_channel(
+    body: UserNotificationChannelUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UserPublic:
+    """Whether this person receives staff alerts by e-mail, in the app, or both."""
+    user.notification_channel = body.notification_channel
+    user.updated_at = datetime.now(timezone.utc)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return build_user_public(user, db)
+
+
+class _AppNotificationIds(BaseModel):
+    ids: list[uuid.UUID] | None = None
+
+
+def _app_notification_out(row: StaffAppNotification) -> dict:
+    return {
+        "id": str(row.id),
+        "title": row.title,
+        "message": row.message,
+        "created_at": row.created_at.isoformat() if row.created_at else "",
+        "read": row.read_at is not None,
+        "case_id": str(row.case_id) if row.case_id else None,
+    }
+
+
+@router.get("/me/app-notifications")
+def list_my_app_notifications(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    rows = (
+        db.execute(
+            select(StaffAppNotification)
+            .where(StaffAppNotification.user_id == user.id, StaffAppNotification.dismissed_at.is_(None))
+            .order_by(StaffAppNotification.created_at.desc())
+            .limit(50)
+        )
+        .scalars()
+        .all()
+    )
+    return [_app_notification_out(row) for row in rows]
+
+
+def _owned_app_notifications(db: Session, user: User, ids: list[uuid.UUID] | None) -> list[StaffAppNotification]:
+    query = select(StaffAppNotification).where(StaffAppNotification.user_id == user.id)
+    if ids is not None:
+        if not ids:
+            return []
+        query = query.where(StaffAppNotification.id.in_(ids))
+    return list(db.execute(query).scalars().all())
+
+
+@router.post("/me/app-notifications/read")
+def read_my_app_notifications(
+    body: _AppNotificationIds,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    now = datetime.now(timezone.utc)
+    for row in _owned_app_notifications(db, user, body.ids):
+        if row.read_at is None:
+            row.read_at = now
+            db.add(row)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/me/app-notifications/dismiss")
+def dismiss_my_app_notifications(
+    body: _AppNotificationIds,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    now = datetime.now(timezone.utc)
+    for row in _owned_app_notifications(db, user, body.ids):
+        if row.dismissed_at is None:
+            row.dismissed_at = now
+            if row.read_at is None:
+                row.read_at = now
+            db.add(row)
+    db.commit()
+    return {"ok": True}
+
+
 @router.put("/me/appearance", response_model=UserPublic)
 def put_my_appearance(
     body: UserAppearanceUpdate,
@@ -436,6 +536,44 @@ async def upload_my_signature(
     db.commit()
     db.refresh(user)
     return build_user_public(user, db)
+
+
+def _require_team_owner(user: User, db: Session) -> None:
+    if not user_may_be_fee_earner(user, db):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Fee earner permission is required to configure a team.",
+        )
+
+
+@router.get("/me/team", response_model=TeamMembersOut)
+def get_my_team(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> TeamMembersOut:
+    _require_team_owner(user, db)
+    return TeamMembersOut(user_ids=team_member_ids(db, user.id))
+
+
+@router.put("/me/team", response_model=TeamMembersOut)
+def put_my_team(
+    body: TeamMembersUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TeamMembersOut:
+    ids = replace_user_team(db, user, body.user_ids)
+    db.commit()
+    return TeamMembersOut(user_ids=ids)
+
+
+@router.get("/{user_id}/team", response_model=TeamMembersOut)
+def get_user_team(
+    user_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TeamMembersOut:
+    del user
+    owner = db.get(User, user_id)
+    if owner is None or not owner.is_active:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    return TeamMembersOut(user_ids=team_member_ids(db, owner.id))
 
 
 @router.delete("/me/signature", response_model=UserPublic)

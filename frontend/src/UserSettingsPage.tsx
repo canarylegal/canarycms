@@ -23,6 +23,8 @@ import {
 import { copyTextToClipboard } from './copyToClipboard'
 import { SingleSelectDropdown } from './SingleSelectDropdown'
 import { TextPromptModal } from './TextPromptModal'
+import { UserTeamCard } from './MatterSupport'
+import { UserNotificationSettings } from './UserNotificationSettings'
 import type {
   ChangePasswordResponse,
   TokenResponse,
@@ -109,7 +111,7 @@ export function UserSettingsPage({
   const [signatureErr, setSignatureErr] = useState<string | null>(null)
   const [signatureFileKey, setSignatureFileKey] = useState(0)
   const [signatureScale, setSignatureScale] = useState(7)
-  const [settingsTab, setSettingsTab] = useState<'profile' | 'appearance' | 'security' | 'integrations'>(
+  const [settingsTab, setSettingsTab] = useState<'profile' | 'appearance' | 'security' | 'notifications' | 'integrations'>(
     'profile',
   )
   const fullSettings = !securitySetupOnly && !passwordChangeRequiredOnly
@@ -395,7 +397,7 @@ export function UserSettingsPage({
               ? 'Enter your current password and choose a new one to continue.'
               : securitySetupOnly
                 ? 'Your organisation requires an authenticator app (2FA) or at least one passkey. Complete either option below.'
-                : 'Profile, appearance, security, and calendar for your account.'}
+                : 'Profile, appearance, security, notifications, and calendar for your account.'}
           </div>
         </div>
         {!passwordChangeRequiredOnly ? (
@@ -411,6 +413,7 @@ export function UserSettingsPage({
               ['profile', 'Profile'],
               ['appearance', 'Appearance'],
               ['security', 'Security'],
+              ['notifications', 'Notifications'],
               ['integrations', 'Calendar'],
             ] as const
           ).map(([id, label]) => (
@@ -432,6 +435,7 @@ export function UserSettingsPage({
 
         {fullSettings && settingsTab === 'profile' ? (
           <>
+            {account?.can_configure_team ? <UserTeamCard token={token} selfId={account.id} /> : null}
             <section className="card" style={{ padding: 16 }}>
               <h3 className="mutedFlush">Signature image</h3>
               <p className="muted mutedFlush">
@@ -1178,6 +1182,14 @@ export function UserSettingsPage({
               </>
             ) : null}
           </section>
+        ) : null}
+
+        {fullSettings && settingsTab === 'notifications' && account ? (
+          <UserNotificationSettings
+            token={token}
+            channel={account.notification_channel ?? 'both'}
+            onSaved={setAccount}
+          />
         ) : null}
 
         {fullSettings && settingsTab === 'integrations' ? (

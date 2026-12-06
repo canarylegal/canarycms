@@ -8,6 +8,7 @@ export type ContactsSortKey = 'name' | 'type' | 'email' | 'phone'
 export type CaseStatusFilter = '' | 'open' | 'closed' | 'archived' | 'quote' | 'quote_closed' | 'post_completion'
 export type MainMenuCaseStatusFilter = Exclude<CaseStatusFilter, ''>
 export type SortDir = 'asc' | 'desc'
+export type MatterScope = 'mine' | 'all'
 
 export const MAIN_MENU_COLUMN_WIDTHS_DEFAULT = [110, 165, 300, 130, 225] as const
 export const TASKS_MENU_COLUMN_WIDTHS_DEFAULT = [90, 66, 90, 210, 300, 183, 73] as const
@@ -38,6 +39,9 @@ export type UserUiPreferences = {
   portal_summary_filter_kinds: string[]
   portal_summary_filter_sender_user_ids: string[]
   portal_summary_filter_fee_earner_user_ids: string[]
+  cases_matter_scope: MatterScope
+  quotes_matter_scope: MatterScope
+  portal_matter_scope: MatterScope
   tasks_menu_search: string
   tasks_menu_filter_matter_type: string
   contacts_search: string
@@ -70,6 +74,9 @@ export const DEFAULT_UI_PREFERENCES: UserUiPreferences = {
   portal_summary_filter_kinds: [],
   portal_summary_filter_sender_user_ids: [],
   portal_summary_filter_fee_earner_user_ids: [],
+  cases_matter_scope: 'mine',
+  quotes_matter_scope: 'mine',
+  portal_matter_scope: 'mine',
   tasks_menu_search: '',
   tasks_menu_filter_matter_type: '',
   contacts_search: '',
@@ -132,6 +139,7 @@ const CASE_STATUS_FILTERS = new Set<CaseStatusFilter>([
   'post_completion',
 ])
 const SORT_DIRS = new Set<SortDir>(['asc', 'desc'])
+const MATTER_SCOPES = new Set<MatterScope>(['mine', 'all'])
 const PORTAL_SUMMARY_KINDS = new Set(['quote', 'form', 'canary_sign', 'docusign'])
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -262,6 +270,9 @@ export function normalizeUiPreferences(raw: unknown): UserUiPreferences {
     portal_summary_filter_kinds: pickPortalSummaryKindList(data.portal_summary_filter_kinds),
     portal_summary_filter_sender_user_ids: pickFeeEarnerIdList(data.portal_summary_filter_sender_user_ids),
     portal_summary_filter_fee_earner_user_ids: pickFeeEarnerIdList(data.portal_summary_filter_fee_earner_user_ids),
+    cases_matter_scope: pick(data.cases_matter_scope, MATTER_SCOPES, DEFAULT_UI_PREFERENCES.cases_matter_scope),
+    quotes_matter_scope: pick(data.quotes_matter_scope, MATTER_SCOPES, DEFAULT_UI_PREFERENCES.quotes_matter_scope),
+    portal_matter_scope: pick(data.portal_matter_scope, MATTER_SCOPES, DEFAULT_UI_PREFERENCES.portal_matter_scope),
     tasks_menu_search: pickSearch(data.tasks_menu_search),
     tasks_menu_filter_matter_type: pickFilterText(data.tasks_menu_filter_matter_type),
     contacts_search: pickSearch(data.contacts_search),

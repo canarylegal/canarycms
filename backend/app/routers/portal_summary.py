@@ -33,8 +33,11 @@ def get_portal_summary_options(
 def get_portal_summary(
     bucket: Literal["outstanding", "completed"] = Query("outstanding"),
     kind: PortalSummaryKind | None = Query(None),
+    scope: Literal["mine", "all"] = Query("all"),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> PortalSummaryOut:
-    rows: list[PortalSummaryRowOut] = list_portal_summary(db, user=user, bucket=bucket, kind=kind)
+    rows: list[PortalSummaryRowOut] = list_portal_summary(
+        db, user=user, bucket=bucket, kind=kind, scope=scope,
+    )
     return PortalSummaryOut(bucket=bucket, rows=rows)

@@ -45,6 +45,7 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
     perm_post_anticipated: false,
     perm_approve_payments: false,
     perm_approve_invoices: false,
+    perm_reports: false,
     perm_admin: false,
   })
   const [editCatId, setEditCatId] = useState<string | null>(null)
@@ -56,6 +57,7 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
     perm_post_anticipated: false,
     perm_approve_payments: false,
     perm_approve_invoices: false,
+    perm_reports: false,
     perm_admin: false,
   })
 
@@ -209,12 +211,13 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
           <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>
             {(
               [
-                ['perm_fee_earner', 'Fee-earner files'],
+                ['perm_fee_earner', 'Fee earner'],
                 ['perm_post_client', 'Post client'],
                 ['perm_post_office', 'Post office'],
                 ['perm_post_anticipated', 'Post anticipated'],
                 ['perm_approve_payments', 'Approve payments'],
                 ['perm_approve_invoices', 'Approve invoices'],
+                ['perm_reports', 'Run reports'],
                 ['perm_admin', 'Admin'],
               ] as const
             ).map(([k, label]) => (
@@ -242,12 +245,13 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
                   <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>
                     {(
                       [
-                        ['perm_fee_earner', 'Fee-earner files'],
+                        ['perm_fee_earner', 'Fee earner'],
                         ['perm_post_client', 'Post client'],
                         ['perm_post_office', 'Post office'],
                         ['perm_post_anticipated', 'Post anticipated'],
                         ['perm_approve_payments', 'Approve payments'],
                         ['perm_approve_invoices', 'Approve invoices'],
+                        ['perm_reports', 'Run reports'],
                         ['perm_admin', 'Admin'],
                       ] as const
                     ).map(([k, label]) => (
@@ -282,6 +286,7 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
                               perm_post_anticipated: editCat.perm_post_anticipated,
                               perm_approve_payments: editCat.perm_approve_payments,
                               perm_approve_invoices: editCat.perm_approve_invoices,
+                              perm_reports: editCat.perm_reports,
                               perm_admin: editCat.perm_admin,
                             },
                           })
@@ -319,12 +324,13 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
                     </div>
                     <div className="muted" style={{ fontSize: 12 }}>
                       {[
-                        c.perm_fee_earner ? 'Fee-earner' : null,
+                        c.perm_fee_earner ? 'Fee earner' : null,
                         c.perm_post_client ? 'Client post' : null,
                         c.perm_post_office ? 'Office post' : null,
                         c.perm_post_anticipated ? 'Post anticipated' : null,
                         c.perm_approve_payments ? 'Approve payments' : null,
                         c.perm_approve_invoices ? 'Approve invoices' : null,
+                        c.perm_reports ? 'Reports' : null,
                         c.perm_admin ? 'Admin' : null,
                       ]
                         .filter(Boolean)
@@ -346,6 +352,7 @@ export function AdminUsers({ token, embedded }: { token: string; embedded?: bool
                           perm_post_anticipated: c.perm_post_anticipated,
                           perm_approve_payments: c.perm_approve_payments,
                           perm_approve_invoices: c.perm_approve_invoices,
+                          perm_reports: c.perm_reports ?? false,
                           perm_admin: c.perm_admin ?? false,
                         })
                       }}

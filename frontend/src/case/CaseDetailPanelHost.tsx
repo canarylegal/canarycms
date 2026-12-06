@@ -33,6 +33,7 @@ import {
 import { FirmModulePanelSlot } from '../firm/FirmModulePanelSlot'
 import { FirmModuleMatterActionsSlot } from '../firm/FirmModuleStubSlots'
 import type { CaseDetailLeftDocPanel } from './CaseDetailLeftNav'
+import { CaseNotificationPanel } from './CaseNotificationPanel'
 
 type DropdownOption = { value: string; label: string }
 
@@ -257,6 +258,7 @@ export function CaseDetailPanelHost(props: CaseDetailPanelHostProps) {
             editFeeEarnerOptions={editFeeEarnerOptions}
             editFeeEarner={editFeeEarner}
             setEditFeeEarner={setEditFeeEarner}
+            supportUserIds={caseDetail?.support_user_ids ?? []}
             editStatusOptions={editStatusOptions}
             editCaseStatus={editCaseStatus}
             setEditCaseStatus={setEditCaseStatus}
@@ -278,6 +280,13 @@ export function CaseDetailPanelHost(props: CaseDetailPanelHostProps) {
             <FirmModulePanelSlot caseId={caseId} token={token} onBack={backToDocuments} />
             <FirmModuleMatterActionsSlot caseId={caseId} token={token} />
           </>
+        ) : caseDocPanel === 'notifications' && caseId ? (
+          <CaseNotificationPanel
+            caseId={caseId}
+            token={token}
+            busy={busy}
+            backToDocuments={backToDocuments}
+          />
         ) : caseDocPanel === 'portal-hub' && caseId && portalEnabled ? (
           <CaseDetailPortalHubPanel
             caseId={caseId}
@@ -301,6 +310,8 @@ export function CaseDetailPanelHost(props: CaseDetailPanelHostProps) {
             caseId={caseId}
             token={token}
             currentUser={currentUser}
+            feeEarnerUserId={caseDetail?.fee_earner_user_id}
+            supportUserIds={caseDetail?.support_user_ids ?? []}
             accountsSubTab={accountsSubTab}
             setAccountsSubTab={setAccountsSubTab}
             backToDocuments={backToDocuments}

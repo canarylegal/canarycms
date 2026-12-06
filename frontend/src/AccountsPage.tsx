@@ -864,11 +864,13 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile }: 
                   No reconciliations recorded yet.
                 </p>
               )}
-              <div className="row" style={{ gap: 8, marginTop: 16 }}>
-                <button type="button" className="btn primary" onClick={onOpenReportsReconcile}>
-                  Open reconcile in Reports
-                </button>
-              </div>
+              {me?.reports_access !== false ? (
+                <div className="row" style={{ gap: 8, marginTop: 16 }}>
+                  <button type="button" className="btn primary" onClick={onOpenReportsReconcile}>
+                    Open reconcile in Reports
+                  </button>
+                </div>
+              ) : null}
               {recRows.length > 0 ? (
                 <>
                   <h3 className="accountsSectionTitle">Recent reconciliations</h3>

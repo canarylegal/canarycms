@@ -85,12 +85,16 @@ def contact_wants_notification(db: Session, contact_id: uuid.UUID, kind: AlertKi
     return True
 
 
-def list_portal_staff_recipient_users(db: Session, case_id: uuid.UUID) -> list[User]:
-    case = db.get(Case, case_id)
-    if case is None:
-        return []
+def _table_ready(db: Session, name: str) -> bool:
+    """Look at this session's connection. A second connection to sqlite :memory: is a different database."""
+    from sqlalchemy import inspect
+
+    return inspect(db.connection()).has_table(name)
+
+
+def _legacy_portal_staff(db: Session, case: Case) -> list[User]:
     rows = (
-        db.execute(select(CasePortalStaffRecipient.user_id).where(CasePortalStaffRecipient.case_id == case_id))
+        db.execute(select(CasePortalStaffRecipient.user_id).where(CasePortalStaffRecipient.case_id == case.id))
         .scalars()
         .all()
     )
@@ -101,6 +105,157 @@ def list_portal_staff_recipient_users(db: Session, case_id: uuid.UUID) -> list[U
     if fee and fee.is_active and (fee.email or "").strip():
         return [fee]
     return []
+
+
+# Until a fee earner saves a choice: fee earner on, except Calendar, where the
+# person who turned the reminder on stays included and the fee earner does not
+# start receiving every opted-in event.
+MENU_AUDIENCE_DEFAULTS: dict[str, tuple[bool, bool, bool]] = {
+    "portal": (True, False, False),
+    "calendar": (False, False, True),
+    "anticipated_payments": (True, False, True),
+    "invoices": (True, False, True),
+}
+
+
+def menu_audience_flags(db: Session, case_id: uuid.UUID, menu_key: str) -> tuple[bool, bool, bool] | None:
+    """Role flags for one case menu. None means the audience table is not present yet."""
+    if not _table_ready(db, "case_notification_audience"):
+        return None
+    from app.models import CaseNotificationAudience
+
+    row = db.get(CaseNotificationAudience, (case_id, menu_key))
+    if row is None:
+        return MENU_AUDIENCE_DEFAULTS.get(menu_key, (True, False, False))
+    return bool(row.notify_fee_earner), bool(row.notify_support), bool(row.notify_process_owner)
+
+
+def portal_audience_flags(db: Session, case_id: uuid.UUID) -> tuple[bool, bool, bool] | None:
+    """Role flags for the Portal menu. None means the audience table is not present yet."""
+    return menu_audience_flags(db, case_id, "portal")
+
+
+def list_portal_staff_recipient_users(
+    db: Session, case_id: uuid.UUID, process_owner_id: uuid.UUID | None = None
+) -> list[User]:
+    """Staff who should hear about Portal on this file.
+
+    The fee earner chooses fee earner, every support member, and the person who
+    started the process. Until that choice is stored, the previous named list
+    (or the fee earner) is used.
+    """
+    case = db.get(Case, case_id)
+    if case is None:
+        return []
+    users = list_menu_recipient_users(db, case_id, "portal", process_owner_id)
+    if users is None:
+        return _legacy_portal_staff(db, case)
+    return users
+
+
+def list_menu_recipient_users(
+    db: Session,
+    case_id: uuid.UUID,
+    menu_key: str,
+    process_owner_id: uuid.UUID | None = None,
+) -> list[User] | None:
+    """Staff chosen for one case menu.
+
+    None means the audience table is not present yet, so the caller keeps its
+    previous recipient. An empty list means the fee earner has turned everyone off.
+    """
+    case = db.get(Case, case_id)
+    if case is None:
+        return []
+    flags = menu_audience_flags(db, case_id, menu_key)
+    if flags is None:
+        return None
+    notify_fee, notify_support, notify_owner = flags
+    ordered: list[uuid.UUID] = []
+    if notify_fee and case.fee_earner_user_id:
+        ordered.append(case.fee_earner_user_id)
+    if notify_support:
+        from app.models import CaseSupportMember
+
+        support_ids = (
+            db.execute(
+                select(CaseSupportMember.user_id)
+                .where(CaseSupportMember.case_id == case_id)
+                .order_by(CaseSupportMember.position, CaseSupportMember.user_id)
+            )
+            .scalars()
+            .all()
+        )
+        ordered.extend(support_ids)
+    if notify_owner and process_owner_id:
+        ordered.append(process_owner_id)
+    seen: set[uuid.UUID] = set()
+    users: list[User] = []
+    for uid in ordered:
+        if uid in seen:
+            continue
+        seen.add(uid)
+        user = db.get(User, uid)
+        if user is not None and user.is_active:
+            users.append(user)
+    return users
+
+
+def user_notification_channel(user: User) -> str:
+    channel = getattr(user, "notification_channel", None) or "both"
+    if channel not in ("email", "in_app", "both"):
+        return "both"
+    return channel
+
+
+def deliver_staff_alert(
+    db: Session,
+    user: User,
+    *,
+    kind: AlertKind | str,
+    case_id: uuid.UUID | None,
+    event_key: str,
+    context: dict,
+    actor_id: uuid.UUID | None,
+    title: str,
+    message: str,
+) -> bool:
+    """Send one staff alert on the channels that person has chosen."""
+    channel = user_notification_channel(user)
+    delivered = False
+    if channel in ("email", "both") and (user.email or "").strip():
+        if enqueue_staff(
+            db,
+            kind=kind,
+            case_id=case_id,
+            event_key=event_key,
+            recipient_user_id=user.id,
+            actor_id=actor_id,
+            context=context,
+        ):
+            delivered = True
+    if channel in ("in_app", "both") and message.strip() and _table_ready(db, "staff_app_notification"):
+        from app.models import StaffAppNotification
+
+        kind_value = getattr(kind, "value", kind)
+        identity = uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"canary:app:{case_id}:{kind_value}:{event_key}:{user.id}",
+        )
+        if db.get(StaffAppNotification, identity) is None:
+            db.add(
+                StaffAppNotification(
+                    id=identity,
+                    user_id=user.id,
+                    case_id=case_id,
+                    kind=str(kind_value),
+                    title=(title or "Portal").strip()[:200] or "Portal",
+                    message=message.strip(),
+                )
+            )
+            db.flush()
+        delivered = True
+    return delivered
 
 
 def set_portal_staff_recipients(db: Session, case_id: uuid.UUID, user_ids: list[uuid.UUID]) -> list[uuid.UUID]:
@@ -192,19 +347,20 @@ def notify_portal_staff_client_upload(
     area = default_grant_label(db, grant)
     matter_ctx = staff_matter_context(db, case_id)
     staff_sent = 0
-    for user in list_portal_staff_recipient_users(db, case_id):
-        email = (user.email or "").strip()
-        if not email:
-            continue
-        if enqueue_staff(
+    contact_name = contact_display_name(contact)
+    owner_id = getattr(grant, "created_by_user_id", None)
+    for user in list_portal_staff_recipient_users(db, case_id, owner_id):
+        if deliver_staff_alert(
             db,
+            user,
             kind=AlertKind.portal_staff_upload,
             case_id=case_id,
             event_key=str(file_id),
-            recipient_user_id=user.id,
             actor_id=None,
+            title="Portal",
+            message=f"{contact_name} uploaded {filename}.",
             context={
-                "contact_name": contact_display_name(contact),
+                "contact_name": contact_name,
                 "area_label": area,
                 "filename": filename,
                 **matter_ctx,
@@ -222,25 +378,26 @@ def notify_portal_staff_form_completed(
     form_name: str,
     matter_label: str,
     submission_id: uuid.UUID,
+    process_owner_id: uuid.UUID | None = None,
 ) -> PortalNotifyResult:
     matter_ctx = staff_matter_context(db, case_id)
     # Prefer staff reference label; fall back to caller-provided client-facing label.
     if not matter_ctx["matter_label"] or matter_ctx["matter_label"] == "matter":
         matter_ctx["matter_label"] = (matter_label or "").strip() or "matter"
     staff_sent = 0
-    for user in list_portal_staff_recipient_users(db, case_id):
-        email = (user.email or "").strip()
-        if not email:
-            continue
-        if enqueue_staff(
+    contact_name = contact_display_name(contact)
+    for user in list_portal_staff_recipient_users(db, case_id, process_owner_id):
+        if deliver_staff_alert(
             db,
+            user,
             kind=AlertKind.portal_form_completed,
             case_id=case_id,
             event_key=str(submission_id),
-            recipient_user_id=user.id,
             actor_id=None,
+            title="Portal",
+            message=f"{contact_name} completed {form_name}.",
             context={
-                "contact_name": contact_display_name(contact),
+                "contact_name": contact_name,
                 "form_name": form_name,
                 **matter_ctx,
             },

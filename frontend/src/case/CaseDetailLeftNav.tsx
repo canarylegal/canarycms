@@ -31,6 +31,7 @@ export type CaseDetailLeftDocPanel =
   | 'tasks'
   | 'contacts'
   | 'edit-details'
+  | 'notifications'
   | 'accounts'
   | 'portal-share'
   | 'portal-hub'
@@ -46,6 +47,7 @@ export type CaseDetailLeftOpen = {
   sdlt: boolean
   events: boolean
   finance: boolean
+  portal: boolean
 }
 
 export type CaseDetailLeftAccordionKey = keyof CaseDetailLeftOpen
@@ -92,6 +94,9 @@ type Props = {
   financePreview: FinanceOut | null
   /** Phase 4 firm module panel slot (when a firm package module is attached). */
   firmModuleNavLabel?: string | null
+  portalEnabled: boolean
+  portalPreview: { outstanding: number; completed: number } | null
+  portalPreviewErr: string | null
 }
 
 export function CaseDetailLeftNav({
@@ -134,6 +139,9 @@ export function CaseDetailLeftNav({
   hasFinanceMenu,
   financePreview,
   firmModuleNavLabel,
+  portalEnabled,
+  portalPreview,
+  portalPreviewErr,
 }: Props) {
   return (
     <>
@@ -643,6 +651,43 @@ export function CaseDetailLeftNav({
                 )}
                 <button type="button" className="btn" disabled={busy} onClick={() => setCaseDocPanel('finance')}>
                   Open finances
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {portalEnabled ? (
+        <div className="card">
+          <div className="accordion">
+            <button
+              className={`accHead${caseDocPanel === 'portal-hub' || caseDocPanel === 'portal-share' ? ' is-active' : ''}`}
+              aria-expanded={leftOpen.portal}
+              aria-current={caseDocPanel === 'portal-hub' || caseDocPanel === 'portal-share' ? 'page' : undefined}
+              onClick={() => toggleLeftAccordion('portal')}
+            >
+              <CaseLeftMenuIcon name="portal" />
+              <span>Portal</span>
+              <span className="muted">{leftOpen.portal ? '▾' : '▸'}</span>
+            </button>
+            {leftOpen.portal ? (
+              <div className="accBody">
+                <div className="caseLeftRailPreview">
+                  {portalPreviewErr
+                    ? portalPreviewErr
+                    : portalPreview
+                      ? portalPreview.outstanding === 0 && portalPreview.completed === 0
+                        ? 'Nothing sent yet.'
+                        : portalPreview.outstanding === 0
+                          ? `${portalPreview.completed} completed`
+                          : portalPreview.completed === 0
+                            ? `${portalPreview.outstanding} outstanding`
+                            : `${portalPreview.outstanding} outstanding · ${portalPreview.completed} completed`
+                      : 'Loading…'}
+                </div>
+                <button type="button" className="btn" disabled={busy} onClick={() => setCaseDocPanel('portal-hub')}>
+                  Open portal
                 </button>
               </div>
             ) : null}

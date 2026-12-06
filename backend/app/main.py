@@ -45,6 +45,7 @@ from app.routers import (
     case_invoices,
     case_ledger,
     case_notes,
+    case_notifications,
     case_portal,
     case_portal_forms,
     case_property,
@@ -353,6 +354,7 @@ app.include_router(case_contacts.router)
 app.include_router(case_portal.router)
 app.include_router(case_portal_forms.router)
 app.include_router(case_notes.router)
+app.include_router(case_notifications.router)
 app.include_router(case_tasks.router)
 app.include_router(case_time.router)
 app.include_router(task_menu.router)

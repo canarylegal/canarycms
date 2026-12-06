@@ -156,5 +156,6 @@ class FeeEarnerPickOut(BaseModel):
     id: uuid.UUID
     display_name: str
     email: EmailStr
+    role: Literal["fee_earner", "support"] = "fee_earner"
 
     model_config = {"from_attributes": True}

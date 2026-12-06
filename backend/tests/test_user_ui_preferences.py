@@ -14,6 +14,9 @@ def test_defaults_when_empty() -> None:
     prefs = user_ui_preferences_out(None)
     assert prefs.calendar_view == "dayGridMonth"
     assert prefs.tasks_menu_layout == "list"
+    assert prefs.cases_matter_scope == "mine"
+    assert prefs.quotes_matter_scope == "mine"
+    assert prefs.portal_matter_scope == "mine"
     assert prefs.main_menu_column_widths == []
     assert ui_preferences_is_default(prefs)
 
@@ -58,6 +61,17 @@ def test_invalid_values_fall_back_to_defaults() -> None:
     assert out.main_menu_filter_case_status == ""
     assert out.main_menu_column_widths == []
     assert out.contacts_sort_key == "name"
+    assert out.quotes_matter_scope == "mine"
+
+
+def test_matter_scope_patch_keeps_mine_as_the_default() -> None:
+    merged = merge_ui_preferences_patch(None, UserUiPreferencesPatch(quotes_matter_scope="all"))
+    out = user_ui_preferences_out(merged)
+    assert out.quotes_matter_scope == "all"
+    assert out.cases_matter_scope == "mine"
+    assert out.portal_matter_scope == "mine"
+    invalid = user_ui_preferences_out({"portal_matter_scope": "everyone"})
+    assert invalid.portal_matter_scope == "mine"
 
 
 def test_column_widths_clamped() -> None:

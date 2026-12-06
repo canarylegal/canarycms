@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 from app.document_durability import create_document_bytes
-from app.notification_outbox import enqueue_staff
+from app.portal_notifications import deliver_staff_alert, list_portal_staff_recipient_users
 
 import hashlib
 import json
@@ -64,7 +64,6 @@ from app.models import (
 from app.portal_activity import log_portal_activity
 from app.portal_branding import firm_display_name
 from app.portal_case import require_case_portal_enabled
-from app.portal_notifications import list_portal_staff_recipient_users
 from app.portal_service import (
     client_matter_description,
 )
@@ -739,21 +738,21 @@ def _notify_recipients(
 def _notify_staff_sent(
     db: Session, case_id: uuid.UUID, req: CanarySignRequest, actor: User
 ) -> None:
-    for user in list_portal_staff_recipient_users(db, case_id):
-        if not user.email:
-            continue
-        enqueue_staff(
+    for user in list_portal_staff_recipient_users(db, case_id, actor.id):
+        deliver_staff_alert(
             db,
+            user,
             kind=AlertKind.canary_sign_sent_staff,
             event_key=str(req.id),
             case_id=req.case_id,
-            recipient_user_id=user.id,
+            actor_id=actor.id,
+            title="Portal",
+            message=f"Canary Sign sent: {req.subject}.",
             context={
                 "staff_name": user.display_name or user.email,
                 "document_name": req.subject,
                 "sender_name": actor.display_name or actor.email,
             },
-            actor_id=actor.id,
         )
 
 
@@ -1580,22 +1579,22 @@ def decline_signing(
 def _notify_staff_declined(
     db: Session, req: CanarySignRequest, recipient: CanarySignRecipient, reason: str
 ) -> None:
-    for user in list_portal_staff_recipient_users(db, req.case_id):
-        if not user.email:
-            continue
-        enqueue_staff(
+    for user in list_portal_staff_recipient_users(db, req.case_id, req.sent_by_user_id):
+        deliver_staff_alert(
             db,
+            user,
             kind=AlertKind.canary_sign_declined_staff,
             event_key=str(req.id),
             case_id=req.case_id,
-            recipient_user_id=user.id,
+            actor_id=req.sent_by_user_id,
+            title="Portal",
+            message=f"Canary Sign declined: {req.subject}.",
             context={
                 "staff_name": user.display_name or user.email,
                 "document_name": req.subject,
                 "recipient_name": recipient.name,
                 "decline_reason": reason,
             },
-            actor_id=req.sent_by_user_id,
         )
 
 
@@ -1855,20 +1854,20 @@ def complete_signing_request(
 
 
 def _notify_staff_completed(db: Session, req: CanarySignRequest) -> None:
-    for user in list_portal_staff_recipient_users(db, req.case_id):
-        if not user.email:
-            continue
-        enqueue_staff(
+    for user in list_portal_staff_recipient_users(db, req.case_id, req.sent_by_user_id):
+        deliver_staff_alert(
             db,
+            user,
             kind=AlertKind.canary_sign_completed_staff,
             event_key=str(req.id),
             case_id=req.case_id,
-            recipient_user_id=user.id,
+            actor_id=req.sent_by_user_id,
+            title="Portal",
+            message=f"Canary Sign completed: {req.subject}.",
             context={
                 "staff_name": user.display_name or user.email,
                 "document_name": req.subject,
             },
-            actor_id=req.sent_by_user_id,
         )
 
 

@@ -13,8 +13,8 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import (
     AuditEvent, Base, Case, CaseContact, CasePropertyDetails, CaseReferenceCounter, CaseSource,
-    Contact, ContactType, FirmSettings, MatterHeadType, MatterSubType, MatterSubTypeMenu,
-    PortalMatterBlock, User, UserRole,
+    CaseSupportMember, Contact, ContactType, FirmSettings, MatterHeadType, MatterSubType, MatterSubTypeMenu,
+    PortalMatterBlock, User, UserRole, UserTeamMember,
 )
 from app.routers import cases
 
@@ -23,8 +23,8 @@ from app.routers import cases
 def matter_app(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'matter.db'}")
     tables = [model.__table__ for model in (
-        AuditEvent, Case, CaseContact, CasePropertyDetails, CaseReferenceCounter, CaseSource,
-        Contact, FirmSettings, MatterHeadType, MatterSubType, MatterSubTypeMenu, PortalMatterBlock, User,
+        AuditEvent, Case, CaseContact, CasePropertyDetails, CaseReferenceCounter, CaseSource, CaseSupportMember,
+        Contact, FirmSettings, MatterHeadType, MatterSubType, MatterSubTypeMenu, PortalMatterBlock, User, UserTeamMember,
     )]
     original_types = [(column, column.type) for table in tables for column in table.columns if isinstance(column.type, JSONB)]
     try:
@@ -39,15 +39,20 @@ def matter_app(tmp_path, monkeypatch):
     with sessions.begin() as db:
         user = User(email="creation@example.com", password_hash="fixture", display_name="Creator", initials="CR",
                     role=UserRole.admin, is_active=True)
+        support = User(email="support@example.com", password_hash="fixture", display_name="Support Colleague",
+                       initials="SC", role=UserRole.user, is_active=True)
+        other = User(email="other-earner@example.com", password_hash="fixture", display_name="Other Earner",
+                     initials="OE", role=UserRole.admin, is_active=True)
         head = MatterHeadType(name="Conveyancing")
         contact = Contact(type=ContactType.person, name="Existing Client", email="existing@example.com")
-        db.add_all([user, head, contact])
+        db.add_all([user, support, other, head, contact])
         db.flush()
         sub = MatterSubType(head_type_id=head.id, name="Purchase", prefix="Purchase of")
         db.add(sub)
         db.flush()
         db.add(MatterSubTypeMenu(sub_type_id=sub.id, name="Property"))
         user_id, contact_id, sub_id = user.id, contact.id, sub.id
+        support_id, other_id = support.id, other.id
 
     events = []
     monkeypatch.setattr(firm_module_runtime, "process_matter_created", lambda db, **event: events.append(event))
@@ -64,6 +69,8 @@ def matter_app(tmp_path, monkeypatch):
 
     app.dependency_overrides[get_db] = session_dependency
     app.dependency_overrides[get_current_user] = current_user
+    sessions.support_user_id = support_id
+    sessions.other_fee_earner_id = other_id
     payload = {
         "creation_key": str(uuid.uuid4()),
         "matter_description": "Purchase of 7 Test Street",
@@ -167,6 +174,48 @@ def test_missing_existing_client_and_invalid_new_email_create_nothing(matter_app
     with sessions() as db:
         assert _count(db, Case) == _count(db, CaseContact) == _count(db, CasePropertyDetails) == 0
         assert _count(db, Contact) == 1
+
+
+def test_support_defaults_to_the_fee_earner_team_unless_the_client_sends_a_list(matter_app):
+    client, sessions, payload, _ = matter_app
+    support_id = sessions.support_user_id
+    with sessions.begin() as db:
+        db.add(UserTeamMember(owner_user_id=uuid.UUID(payload["fee_earner_user_id"]), member_user_id=support_id))
+    omitted = {**payload, "creation_key": str(uuid.uuid4()), "matter_description": "Team default matter"}
+    created = client.post("/cases", json=omitted)
+    assert created.status_code == 201, created.text
+    assert created.json()["support_user_ids"] == [str(support_id)]
+
+    explicit = {
+        **payload,
+        "creation_key": str(uuid.uuid4()),
+        "matter_description": "Chosen support matter",
+        "support_user_ids": [],
+    }
+    empty = client.post("/cases", json=explicit)
+    assert empty.status_code == 201, empty.text
+    assert empty.json()["support_user_ids"] == []
+
+    chosen = {
+        **payload,
+        "creation_key": str(uuid.uuid4()),
+        "matter_description": "Fee earner is not support",
+        "support_user_ids": [payload["fee_earner_user_id"], str(support_id), str(support_id)],
+    }
+    kept = client.post("/cases", json=chosen)
+    assert kept.status_code == 201, kept.text
+    assert kept.json()["support_user_ids"] == [str(support_id)]
+
+    case_id = kept.json()["id"]
+    moved = client.patch(f"/cases/{case_id}", json={"fee_earner_user_id": str(sessions.other_fee_earner_id)})
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["fee_earner_user_id"] == str(sessions.other_fee_earner_id)
+    assert moved.json()["support_user_ids"] == [str(support_id)]
+
+    replaced = client.patch(f"/cases/{case_id}", json={"support_user_ids": [str(sessions.other_fee_earner_id)]})
+    assert replaced.status_code == 200, replaced.text
+    assert replaced.json()["support_user_ids"] == []
+    assert replaced.json()["fee_earner_user_id"] == str(sessions.other_fee_earner_id)
 
 
 def test_legacy_post_still_creates_without_clients_or_property(matter_app):

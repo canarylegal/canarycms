@@ -29,6 +29,7 @@ def _category_out(row: UserPermissionCategory) -> UserPermissionCategoryOut:
         perm_post_anticipated=row.perm_post_anticipated,
         perm_approve_payments=row.perm_approve_payments,
         perm_approve_invoices=row.perm_approve_invoices,
+        perm_reports=row.perm_reports,
         perm_admin=row.perm_admin,
         created_at=row.created_at,
         updated_at=row.updated_at,
@@ -66,6 +67,7 @@ def create_category(
         perm_post_anticipated=payload.perm_post_anticipated,
         perm_approve_payments=payload.perm_approve_payments,
         perm_approve_invoices=payload.perm_approve_invoices,
+        perm_reports=payload.perm_reports,
         perm_admin=payload.perm_admin,
         created_at=now,
         updated_at=now,
@@ -100,6 +102,7 @@ def patch_category(
         "perm_post_anticipated",
         "perm_approve_payments",
         "perm_approve_invoices",
+        "perm_reports",
         "perm_admin",
     ):
         if k in data and data[k] is not None:

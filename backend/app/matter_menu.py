@@ -13,6 +13,7 @@ from sqlalchemy import String, and_, case, cast, func, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.list_search import _ilike_pattern, reject_search_nul
+from app.matter_support import user_on_matter_clause
 from app.models import Case, CaseSource, CaseStatus, MatterHeadType, MatterSubType, User
 
 SortKey = Literal['reference', 'client', 'matter', 'feeEarner', 'status', 'source', 'created']
@@ -58,15 +59,19 @@ def matter_type_options(db: Session):
 
 
 def menu_page(db: Session, *, q='', menu: Menu='main', sort: SortKey='created', direction: Direction='desc',
-              matter_types=(), fee_earners=(), statuses=(), cursor=None, limit=100):
+              matter_types=(), fee_earners=(), statuses=(), scope_user_id: uuid.UUID | None = None,
+              cursor=None, limit=100):
     q = q.strip().lower()
     reject_search_nul(q)
     fields, matter_type, search = expressions()
     # ICU root collation matches the browser's usual localeCompare ordering (including accents/case).
     key = fields[sort] if sort == 'created' else fields[sort].collate('und-x-icu')
     signature = hashlib.sha256(json.dumps([q, menu, sort, direction, sorted(matter_types),
-        sorted(str(x) for x in fee_earners), sorted(str(x) for x in statuses)], separators=(',', ':')).encode()).hexdigest()
+        sorted(str(x) for x in fee_earners), sorted(str(x) for x in statuses), str(scope_user_id or '')],
+        separators=(',', ':')).encode()).hexdigest()
     stmt = joined(select(Case, key.label('sort_value'))).where(menu_condition(menu))
+    if scope_user_id is not None:
+        stmt = stmt.where(user_on_matter_clause(scope_user_id))
     if q:
         # Preserve the menu's literal substring search and search-overrides-filters behaviour.
         stmt = stmt.where(func.lower(search).like(_ilike_pattern(q), escape='\\'))

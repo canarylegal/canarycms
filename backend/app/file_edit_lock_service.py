@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -18,22 +18,60 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+# An unanswered ask expires on its own. The edit lock stays with the holder.
+LOCK_RELEASE_REQUEST_TTL = timedelta(minutes=30)
+
+
+def _as_utc(moment: datetime) -> datetime:
+    if moment.tzinfo is None:
+        return moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc)
+
+
+def expire_unanswered_lock_requests(db: Session, *, now: datetime | None = None) -> None:
+    """Decline asks that nobody answered in time. Does not release the edit lock."""
+    moment = now or _utcnow()
+    cutoff = moment - LOCK_RELEASE_REQUEST_TTL
+    pending = db.scalars(
+        select(FileEditLockRequest).where(FileEditLockRequest.status == "pending")
+    ).all()
+    due = [row for row in pending if _as_utc(row.created_at) <= cutoff]
+    for row in due:
+        row.status = "expired"
+        row.resolved_at = moment
+        db.add(row)
+    if due:
+        db.commit()
+
+
 def approve_pending_lock_requests(
     db: Session,
     *,
-    file_id: uuid.UUID,
-    holder_user_id: uuid.UUID,
+    file_id: uuid.UUID | None = None,
+    holder_user_id: uuid.UUID | None = None,
+    session_ids: list[uuid.UUID] | None = None,
     now: datetime | None = None,
 ) -> None:
-    """Mark this holder's open requests approved. Caller commits."""
+    """Mark open requests approved. Caller commits.
+
+    ``session_ids`` settles requests for sessions that just ended, and leaves a
+    request on any session that is still open. The file and holder pair is the
+    close and discard path, which releases that holder's sessions on the file.
+    """
+    if session_ids is not None and not session_ids:
+        return
+    if session_ids is None and (file_id is None or holder_user_id is None):
+        raise ValueError("approve_pending_lock_requests needs sessions or a file and holder")
     moment = now or _utcnow()
-    rows = db.scalars(
-        select(FileEditLockRequest).where(
+    query = select(FileEditLockRequest).where(FileEditLockRequest.status == "pending")
+    if session_ids is not None:
+        query = query.where(FileEditLockRequest.session_id.in_(session_ids))
+    else:
+        query = query.where(
             FileEditLockRequest.file_id == file_id,
             FileEditLockRequest.holder_user_id == holder_user_id,
-            FileEditLockRequest.status == "pending",
         )
-    ).all()
+    rows = db.scalars(query).all()
     for row in rows:
         row.status = "approved"
         row.resolved_at = moment
@@ -125,6 +163,7 @@ def withdraw_lock_release(db: Session, case_id: uuid.UUID, file_id: uuid.UUID, r
 
 
 def list_lock_requests_for_user(db: Session, user: User) -> dict:
+    expire_unanswered_lock_requests(db)
     incoming = db.scalars(
         select(FileEditLockRequest)
         .where(FileEditLockRequest.holder_user_id == user.id, FileEditLockRequest.status == "pending")
@@ -134,14 +173,22 @@ def list_lock_requests_for_user(db: Session, user: User) -> dict:
         select(FileEditLockRequest)
         .where(
             FileEditLockRequest.requester_user_id == user.id,
-            FileEditLockRequest.status.in_(("pending", "approved", "declined")),
+            FileEditLockRequest.status.in_(("pending", "approved", "declined", "expired")),
             FileEditLockRequest.requester_seen_at.is_(None),
         )
         .order_by(FileEditLockRequest.created_at.asc())
     ).all()
+    held_expired = db.scalars(
+        select(FileEditLockRequest)
+        .where(FileEditLockRequest.holder_user_id == user.id, FileEditLockRequest.status == "expired")
+        .order_by(FileEditLockRequest.resolved_at.desc())
+    ).all()
+    recent_hold = _utcnow() - timedelta(hours=24)
+    held_expired = [row for row in held_expired if row.resolved_at is not None and _as_utc(row.resolved_at) >= recent_hold]
     return {
         "incoming": [request_out(db, row) for row in incoming],
         "outgoing": [request_out(db, row) for row in outgoing],
+        "expired": [request_out(db, row) for row in held_expired],
     }
 
 
@@ -152,6 +199,8 @@ def respond_to_lock_request(db: Session, request_id: uuid.UUID, user: User, deci
     require_case_access(row.case_id, user, db)
     if row.holder_user_id != user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the lock holder can answer this request")
+    expire_unanswered_lock_requests(db)
+    db.refresh(row)
     if row.status != "pending":
         return request_out(db, row)
     if decision == "decline":

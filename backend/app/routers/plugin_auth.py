@@ -3,14 +3,27 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.client_ip import client_ip_from_request
 from app.db import get_db
 from app.deps import _jwt_raw_from_request, get_current_user
-from app.mail_plugin_auth_service import create_plugin_auth_code, exchange_plugin_auth_code
+from app.mail_plugin_auth_service import (
+    claim_plugin_handoff,
+    create_plugin_auth_code,
+    exchange_plugin_auth_code,
+    register_plugin_handoff,
+)
 from app.models import User
-from app.schemas import PluginAuthorizeIn, PluginAuthorizeOut, PluginTokenIn, TokenResponse
+from app.schemas import (
+    PluginAuthorizeIn,
+    PluginAuthorizeOut,
+    PluginHandoffClaimOut,
+    PluginHandoffIn,
+    PluginTokenIn,
+    TokenResponse,
+)
 from app.master_admin import MASTER_RECOVERY_ROLE
 from app.security import decode_access_token
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -69,6 +82,32 @@ def authorize_plugin(
     )
     db.commit()
     return PluginAuthorizeOut(code=code)
+
+
+@router.post("/handoff", status_code=status.HTTP_204_NO_CONTENT)
+def register_plugin_handoff_route(
+    payload: PluginHandoffIn,
+    db: Session = Depends(get_db),
+) -> Response:
+    register_plugin_handoff(
+        db, client=payload.client, state=payload.state, poll_secret=payload.poll_secret,
+    )
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/handoff/claim", response_model=PluginHandoffClaimOut)
+def claim_plugin_handoff_route(
+    payload: PluginHandoffIn,
+    db: Session = Depends(get_db),
+) -> PluginHandoffClaimOut:
+    token = claim_plugin_handoff(
+        db, client=payload.client, state=payload.state, poll_secret=payload.poll_secret,
+    )
+    db.commit()
+    if not token:
+        return PluginHandoffClaimOut(ready=False)
+    return PluginHandoffClaimOut(ready=True, access_token=token, token_type="bearer")
 
 
 @router.post("/token", response_model=TokenResponse)

@@ -33,6 +33,12 @@ export type UserPublic = {
   signature_scale?: number
   /** From GET /auth/me - firm-wide Accounts desk (admin or cashier approve permissions). */
   accounts_workspace_access?: boolean
+  /** From GET /auth/me - Reports menu. False when the user's category lacks Run reports. */
+  reports_access?: boolean
+  /** From GET /auth/me - Fee earner permission, including effective administrators. */
+  can_configure_team?: boolean
+  /** How this person wants staff alerts: e-mail, in the app, or both. */
+  notification_channel?: 'email' | 'in_app' | 'both'
   /**
    * From GET /auth/me - false when org mandates a second factor but this JWT did not verify one at sign-in
    * (e.g. password-only session). Omitted on older APIs (treat as unrestricted).
@@ -89,6 +95,9 @@ export type UserUiPreferencesOut = {
   portal_summary_filter_kinds: string[]
   portal_summary_filter_sender_user_ids: string[]
   portal_summary_filter_fee_earner_user_ids: string[]
+  cases_matter_scope: 'mine' | 'all'
+  quotes_matter_scope: 'mine' | 'all'
+  portal_matter_scope: 'mine' | 'all'
   tasks_menu_search: string
   tasks_menu_filter_matter_type: string
   contacts_search: string
@@ -151,6 +160,7 @@ export type UserPermissionCategoryOut = {
   perm_post_anticipated: boolean
   perm_approve_payments: boolean
   perm_approve_invoices: boolean
+  perm_reports: boolean
   perm_admin: boolean
   created_at: string
   updated_at: string
@@ -169,6 +179,12 @@ export type LedgerPermissionsOut = {
 export function userCanAccessAccountsWorkspace(me: UserPublic | null | undefined): boolean {
   if (userCanAccessAdminConsole(me)) return true
   return Boolean(me?.accounts_workspace_access)
+}
+
+/** Reports stays available until a permission category explicitly withholds it. */
+export function userCanRunReports(me: UserPublic | null | undefined): boolean {
+  if (!me) return false
+  return me.reports_access !== false
 }
 
 /** Cashiers (accounts desk, not admin) land on Accounts instead of the main menu by default. */

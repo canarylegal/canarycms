@@ -31,6 +31,7 @@ class BuiltinCategorySpec:
     perm_post_anticipated: bool
     perm_approve_payments: bool
     perm_approve_invoices: bool
+    perm_reports: bool
     perm_admin: bool
 
 
@@ -44,6 +45,7 @@ BUILTIN_CATEGORY_SPECS: tuple[BuiltinCategorySpec, ...] = (
         perm_post_anticipated=True,
         perm_approve_payments=False,
         perm_approve_invoices=False,
+        perm_reports=True,
         perm_admin=False,
     ),
     BuiltinCategorySpec(
@@ -55,6 +57,7 @@ BUILTIN_CATEGORY_SPECS: tuple[BuiltinCategorySpec, ...] = (
         perm_post_anticipated=False,
         perm_approve_payments=True,
         perm_approve_invoices=True,
+        perm_reports=True,
         perm_admin=False,
     ),
 )
@@ -81,6 +84,7 @@ def _insert_spec(db: Session, spec: BuiltinCategorySpec, *, now: datetime) -> No
             perm_post_anticipated=spec.perm_post_anticipated,
             perm_approve_payments=spec.perm_approve_payments,
             perm_approve_invoices=spec.perm_approve_invoices,
+            perm_reports=spec.perm_reports,
             perm_admin=spec.perm_admin,
             created_at=now,
             updated_at=now,

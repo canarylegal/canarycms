@@ -14,6 +14,7 @@ from app.permission_checks import (
     assert_may_be_fee_earner,
     assert_may_post_ledger,
     user_may_access_accounts_workspace,
+    user_may_run_reports,
     user_may_be_fee_earner,
     user_may_post_client,
     user_may_post_office,
@@ -99,6 +100,19 @@ def test_cashier_may_access_accounts_workspace() -> None:
     db = MagicMock()
     db.get.return_value = cat
     assert user_may_access_accounts_workspace(user, db) is True
+
+
+def test_reports_follow_the_category_flag() -> None:
+    cat_id = uuid.uuid4()
+    user = User(id=uuid.uuid4(), role=UserRole.user, permission_category_id=cat_id)
+    db = MagicMock()
+    db.get.return_value = UserPermissionCategory(id=cat_id, name="Desk", perm_reports=False)
+    assert user_may_run_reports(user, db) is False
+    db.get.return_value = UserPermissionCategory(id=cat_id, name="Desk", perm_reports=True)
+    assert user_may_run_reports(user, db) is True
+    uncategorised = User(id=uuid.uuid4(), role=UserRole.user, permission_category_id=None)
+    db.get.return_value = None
+    assert user_may_run_reports(uncategorised, db) is True
 
 
 def test_fee_earner_without_approve_cannot_access_accounts_workspace() -> None:

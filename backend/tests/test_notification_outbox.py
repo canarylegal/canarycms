@@ -558,7 +558,7 @@ def test_signing_completion_queue_failure_rolls_back_artifacts(tmp_path, monkeyp
     from app.models import CanarySignRecipientStatus
     _recipient(db, req=req, status=CanarySignRecipientStatus.signed)
     db.commit()
-    monkeypatch.setattr(signing, "stamp_signed_pdf", lambda *a: b"signed")
+    monkeypatch.setattr(signing, "stamp_signed_pdf", lambda *a, **k: b"signed")
     monkeypatch.setattr(
         signing, "build_audit_certificate_pdf", lambda **kw: b"certificate"
     )

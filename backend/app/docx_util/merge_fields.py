@@ -86,6 +86,18 @@ PRECEDENT_CODES: dict[str, str] = {
     "[FIRM_POSTCODE]": "Firm postcode",
 }
 
+for _support_slot in range(1, 6):
+    PRECEDENT_CODES[f"[SUPPORT_{_support_slot}]"] = (
+        f"Support member {_support_slot} display name "
+        "(from the matter's support list, in the order they were added)"
+    )
+    PRECEDENT_CODES[f"[SUPPORT_{_support_slot}_JOB_TITLE]"] = (
+        f"Support member {_support_slot} job title"
+    )
+    PRECEDENT_CODES[f"[SUPPORT_{_support_slot}_INITIALS]"] = (
+        f"Support member {_support_slot} initials"
+    )
+
 for _slot_num, _slot_label in ((2, "2nd"), (3, "3rd"), (4, "4th")):
     for _base_key in _ADDITIONAL_CLIENT_NAME_CODES:
         _suff_key = _merge_key_with_suffix(_base_key, _slot_num)
@@ -502,6 +514,23 @@ def _empty_precedent_field_map() -> dict[str, str]:
     return {k: "" for k in PRECEDENT_CODES}
 
 
+def _fill_support_member_codes(out: dict[str, str], support_members: list[Any] | None) -> None:
+    """Slots 1–5 are the matter's support list, not the fee earner's saved team."""
+    members = list(support_members or [])[:5]
+    for index in range(1, 6):
+        person = members[index - 1] if index - 1 < len(members) else None
+        name = ""
+        job_title = ""
+        initials = ""
+        if person is not None:
+            name = _s_str(getattr(person, "display_name", None)) or _s_str(getattr(person, "email", None))
+            job_title = _s_str(getattr(person, "job_title", None))
+            initials = _s_str(getattr(person, "initials", None))
+        out[f"[SUPPORT_{index}]"] = name
+        out[f"[SUPPORT_{index}_JOB_TITLE]"] = job_title
+        out[f"[SUPPORT_{index}_INITIALS]"] = initials
+
+
 def _apply_lawyer_merge_slots(
     out: dict[str, str],
     lawyer_slots: list[tuple[Any, list[Any]] | None] | None,
@@ -673,6 +702,7 @@ def build_merge_fields(
     lawyer_slots: list[tuple[Any, list[Any]] | None] | None = None,
     compose_selected_contact: Any | None = None,
     firm: Any | None = None,
+    support_members: list[Any] | None = None,
 ) -> dict[str, str]:
     """Build precedent code→value dict.
 
@@ -731,6 +761,7 @@ def build_merge_fields(
     out["[SUPERVISOR]"] = supervisor_name
     out["[SUPERVISOR_JOB_TITLE]"] = supervisor_job_title
     out["[SUPERVISOR_INITIALS]"] = _s_str(supervisor_initials)
+    _fill_support_member_codes(out, support_members)
 
     if firm is not None:
         out["[FIRM_TRADING_NAME]"] = _s_str(getattr(firm, "trading_name", None))

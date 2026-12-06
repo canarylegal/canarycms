@@ -11,24 +11,21 @@ from app.download_headers import (
 )
 
 
-def test_attachment_headers_support_em_dash_filename() -> None:
-    headers = attachment_content_disposition_headers("Client account reconcile report - 2026-06.docx")
+def test_attachment_headers_replace_dashes_with_hyphens() -> None:
+    headers = attachment_content_disposition_headers("Client account reconcile report \u2014 2026\u201306.docx")
     response = StreamingResponse(BytesIO(b"x"), headers=headers)
     # Must not raise when Starlette encodes headers for ASGI.
     encoded = list(response.raw_headers)
     disp = next(v.decode("latin-1") for k, v in encoded if k.decode("latin-1").lower() == "content-disposition")
-    assert "filename=\"Client account reconcile report - 2026-06.docx\"" in disp
-    assert "filename*=UTF-8" in disp
+    assert disp == 'attachment; filename="Client account reconcile report - 2026-06.docx"'
 
 
-def test_inline_headers_support_em_dash_filename() -> None:
-    headers = content_disposition_headers("Agreement - to sign.pdf", disposition="inline")
+def test_inline_headers_replace_dashes_with_hyphens() -> None:
+    headers = content_disposition_headers("Agreement \u2014 to sign.pdf", disposition="inline")
     response = StreamingResponse(BytesIO(b"%PDF"), media_type="application/pdf", headers=headers)
     encoded = list(response.raw_headers)
     disp = next(v.decode("latin-1") for k, v in encoded if k.decode("latin-1").lower() == "content-disposition")
-    assert disp.startswith("inline;")
-    assert "filename=\"Agreement - to sign.pdf\"" in disp
-    assert "filename*=UTF-8" in disp
+    assert disp == 'inline; filename="Agreement - to sign.pdf"'
 
 import pytest
 from urllib.parse import unquote

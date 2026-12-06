@@ -9,6 +9,8 @@ export type CaseMatterHeroProps = {
   backNavLabel: string
   onBackToMainMenu?: () => void
   onEditMatterDetails: () => void
+  showNotifications?: boolean
+  onOpenNotifications?: () => void
 }
 
 export function CaseMatterHero({
@@ -18,6 +20,8 @@ export function CaseMatterHero({
   backNavLabel,
   onBackToMainMenu,
   onEditMatterDetails,
+  showNotifications = false,
+  onOpenNotifications,
 }: CaseMatterHeroProps) {
   return (
     <div className="caseMatterHero">
@@ -77,6 +81,17 @@ export function CaseMatterHero({
           <dt>Fee earner</dt>
           <dd>{users.find((u) => u.id === caseDetail.fee_earner_user_id)?.display_name ?? '-'}</dd>
         </div>
+        {(caseDetail.support_user_ids ?? []).length > 0 ? (
+          <div className="caseDetailRow">
+            <dt>Support</dt>
+            <dd>
+              {(caseDetail.support_user_ids ?? [])
+                .map((id) => users.find((user) => user.id === id)?.display_name)
+                .filter(Boolean)
+                .join(', ') || '-'}
+            </dd>
+          </div>
+        ) : null}
         {caseDetail.source_name ? (
           <div className="caseDetailRow">
             <dt>Source</dt>
@@ -102,6 +117,11 @@ export function CaseMatterHero({
       >
         Matter details
       </button>
+      {showNotifications && onOpenNotifications ? (
+        <button type="button" className="btn caseMatterHeroEdit" disabled={busy} onClick={onOpenNotifications}>
+          Notifications
+        </button>
+      ) : null}
     </div>
   )
 }

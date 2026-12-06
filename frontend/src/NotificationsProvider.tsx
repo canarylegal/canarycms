@@ -8,18 +8,34 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { apiFetch } from './api'
 
 export type AppNotification = {
   id: string
   message: string
   createdAt: string
   read: boolean
+  /** Short heading, such as the filename on a lock-release request. */
+  title?: string
+  /** Pending document lock-release request this note can still answer. */
+  lockRequestId?: string
+  /** Delivered from the server. Local notes, such as lock requests, have no source. */
+  source?: 'server'
 }
 
 type NotificationsContextValue = {
   notifications: AppNotification[]
   unreadCount: number
-  push: (message: string) => void
+  /** Increments when a new notification arrives during this session. */
+  arrival: number
+  /** Increments when a lock-release request arrives. That always opens the panel. */
+  lockAttention: number
+  /** When on, a new notification opens the bottom-right panel. */
+  autoDisplay: boolean
+  setAutoDisplay: (value: boolean) => void
+  push: (message: string, options?: { lockRequestId?: string; title?: string }) => void
+  /** Replace a lock-release note once the holder has answered it. */
+  settleLockRequest: (requestId: string, message: string) => void
   markAllRead: () => void
   markRead: (id: string) => void
   clearAll: () => void
@@ -30,7 +46,22 @@ type NotificationsScopeValue = {
 }
 
 const LEGACY_STORAGE_KEY = 'canary-app-notifications'
+const AUTO_DISPLAY_KEY = 'canary-notify-auto-display'
 const MAX_ITEMS = 50
+
+function autoDisplayStorageKey(userId: string | null | undefined): string {
+  return userId ? `${AUTO_DISPLAY_KEY}.${userId}` : AUTO_DISPLAY_KEY
+}
+
+function readAutoDisplay(userId: string | null | undefined): boolean {
+  try {
+    const raw = localStorage.getItem(autoDisplayStorageKey(userId))
+    if (raw === '0') return false
+    return true
+  } catch {
+    return true
+  }
+}
 
 const NotificationsContext = createContext<NotificationsContextValue | null>(null)
 const NotificationsScopeContext = createContext<NotificationsScopeValue | null>(null)
@@ -65,7 +96,11 @@ function loadStored(userId: string | null | undefined): AppNotification[] {
           typeof (n as AppNotification).message === 'string' &&
           typeof (n as AppNotification).createdAt === 'string',
       )
-      .map((n) => ({ ...n, read: Boolean(n.read) }))
+      .map((n) => ({
+        ...n,
+        read: Boolean(n.read),
+        title: typeof n.title === 'string' && n.title.trim() ? n.title.trim() : undefined,
+      }))
       .slice(0, MAX_ITEMS)
   } catch {
     return []
@@ -102,7 +137,8 @@ function persist(userId: string | null | undefined, items: AppNotification[]) {
   const key = notificationsStorageKey(userId)
   if (!key) return
   try {
-    localStorage.setItem(key, JSON.stringify(items.slice(0, MAX_ITEMS)))
+    const local = items.filter((item) => item.source !== 'server')
+    localStorage.setItem(key, JSON.stringify(local.slice(0, MAX_ITEMS)))
   } catch {
     // ignore quota / private mode
   }
@@ -147,6 +183,24 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     }
     return []
   })
+  const [arrival, setArrival] = useState(0)
+  const [lockAttention, setLockAttention] = useState(0)
+  const arrivedRef = useRef(false)
+  const lockAskRef = useRef(false)
+  const [autoDisplay, setAutoDisplayState] = useState(true)
+
+  useEffect(() => {
+    setAutoDisplayState(readAutoDisplay(userId))
+  }, [userId])
+
+  const setAutoDisplay = useCallback((value: boolean) => {
+    setAutoDisplayState(value)
+    try {
+      localStorage.setItem(autoDisplayStorageKey(userId), value ? '1' : '0')
+    } catch {
+      // ignore quota / private mode
+    }
+  }, [userId])
 
   useEffect(() => {
     if (userIdRef.current === userId) return
@@ -177,40 +231,145 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     persist(userId, notifications)
   }, [userId, notifications])
 
-  const push = useCallback((message: string) => {
+  useEffect(() => {
+    if (!userId) return
+    let cancelled = false
+    const seen = new Set<string>()
+    let seeded = false
+    async function pull() {
+      try {
+        const rows = await apiFetch<
+          { id: string; title: string; message: string; created_at: string; read: boolean }[]
+        >('/users/me/app-notifications')
+        if (cancelled) return
+        let arrived = false
+        const serverItems: AppNotification[] = rows.map((row) => {
+          if (!seen.has(row.id) && seeded && !row.read) arrived = true
+          seen.add(row.id)
+          return {
+            id: row.id,
+            title: row.title,
+            message: row.message,
+            createdAt: row.created_at,
+            read: row.read,
+            source: 'server',
+          }
+        })
+        seeded = true
+        if (arrived) arrivedRef.current = true
+        setNotifications((prev) => {
+          const local = prev.filter((item) => item.source !== 'server')
+          return [...serverItems, ...local].slice(0, MAX_ITEMS)
+        })
+      } catch {
+        // The session may be signed out, or in-app alerts are not available yet.
+      }
+    }
+    void pull()
+    const timer = window.setInterval(() => void pull(), 20_000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [userId])
+
+  const push = useCallback((message: string, options?: { lockRequestId?: string; title?: string }) => {
     const text = String(message || '').trim()
     if (!text) return
+    const lockRequestId = options?.lockRequestId
+    const title = options?.title?.trim() || undefined
     setNotifications((prev) => {
+      if (lockRequestId && prev.some((n) => n.lockRequestId === lockRequestId)) return prev
+      if (lockRequestId) {
+        const sameText = prev.findIndex((n) => !n.lockRequestId && n.message === text)
+        if (sameText >= 0) {
+          const next = prev.slice()
+          next[sameText] = { ...next[sameText], lockRequestId, title: title ?? next[sameText].title, read: false }
+          arrivedRef.current = true
+          lockAskRef.current = true
+          return next
+        }
+      }
+      arrivedRef.current = true
+      lockAskRef.current = Boolean(lockRequestId)
       const next: AppNotification = {
         id: newId(),
         message: text,
+        title,
         createdAt: new Date().toISOString(),
         read: false,
+        lockRequestId,
       }
       return [next, ...prev].slice(0, MAX_ITEMS)
     })
   }, [])
 
+  useEffect(() => {
+    if (!arrivedRef.current && !lockAskRef.current) return
+    const arrived = arrivedRef.current
+    const lockAsk = lockAskRef.current
+    arrivedRef.current = false
+    lockAskRef.current = false
+    if (arrived) setArrival((n) => n + 1)
+    if (lockAsk) setLockAttention((n) => n + 1)
+  }, [notifications])
+
+  const settleLockRequest = useCallback((requestId: string, message: string) => {
+    const text = message.trim()
+    if (!requestId || !text) return
+    setNotifications((prev) =>
+      prev.map((n) =>
+        n.lockRequestId === requestId ? { ...n, message: text, title: undefined, lockRequestId: undefined, read: true } : n,
+      ),
+    )
+  }, [])
+
   const markAllRead = useCallback(() => {
     setNotifications((prev) => {
+      if (prev.some((n) => n.source === 'server' && !n.read)) {
+        void apiFetch('/users/me/app-notifications/read', { method: 'POST', json: { ids: null } }).catch(() => undefined)
+      }
       if (!prev.some((n) => !n.read)) return prev
       return prev.map((n) => (n.read ? n : { ...n, read: true }))
     })
   }, [])
 
   const markRead = useCallback((id: string) => {
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)))
+    setNotifications((prev) => {
+      const item = prev.find((n) => n.id === id)
+      if (item?.source === 'server' && !item.read) {
+        void apiFetch('/users/me/app-notifications/read', { method: 'POST', json: { ids: [id] } }).catch(() => undefined)
+      }
+      return prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+    })
   }, [])
 
   const clearAll = useCallback(() => {
-    setNotifications([])
+    setNotifications((prev) => {
+      if (prev.some((n) => n.source === 'server')) {
+        void apiFetch('/users/me/app-notifications/dismiss', { method: 'POST', json: { ids: null } }).catch(() => undefined)
+      }
+      return []
+    })
   }, [])
 
   const unreadCount = useMemo(() => notifications.reduce((n, item) => n + (item.read ? 0 : 1), 0), [notifications])
 
   const value = useMemo(
-    () => ({ notifications, unreadCount, push, markAllRead, markRead, clearAll }),
-    [notifications, unreadCount, push, markAllRead, markRead, clearAll],
+    () => ({
+      notifications,
+      unreadCount,
+      arrival,
+      lockAttention,
+      autoDisplay,
+      setAutoDisplay,
+      push,
+      settleLockRequest,
+      markAllRead,
+      markRead,
+      clearAll,
+    }),
+    [notifications, unreadCount, arrival, lockAttention, autoDisplay, setAutoDisplay, push, settleLockRequest, markAllRead, markRead, clearAll],
   )
 
   const scope = useMemo(() => ({ setUserId }), [])

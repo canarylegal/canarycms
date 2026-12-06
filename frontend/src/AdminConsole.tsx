@@ -10,8 +10,6 @@ import { AdminFirmDetails } from './AdminFirmDetails'
 import { AdminMatterContacts } from './AdminMatterContacts'
 import { AdminMatters } from './AdminMatters'
 import { AdminPrecedents } from './AdminPrecedents'
-import { AdminSubMenus } from './AdminSubMenus'
-import { AdminTasks } from './AdminTasks'
 import { AdminUsers } from './AdminUsers'
 
 export { AdminUsers } from './AdminUsers'
@@ -27,8 +25,6 @@ export function AdminConsole({ token, refreshMe }: { token: string; refreshMe: (
     | 'integrations'
     | 'portalForms'
     | 'deploy'
-    | 'submenus'
-    | 'tasks'
     | 'contacts'
     | 'precedents'
     | 'audit'
@@ -51,20 +47,16 @@ export function AdminConsole({ token, refreshMe }: { token: string; refreshMe: (
         : activeTab === 'users'
           ? 'User accounts and permission categories.'
           : activeTab === 'matters'
-            ? 'Matter types and defaults.'
+            ? 'Matter types, default menus, and Calendar, Finance, and task templates.'
             : activeTab === 'billing'
               ? 'Billing configuration.'
               : activeTab === 'banks'
                 ? 'Client and office bank accounts for ledger posting and reconciliation.'
-                : activeTab === 'submenus'
-                  ? 'Case sub-menu configuration.'
-                  : activeTab === 'tasks'
-                    ? 'Task templates and defaults.'
-                    : activeTab === 'contacts'
-                      ? 'Matter contact types.'
-                      : activeTab === 'precedents'
-                        ? 'Precedent library.'
-                        : ''
+                : activeTab === 'contacts'
+                    ? 'Matter contact types.'
+                    : activeTab === 'precedents'
+                      ? 'Precedent library.'
+                      : ''
   return (
     <div
       className="mainMenuShell mainMenuShell--surface"
@@ -103,12 +95,6 @@ export function AdminConsole({ token, refreshMe }: { token: string; refreshMe: (
           <button type="button" role="tab" aria-selected={activeTab === 'deploy'} className={`adminTab${activeTab === 'deploy' ? ' is-active' : ''}`} onClick={() => setTab('deploy')}>
             Deploy
           </button>
-          <button type="button" role="tab" aria-selected={activeTab === 'submenus'} className={`adminTab${activeTab === 'submenus' ? ' is-active' : ''}`} onClick={() => setTab('submenus')}>
-            Sub-Menus
-          </button>
-          <button type="button" role="tab" aria-selected={activeTab === 'tasks'} className={`adminTab${activeTab === 'tasks' ? ' is-active' : ''}`} onClick={() => setTab('tasks')}>
-            Tasks
-          </button>
           <button type="button" role="tab" aria-selected={activeTab === 'contacts'} className={`adminTab${activeTab === 'contacts' ? ' is-active' : ''}`} onClick={() => setTab('contacts')}>
             Contacts
           </button>
@@ -139,10 +125,6 @@ export function AdminConsole({ token, refreshMe }: { token: string; refreshMe: (
           <AdminPortalForms token={token} />
         ) : activeTab === 'deploy' ? (
           <AdminDeploy token={token} />
-        ) : activeTab === 'submenus' ? (
-          <AdminSubMenus token={token} />
-        ) : activeTab === 'tasks' ? (
-          <AdminTasks token={token} />
         ) : activeTab === 'contacts' ? (
           <AdminMatterContacts token={token} />
         ) : activeTab === 'precedents' ? (

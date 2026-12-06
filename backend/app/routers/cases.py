@@ -138,6 +138,7 @@ def _case_dict(
     head_name: str | None,
     matter_menus: list[dict] | None = None,
     source_name: str | None = None,
+    support_user_ids: list | None = None,
 ) -> dict:
     return {
         "id": case.id,
@@ -158,6 +159,7 @@ def _case_dict(
         "is_locked": case.is_locked,
         "lock_mode": case.lock_mode,
         "portal_enabled": case.portal_enabled,
+        "support_user_ids": support_user_ids or [],
         "created_at": case.created_at,
         "updated_at": case.updated_at,
     }
@@ -197,7 +199,10 @@ def _case_out(case: Case, db: Session) -> CaseOut:
     if case.source_id:
         src = db.get(CaseSource, case.source_id)
         source_name = src.name if src else None
-    return CaseOut.model_validate(_case_dict(case, sub_name, head_name, menus, source_name))
+    from app.matter_support import support_ids_by_case
+
+    support_ids = support_ids_by_case(db, [case.id]).get(case.id, [])
+    return CaseOut.model_validate(_case_dict(case, sub_name, head_name, menus, source_name, support_ids))
 
 
 @router.post("", response_model=CaseOut, status_code=status.HTTP_201_CREATED)
@@ -304,6 +309,9 @@ def _stage_case_creation(payload: CaseCreate, user: User, db: Session) -> CaseOu
     from app.firm_module_runtime import process_matter_created
 
     process_matter_created(db, case_id=case.id, actor_user_id=user.id)
+    from app.matter_support import apply_case_support_on_create
+
+    apply_case_support_on_create(db, case, payload.support_user_ids)
     db.flush()
     db.refresh(case)
     return _case_out(case, db)
@@ -368,6 +376,9 @@ def _cases_to_out_list(cases: list[Case], db: Session) -> list[CaseOut]:
     if source_ids:
         src_rows = db.execute(select(CaseSource).where(CaseSource.id.in_(source_ids))).scalars().all()
         source_map = {s.id: s.name for s in src_rows}
+    from app.matter_support import support_ids_by_case
+
+    support_map = support_ids_by_case(db, [c.id for c in cases])
     result: list[CaseOut] = []
     for c in cases:
         sub_name = None
@@ -385,7 +396,9 @@ def _cases_to_out_list(cases: list[Case], db: Session) -> list[CaseOut]:
             sub_name = c.matter_sub_type_name
         menus = menu_map.get(c.matter_sub_type_id, []) if c.matter_sub_type_id else []
         src_name = source_map.get(c.source_id) if c.source_id else None
-        result.append(CaseOut.model_validate(_case_dict(c, sub_name, head_name, menus, src_name)))
+        result.append(
+            CaseOut.model_validate(_case_dict(c, sub_name, head_name, menus, src_name, support_map.get(c.id, [])))
+        )
     return result
 
 
@@ -426,12 +439,14 @@ def list_matter_menu(
     direction: Literal['asc', 'desc'] = 'desc',
     matter_type: list[str] = Query(default=[]), fee_earner: list[uuid.UUID] = Query(default=[]),
     status: list[CaseStatus] = Query(default=[]),
+    scope: Literal['mine', 'all'] = Query(default='all'),
     cursor: str | None = Query(default=None, max_length=8192),
     limit: int = Query(default=100, ge=1, le=100),
 ):
     from app.matter_menu import menu_page
     rows, next_cursor = menu_page(db, q=q, menu=menu, sort=sort, direction=direction,
-        matter_types=matter_type, fee_earners=fee_earner, statuses=status, cursor=cursor, limit=limit)
+        matter_types=matter_type, fee_earners=fee_earner, statuses=status,
+        scope_user_id=user.id if scope == 'mine' else None, cursor=cursor, limit=limit)
     return {'items': _cases_to_out_list(rows, db), 'next_cursor': next_cursor}
 
 
@@ -488,6 +503,7 @@ def update_case(
     case = require_case_access(case_id, user, db)
 
     data = payload.model_dump(exclude_unset=True)
+    support_ids = data.pop("support_user_ids", _MISSING)
     # Map API field to DB field
     if "matter_description" in data:
         data["title"] = data.pop("matter_description")
@@ -630,6 +646,29 @@ def update_case(
 
     for key, value in data.items():
         setattr(case, key, value)
+    from app.matter_support import (
+        drop_fee_earner_from_support,
+        include_support_on_whitelist,
+        replace_case_support,
+        support_ids_by_case,
+    )
+
+    previous_support = support_ids_by_case(db, [case.id]).get(case.id, []) if support_ids is not _MISSING else []
+    if support_ids is not _MISSING:
+        replace_case_support(db, case, list(support_ids or []), strict=True)
+    elif "fee_earner_user_id" in data:
+        drop_fee_earner_from_support(db, case)
+    switched_to_whitelist = (
+        "lock_mode" in data
+        and case.lock_mode == CaseLockMode.allow_list
+        and old_lock_mode != CaseLockMode.allow_list
+    )
+    if case.lock_mode == CaseLockMode.allow_list and (switched_to_whitelist or support_ids is not _MISSING):
+        current_support = support_ids_by_case(db, [case.id]).get(case.id, [])
+        to_include = current_support if switched_to_whitelist else [
+            user_id for user_id in current_support if user_id not in previous_support
+        ]
+        include_support_on_whitelist(db, case, to_include, actor_user_id=user.id)
     case.updated_at = datetime.utcnow()
 
     db.add(case)

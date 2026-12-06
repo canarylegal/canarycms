@@ -66,6 +66,15 @@ def raise_if_files_checked_out(db: Session, file_ids: list[uuid.UUID], *, action
     )
 
 
+def _approve_requests_for_released_sessions(db: Session, sessions: list[FileEditSession], now: datetime) -> None:
+    """Settle lock requests for sessions that just ended. Does not commit."""
+    if not sessions:
+        return
+    from app.file_edit_lock_service import approve_pending_lock_requests
+
+    approve_pending_lock_requests(db, session_ids=[sess.id for sess in sessions], now=now)
+
+
 def release_edit_sessions_for_user(
     db: Session,
     user_id: uuid.UUID,
@@ -86,6 +95,7 @@ def release_edit_sessions_for_user(
     for sess in rows:
         sess.released_at = now
         db.add(sess)
+    _approve_requests_for_released_sessions(db, rows, now)
     # CL-18 / CL-07: do not leave force-save pending after revoke (callback must not persist).
     for fid in sorted(file_ids):
         frow = db.execute(select(DbFile).where(DbFile.id == fid).with_for_update()
@@ -186,6 +196,7 @@ def require_user_active_edit_session(db: Session, file_id: uuid.UUID, user: User
     if session_owner_still_authorized(db, sess) is None:
         sess.released_at = now
         db.add(sess)
+        _approve_requests_for_released_sessions(db, [sess], now)
         db.commit()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_EDIT_SESSION_REQUIRED_DETAIL)
     return sess
@@ -275,6 +286,7 @@ def acquire_file_edit_session(
     if len(mine) == 1:
         sess = mine[0]
         if stale:
+            _approve_requests_for_released_sessions(db, stale, now)
             db.commit()
         db.refresh(sess)
         return sess, row
@@ -282,6 +294,7 @@ def acquire_file_edit_session(
     for s in mine:
         s.released_at = now
         db.add(s)
+    _approve_requests_for_released_sessions(db, [*stale, *mine], now)
 
     hours = webdav_session_hours()
     expires = now + timedelta(hours=hours)

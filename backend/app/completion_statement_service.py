@@ -23,6 +23,7 @@ from app.docx_util import (
 from app.finance_service import get_finance
 from app.global_precedent_loader import load_global_precedent_docx_bytes
 from app.matter_contact_constants import CLIENT_SLUG, normalize_matter_contact_type_slug
+from app.matter_support import case_support_users
 from app.models import Case, CaseContact, FirmSettings, User
 from app.precedent_constants import COMPLETION_STATEMENT_PRECEDENT_REFERENCE
 
@@ -72,6 +73,7 @@ def build_completion_statement_docx_bytes(case: Case, db: Session) -> bytes:
             firm=firm,
             merge_all_clients=True,
             ordered_client_contacts=oc,
+            support_members=case_support_users(db, case.id),
         )
         fields.update(property_merge_fields(db, case.id))
         # Fallbacks when the matter has no linked Client contact row yet.

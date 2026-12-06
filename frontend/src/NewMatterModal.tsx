@@ -12,6 +12,7 @@ import { fetchContactSearch } from './apiSearch'
 import { CASE_SOURCE_CUSTOM, resolveCaseSourcePayload, useCaseSources } from './CaseSourceField'
 import { PropertyDetailsForm } from './case/PropertyDetailsForm'
 import { blankPropertyPayload, buildNewMatterDescription, subTypeHasPropertyMenu } from './case/propertyMatterHelpers'
+import { AddSupportField } from './MatterSupport'
 import { requestKey } from './requestKey'
 import { useDebouncedValue } from './useDebouncedValue'
 import type { CaseOut, CasePropertyPayload, ContactOut, MatterHeadTypeOut, UserSummary } from './types'
@@ -27,6 +28,7 @@ type CreationRequest = {
   status: MatterStatus
   matter_sub_type_id: string
   fee_earner_user_id: string
+  support_user_ids: string[]
   portal_enabled: boolean
   source_id?: string
   source_name?: string
@@ -156,6 +158,9 @@ export function NewMatterModal({
   const [contactEmailError, setContactEmailError] = useState<string | null>(null)
   const [contactMatchResult, setContactMatchResult] = useState<{ key: string; rows: ContactOut[] } | null>(null)
   const [users, setUsers] = useState<UserSummary[]>([])
+  const [staff, setStaff] = useState<UserSummary[]>([])
+  const [supportIds, setSupportIds] = useState<string[]>(restored?.request.support_user_ids ?? [])
+  const restoredTeam = useRef(Boolean(restored?.request.support_user_ids))
   const [matterTypes, setMatterTypes] = useState<MatterHeadTypeOut[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -218,7 +223,9 @@ export function NewMatterModal({
     let active = true
     void apiFetch<UserSummary[]>('/users', { token }).then((data) => {
       if (!active) return
-      const earners = data.filter((user) => user.is_active && user.can_be_fee_earner !== false)
+      const people = data.filter((user) => user.is_active)
+      setStaff(people)
+      const earners = people.filter((user) => user.can_be_fee_earner !== false)
       setUsers(earners)
       setFeeEarner((previous) => {
         if (restored || earners.some((user) => user.id === previous)) return previous
@@ -233,6 +240,27 @@ export function NewMatterModal({
     }).catch(() => {})
     return () => { active = false }
   }, [token, currentUserId, restored])
+
+  useEffect(() => {
+    if (!token) return
+    if (!feeEarner) {
+      setSupportIds([])
+      return
+    }
+    if (restoredTeam.current) {
+      restoredTeam.current = false
+      return
+    }
+    let active = true
+    void apiFetch<{ user_ids: string[] }>(`/users/${feeEarner}/team`, { token })
+      .then((team) => {
+        if (active) setSupportIds(team.user_ids.filter((id) => id !== feeEarner))
+      })
+      .catch(() => {
+        if (active) setSupportIds([])
+      })
+    return () => { active = false }
+  }, [feeEarner, token])
 
   useEffect(() => {
     if (scrollBody.current) scrollBody.current.scrollTop = 0
@@ -346,6 +374,7 @@ export function NewMatterModal({
         status,
         matter_sub_type_id: subId,
         fee_earner_user_id: feeEarner,
+        support_user_ids: supportIds.filter((id) => id !== feeEarner),
         portal_enabled: portalOn,
         ...resolveCaseSourcePayload(sources, sourceId, sourceId === CASE_SOURCE_CUSTOM ? customSource : ''),
         clients: clients.map((client) => 'contact_id' in client
@@ -475,6 +504,13 @@ export function NewMatterModal({
                   {users.map((user) => <option key={user.id} value={user.id}>{user.display_name} ({user.email})</option>)}
                 </select>
               </label>
+              <AddSupportField
+                staff={staff}
+                feeEarnerId={feeEarner}
+                selected={supportIds}
+                onChange={setSupportIds}
+                disabled={busy}
+              />
               <fieldset className="newMatterStatus"><legend>Status</legend>
                 <label><input type="radio" name="new-matter-status" checked={status === 'open'} onChange={() => setStatus('open')} /> Active</label>
                 <label><input type="radio" name="new-matter-status" checked={status === 'quote'} onChange={() => setStatus('quote')} /> Quote</label>
@@ -606,6 +642,7 @@ export function NewMatterModal({
                 <dl>
                   <dt>Matter type</dt><dd>{[head?.name, sub?.name].filter(Boolean).join(' · ') || '-'}</dd>
                   <dt>Fee earner</dt><dd>{users.find((user) => user.id === feeEarner)?.display_name ?? '-'}</dd>
+                  <dt>Support</dt><dd>{supportIds.filter((id) => id !== feeEarner).map((id) => staff.find((user) => user.id === id)?.display_name).filter(Boolean).join(', ') || 'None'}</dd>
                   <dt>Source</dt><dd>{sourceId === CASE_SOURCE_CUSTOM ? customSource.trim() : sources.find((source) => source.id === sourceId)?.name ?? 'None'}</dd>
                   <dt>Status</dt><dd>{status === 'quote' ? 'Quote' : 'Active'}</dd>
                   <dt>Client portal</dt><dd>{portalOn ? 'On' : 'Off'}</dd>

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiFetch } from '../api'
 import { useDialogs } from '../DialogProvider'
-import { MainMenuFilterCheckboxDropdown } from '../MainMenuFilterCheckboxDropdown'
 import { SendPortalFormModal } from '../SendPortalFormModal'
 import { SendQuoteViaPortalModal } from '../SendQuoteViaPortalModal'
 import { SingleSelectDropdown } from '../SingleSelectDropdown'
@@ -10,19 +9,19 @@ import { CaseFileSelectDropdown } from './CaseFileSelectDropdown'
 import { DocMimeIcon } from './DocCells'
 import type {
   CasePortalActivityOut,
-  CasePortalNotificationSettingsOut,
   CasePortalPreviewContactOut,
   CasePortalPreviewOut,
-  CasePortalStaffUserOut,
   FileSummary,
   PortalFormSubmissionOut,
   QuotePortalDeliveryOut,
-  UserSummary,
 } from '../types'
+
+export type PortalHubSection = 'preview' | 'quotes' | 'forms' | 'signing' | 'activity'
 
 type Props = {
   token: string
   caseId: string
+  section?: PortalHubSection | null
   onFilesChanged?: () => void
 }
 
@@ -32,13 +31,6 @@ function formatWhen(iso: string): string {
   } catch {
     return iso
   }
-}
-
-function staffUserLabel(u: Pick<CasePortalStaffUserOut, 'display_name' | 'email'>): string {
-  const name = (u.display_name || '').trim()
-  const email = (u.email || '').trim()
-  if (name && email && name.toLowerCase() !== email.toLowerCase()) return `${name} (${email})`
-  return name || email || 'Unknown user'
 }
 
 function previewContactSummary(row: CasePortalPreviewContactOut): string {
@@ -63,16 +55,13 @@ function previewContactSummary(row: CasePortalPreviewContactOut): string {
   return parts.length > 0 ? ` · ${parts.join(' · ')}` : ''
 }
 
-export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
+export function CasePortalPanel({ token, caseId, section = null, onFilesChanged }: Props) {
+  const show = (key: PortalHubSection) => section == null || section === key
   const { askConfirm } = useDialogs()
   const [activity, setActivity] = useState<CasePortalActivityOut[]>([])
   const [previewContacts, setPreviewContacts] = useState<CasePortalPreviewContactOut[]>([])
   const [previewContactId, setPreviewContactId] = useState('')
   const [previewBusy, setPreviewBusy] = useState(false)
-  const [selectedStaff, setSelectedStaff] = useState<CasePortalStaffUserOut[]>([])
-  const [staffUsers, setStaffUsers] = useState<UserSummary[]>([])
-  const [staffUsersBusy, setStaffUsersBusy] = useState(false)
-  const [staffDropdownOpen, setStaffDropdownOpen] = useState(false)
   const [caseFiles, setCaseFiles] = useState<FileSummary[]>([])
   const [filesBusy, setFilesBusy] = useState(false)
   const [tagBusyFileId, setTagBusyFileId] = useState<string | null>(null)
@@ -82,7 +71,6 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
     folderPath: string
   } | null>(null)
   const [busy, setBusy] = useState(false)
-  const [saving, setSaving] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [previewContactOpen, setPreviewContactOpen] = useState(false)
@@ -105,23 +93,6 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
     if (typeof window === 'undefined') return '/portal'
     return `${window.location.origin}/portal`
   }, [])
-
-  const staffUserIds = useMemo(() => selectedStaff.map((u) => u.id), [selectedStaff])
-
-  const staffOptions = useMemo(() => {
-    const byId = new Map<string, { value: string; label: string }>()
-    for (const u of staffUsers) {
-      if (!u.is_active) continue
-      byId.set(u.id, { value: u.id, label: staffUserLabel(u) })
-    }
-    // Keep currently selected recipients visible even if inactive.
-    for (const u of selectedStaff) {
-      if (!byId.has(u.id)) {
-        byId.set(u.id, { value: u.id, label: staffUserLabel(u) })
-      }
-    }
-    return Array.from(byId.values()).sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }))
-  }, [staffUsers, selectedStaff])
 
   const quotableFiles = useMemo(
     () => caseFiles.filter((f) => f.mime_type !== 'application/x-directory' && f.category !== 'system' && f.oo_compose_pending !== true),
@@ -161,15 +132,11 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
 
   const load = useCallback(async () => {
     setErr(null)
-    const [activityRows, settings, previewRows, users] = await Promise.all([
+    const [activityRows, previewRows] = await Promise.all([
       apiFetch<CasePortalActivityOut[]>(`/cases/${caseId}/portal/activity`, { token }),
-      apiFetch<CasePortalNotificationSettingsOut>(`/cases/${caseId}/portal/notification-settings`, { token }),
       apiFetch<CasePortalPreviewContactOut[]>(`/cases/${caseId}/portal/preview-contacts`, { token }),
-      apiFetch<UserSummary[]>('/users', { token }).catch(() => [] as UserSummary[]),
     ])
     setActivity(activityRows)
-    setSelectedStaff(settings.staff_users ?? [])
-    setStaffUsers(Array.isArray(users) ? users : [])
     setPreviewContacts(previewRows)
     await loadFormSubmissions()
     setPreviewContactId((current) => {
@@ -271,32 +238,15 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
   useEffect(() => {
     void (async () => {
       setBusy(true)
-      setStaffUsersBusy(true)
       try {
         await load()
       } catch (e: unknown) {
         setErr((e as { message?: string }).message ?? 'Failed to load portal settings')
       } finally {
         setBusy(false)
-        setStaffUsersBusy(false)
       }
     })()
   }, [load])
-
-  function onStaffSelectionChange(nextIds: string[]) {
-    const byId = new Map<string, CasePortalStaffUserOut>()
-    for (const u of selectedStaff) {
-      byId.set(u.id, u)
-    }
-    for (const u of staffUsers) {
-      byId.set(u.id, { id: u.id, display_name: u.display_name, email: u.email })
-    }
-    setSelectedStaff(
-      nextIds
-        .map((id) => byId.get(id))
-        .filter((u): u is CasePortalStaffUserOut => Boolean(u)),
-    )
-  }
 
   async function openClientPreview() {
     if (!previewContactId) return
@@ -340,28 +290,9 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
     }
   }
 
-  async function saveStaffRecipients() {
-    setSaving(true)
-    setErr(null)
-    setNotice(null)
-    try {
-      const out = await apiFetch<CasePortalNotificationSettingsOut>(`/cases/${caseId}/portal/notification-settings`, {
-        token,
-        method: 'PUT',
-        json: { staff_user_ids: staffUserIds },
-      })
-      setSelectedStaff(out.staff_users ?? [])
-      setNotice('Staff notification recipients saved.')
-    } catch (e: unknown) {
-      setErr((e as { message?: string }).message ?? 'Could not save settings')
-    } finally {
-      setSaving(false)
-    }
-  }
-
   return (
     <>
-    <div className="card caseDocEditEmbed stack" style={{ gap: 16 }}>
+    <div className="card caseDocEditEmbed casePortalEmbed stack" style={{ gap: 16 }}>
       <div>
         <h3 style={{ margin: 0, marginBottom: 6 }}>Client portal</h3>
         <p className="muted" style={{ margin: 0 }}>
@@ -373,6 +304,7 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
         </p>
       </div>
 
+      {show('preview') ? (
       <section className="stack portalPreviewSection" style={{ gap: 8 }}>
         <h4 style={{ margin: 0 }}>Preview client view</h4>
         <p className="muted" style={{ margin: 0 }}>
@@ -411,7 +343,9 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
           </div>
         ) : null}
       </section>
+      ) : null}
 
+      {show('quotes') ? (
       <section className="stack" style={{ gap: 8 }}>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <h4 style={{ margin: 0 }}>Portal quotes</h4>
@@ -529,7 +463,9 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
           </div>
         ) : null}
       </section>
+      ) : null}
 
+      {show('forms') ? (
       <section className="stack" style={{ gap: 8 }}>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <h4 style={{ margin: 0 }}>Portal forms</h4>
@@ -548,15 +484,15 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
         {formSubmissions.length === 0 ? (
           <div className="muted">No portal forms sent on this matter yet.</div>
         ) : (
-          <div className="table casePortalResponsiveTable">
-            <div className="tr th" style={{ gridTemplateColumns: 'minmax(180px, 2fr) minmax(140px, 1.4fr) minmax(100px, 1fr) minmax(160px, 1.6fr)' }}>
+          <div className="table casePortalResponsiveTable casePortalFormsTable">
+            <div className="tr th">
               <div className="thCell">Form</div>
               <div className="thCell">Contact</div>
               <div className="thCell">Status</div>
               <div className="thCell">Actions</div>
             </div>
             {formSubmissions.map((row) => (
-              <div key={row.id} className="tr" style={{ gridTemplateColumns: 'minmax(180px, 2fr) minmax(140px, 1.4fr) minmax(100px, 1fr) minmax(160px, 1.6fr)' }}>
+              <div key={row.id} className="tr">
                 <div className="td">
                   <div>{row.template_name}</div>
                   <div className="muted" style={{ fontSize: 12 }}>{formatWhen(row.sent_at)}</div>
@@ -594,38 +530,16 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
           </div>
         )}
       </section>
+      ) : null}
 
+      {show('signing') ? (
       <CaseCanarySignRequests key={caseId} caseId={caseId} token={token} onFilesChanged={onFilesChanged} />
+      ) : null}
 
       {err ? <div className="error">{err}</div> : null}
       {notice ? <div className="notice">{notice}</div> : null}
 
-      <section className="stack" style={{ gap: 8 }}>
-        <h4 style={{ margin: 0 }}>Staff e-mail notifications</h4>
-        <p className="muted" style={{ margin: 0 }}>
-          When a client uploads, completes a form, or responds to a quote via the portal, these staff members receive
-          an e-mail. If none are selected, the fee earner is notified.
-        </p>
-
-        <MainMenuFilterCheckboxDropdown
-          label="Staff to notify"
-          options={staffOptions}
-          selected={staffUserIds}
-          onChange={onStaffSelectionChange}
-          open={staffDropdownOpen}
-          onOpenChange={setStaffDropdownOpen}
-          emptyLabel="Fee earner (default)"
-        />
-        {staffUsersBusy && staffOptions.length === 0 ? <div className="muted">Loading staff…</div> : null}
-        {!staffUsersBusy && staffOptions.length === 0 ? (
-          <div className="muted">No active staff users available.</div>
-        ) : null}
-
-        <button type="button" className="btn primary" disabled={saving || busy} onClick={() => void saveStaffRecipients()}>
-          {saving ? 'Saving…' : 'Save recipients'}
-        </button>
-      </section>
-
+      {show('activity') ? (
       <section className="stack" style={{ gap: 8 }}>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <h4 style={{ margin: 0 }}>Portal activity</h4>
@@ -649,6 +563,7 @@ export function CasePortalPanel({ token, caseId, onFilesChanged }: Props) {
           </div>
         ) : null}
       </section>
+      ) : null}
     </div>
 
     {portalQuoteSend ? (

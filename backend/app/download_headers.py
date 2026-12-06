@@ -7,19 +7,18 @@ from urllib.parse import quote
 
 def _latin1_safe_filename(filename: str) -> str:
     """Fallback filename for legacy ``filename=`` (must be Latin-1 encodable)."""
-    normalized = filename.replace("\u2014", "-").replace("\u2013", "-")
     try:
-        normalized.encode("latin-1")
-        return normalized
+        filename.encode("latin-1")
+        return filename
     except UnicodeEncodeError:
-        return normalized.encode("ascii", "replace").decode("ascii").replace("?", "_")
+        return filename.encode("ascii", "replace").decode("ascii").replace("?", "_")
 
 
 def content_disposition_headers(filename: str, *, disposition: str = "attachment") -> dict[str, str]:
     """Build Content-Disposition headers that stay Latin-1 safe for Starlette/ASGI.
 
-    Uses RFC 5987 ``filename*=`` when the display name needs characters outside Latin-1
-    (e.g. em dash U+2014 in matter document titles).
+    Em dashes and en dashes become hyphens, so the downloaded name does not keep
+    them. RFC 5987 ``filename*=`` is used only for other characters outside Latin-1.
     """
     kind = (disposition or "attachment").strip().lower()
     if kind not in ("attachment", "inline"):
@@ -27,6 +26,7 @@ def content_disposition_headers(filename: str, *, disposition: str = "attachment
     # Sanitize both the quoted fallback and the RFC 5987 value before encoding.
     filename = "".join(c for c in (filename or "") if not (ord(c) < 32 or 127 <= ord(c) <= 159 or c in "\u2028\u2029"))
     filename = filename.replace('"', "'").replace("\\", "_").replace("/", "_").strip() or "download"
+    filename = filename.replace("\u2014", "-").replace("\u2013", "-")
     fallback = _latin1_safe_filename(filename)
     if fallback == filename:
         return {"Content-Disposition": f'{kind}; filename="{fallback}"'}

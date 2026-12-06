@@ -9,13 +9,26 @@ import sys
 import types
 import pytest
 
+def _rights_source() -> Path:
+    here = Path(__file__).resolve()
+    candidates = [
+        here.parents[2] / "radicale" / "config" / "canary_rights.py",
+        here.parents[1] / "radicale" / "config" / "canary_rights.py",
+        Path("/config/canary_rights.py"),
+    ]
+    for path in candidates:
+        if path.is_file():
+            return path
+    pytest.skip("Radicale rights adapter is not available in this environment")
+
+
 @pytest.fixture
 def adapter(monkeypatch,tmp_path):
     class BaseRights:
         def __init__(self,configuration):self.configuration=configuration
     radicale=types.ModuleType('radicale');rights=types.ModuleType('radicale.rights');rights.BaseRights=BaseRights
     monkeypatch.setitem(sys.modules,'radicale',radicale);monkeypatch.setitem(sys.modules,'radicale.rights',rights)
-    ns=runpy.run_path(str(Path(__file__).resolve().parents[2]/'radicale/config/canary_rights.py'))
+    ns=runpy.run_path(str(_rights_source()))
     key=tmp_path/'users';key.write_bytes(b'synthetic-private-hash-file')
     class Config:
         def get(self,section,option):return str(key)

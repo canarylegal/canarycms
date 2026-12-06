@@ -14,7 +14,7 @@ export type ReportTab =
   | 'events'
   | 'ledger_activity'
 
-export type FeeEarnerPick = { id: string; display_name: string; email: string }
+export type FeeEarnerPick = { id: string; display_name: string; email: string; role?: 'fee_earner' | 'support' }
 
 export type FeeEarnerPayload = { fee_earner_user_ids: string[] }
 

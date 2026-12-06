@@ -1,4 +1,4 @@
-"""Admin: event line templates per matter sub-type (Sub-menus > Events)."""
+"""Admin: event line templates per matter sub-type (Matters > Calendar)."""
 
 from __future__ import annotations
 
