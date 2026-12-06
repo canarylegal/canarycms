@@ -41,6 +41,7 @@ from app.precedent_constants import (
 )
 from app.file_storage import FILES_ROOT, path_is_under_files_root
 from app.matter_contact_constants import CLIENT_SLUG, LAWYERS_SLUG, normalize_matter_contact_type_slug
+from app.matter_support import case_support_users
 from app.models import Case as CaseModel
 from app.models import (
     CaseContact,
@@ -330,6 +331,7 @@ def build_case_compose_merge_fields(
         lawyer_slots=lawyer_slot_list,
         compose_selected_contact=contact,
         firm=firm_row,
+        support_members=case_support_users(db, case_id),
     )
     fields.update(property_merge_fields(db, case_id))
     return fields, fee_earner_email
@@ -506,6 +508,7 @@ def merge_compose_docx_bytes(
                 lawyer_slots=lawyer_slot_list,
                 compose_selected_contact=contact,
                 firm=firm_row,
+                support_members=case_support_users(db, case_id),
             )
             if prec.reference == COMPLETION_STATEMENT_PRECEDENT_REFERENCE:
                 from app.finance_service import get_finance

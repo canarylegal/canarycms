@@ -229,7 +229,7 @@ export function CaseEventCreateModal({
               onChange={(e) => setEmailAlert(e.target.checked)}
             />
             <span className="muted" style={{ lineHeight: 1.4 }}>
-              E-mail reminders (requires Admin → E-mail → SMTP)
+              Reminders follow your choice in User settings
             </span>
           </label>
           <div className="muted" style={{ fontSize: 12 }}>

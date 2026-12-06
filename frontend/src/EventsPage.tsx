@@ -470,7 +470,7 @@ export function EventsPage({
 
       {data && data.events.length === 0 ? (
         <div className="muted" style={{ marginBottom: 10 }}>
-          No events yet. Use New event, or ask an administrator to configure template lines under Admin → Sub-Menus.
+          No events yet. Use New event, or ask an administrator to configure template lines under Admin → Matters.
         </div>
       ) : null}
 
@@ -661,7 +661,7 @@ export function EventsPage({
                     )
                   }
                 />
-                <span>E-mail reminders (requires Admin → E-mail → SMTP)</span>
+                <span>Reminders follow your choice in User settings</span>
               </label>
             </div>
             <div className="muted" style={{ fontSize: 12, marginTop: 14 }}>

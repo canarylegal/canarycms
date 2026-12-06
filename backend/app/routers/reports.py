@@ -7,7 +7,7 @@ from app.download_headers import attachment_content_disposition_headers
 from io import BytesIO
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 from sqlalchemy.orm import Session
@@ -18,11 +18,14 @@ from app.accountant_pack_service import build_accountant_pack, preview_accountan
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import CaseStatus, User
+from app.permission_checks import user_may_access_accounts_workspace, user_may_run_reports
 from app.invoice_service import list_recent_approved_invoices
 from app.case_time_service import report_time_recorded, report_wip
 from app.reports_service import (
     enforce_fee_earner_ids,
+    enforce_time_report_user_ids,
     list_fee_earner_pick_users,
+    list_time_report_users,
     pence_to_pounds_str,
     report_aged_debt,
     report_billing,
@@ -50,7 +53,32 @@ from app.schemas import (
     WipReportIn,
 )
 
-router = APIRouter(prefix="/reports", tags=["reports"])
+# Accounts reuses a few of these feeds. Everything else is the Reports menu.
+_ACCOUNTS_DESK_REPORTS = (
+    "/reports/fee-earners",
+    "/reports/exceptions",
+    "/reports/recent-approved-invoices",
+    "/reports/ledger-activity",
+    "/reports/reconciliations",
+)
+
+
+def require_reports_access(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> User:
+    if user_may_run_reports(user, db):
+        return user
+    path = request.url.path
+    if user_may_access_accounts_workspace(user, db) and any(
+        path == prefix or path.startswith(prefix + "/") for prefix in _ACCOUNTS_DESK_REPORTS
+    ):
+        return user
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have permission to run reports.")
+
+
+router = APIRouter(prefix="/reports", tags=["reports"], dependencies=[Depends(require_reports_access)])
 
 ReportFormat = Literal["json", "xlsx"]
 
@@ -78,9 +106,23 @@ def _invoice_status_label(s: str) -> str:
 
 
 @router.get("/fee-earners", response_model=list[FeeEarnerPickOut])
-def fee_earner_options(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list[FeeEarnerPickOut]:
-    rows = list_fee_earner_pick_users(user, db)
-    return [FeeEarnerPickOut(id=u.id, display_name=u.display_name, email=u.email) for u in rows]
+def fee_earner_options(
+    include_support: bool = False,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[FeeEarnerPickOut]:
+    fee_earners = list_fee_earner_pick_users(user, db)
+    rows = list_time_report_users(user, db) if include_support else fee_earners
+    fee_ids = {row.id for row in fee_earners}
+    return [
+        FeeEarnerPickOut(
+            id=row.id,
+            display_name=row.display_name,
+            email=row.email,
+            role="fee_earner" if row.id in fee_ids else "support",
+        )
+        for row in rows
+    ]
 
 
 @router.post("/client-office-balances")
@@ -227,7 +269,7 @@ def post_wip_report(
     db: Session = Depends(get_db),
     format: Annotated[ReportFormat, Query()] = "json",
 ):
-    ids = enforce_fee_earner_ids(user, db, body.fee_earner_user_ids)
+    ids = enforce_time_report_user_ids(user, db, body.fee_earner_user_ids)
     by_fee_earner, entries, totals = report_wip(ids, db, as_of=body.as_of)
     if format == "json":
         return {
@@ -264,7 +306,7 @@ def post_wip_report(
     wb = Workbook()
     ws = wb.active
     ws.title = "WIP summary"
-    ws.append(["Fee earner", "Hours", "Value (£)", "Entries"])
+    ws.append(["Time for", "Hours", "Value (£)", "Entries"])
     for r in by_fee_earner:
         ws.append(
             [
@@ -287,7 +329,7 @@ def post_wip_report(
         [
             "Reference",
             "Client",
-            "Fee earner",
+            "Time for",
             "Work date",
             "Hours",
             "Description",
@@ -320,7 +362,7 @@ def post_time_recorded_report(
     db: Session = Depends(get_db),
     format: Annotated[ReportFormat, Query()] = "json",
 ):
-    ids = enforce_fee_earner_ids(user, db, body.fee_earner_user_ids)
+    ids = enforce_time_report_user_ids(user, db, body.fee_earner_user_ids)
     by_fee_earner, entries, totals = report_time_recorded(
         ids, db, date_from=body.date_from, date_to=body.date_to
     )
@@ -368,7 +410,7 @@ def post_time_recorded_report(
     ws.title = "Summary"
     ws.append(
         [
-            "Fee earner",
+            "Time for",
             "Total hours",
             "Billable hours",
             "Nil-rate hours",
@@ -411,7 +453,7 @@ def post_time_recorded_report(
         [
             "Reference",
             "Client",
-            "Fee earner",
+            "Time for",
             "Work date",
             "Hours",
             "Description",

@@ -561,6 +561,45 @@ html.dark .ledgerFilterGroup .btn:hover:not(:disabled) {
   max-width: 36rem;
 }
 
+/* Portal is a working screen, not a short form. Use the panel width. */
+.caseDocPanelScrollHost .casePortalEmbed.caseDocEditEmbed {
+  max-width: none;
+  width: 100%;
+  overflow: visible;
+}
+
+.caseDocEditEmbed .portalPreviewContactSelect .field {
+  margin-bottom: 0;
+}
+
+.portalPreviewRow.row {
+  align-items: flex-end;
+}
+
+/* Portal forms: columns follow the text and actions, instead of stretching across the panel. */
+.casePortalFormsTable.table {
+  display: grid;
+  grid-template-columns: max-content max-content max-content max-content;
+  width: max-content;
+  max-width: 100%;
+  column-gap: var(--canary-table-row-gap);
+  overflow-x: auto;
+}
+
+.casePortalFormsTable .tr {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  min-width: 0;
+  width: auto;
+}
+
+.casePortalFormsTable .td,
+.casePortalFormsTable .thCell {
+  overflow: visible;
+  text-overflow: clip;
+}
+
 html.dark .finAddItemBtn {
   color: #93c5fd !important;
 }

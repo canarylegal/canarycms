@@ -311,6 +311,7 @@ export function CaseDetail({
     sdlt: boolean
     events: boolean
     finance: boolean
+    portal: boolean
   }>(() => ({
     contacts: false,
     accounts: openDocPanel === 'accounts',
@@ -321,6 +322,7 @@ export function CaseDetail({
     sdlt: false,
     events: false,
     finance: false,
+    portal: openDocPanel === 'portal-hub',
   }))
 
   type LeftAccordionKey =
@@ -333,22 +335,25 @@ export function CaseDetail({
     | 'sdlt'
     | 'events'
     | 'finance'
+    | 'portal'
+  const closedLeftNav = {
+    contacts: false,
+    accounts: false,
+    tasks: false,
+    property: false,
+    searches: false,
+    landRegistry: false,
+    sdlt: false,
+    events: false,
+    finance: false,
+    portal: false,
+  }
   const toggleLeftAccordion = useCallback((key: LeftAccordionKey) => {
     setLeftOpen((prev) => {
       if (prev[key]) {
         return { ...prev, [key]: false }
       }
-      return {
-        contacts: key === 'contacts',
-        accounts: key === 'accounts',
-        tasks: key === 'tasks',
-        property: key === 'property',
-        searches: key === 'searches',
-        landRegistry: key === 'landRegistry',
-        sdlt: key === 'sdlt',
-        events: key === 'events',
-        finance: key === 'finance',
-      }
+      return { ...closedLeftNav, [key]: true }
     })
   }, [])
 
@@ -361,21 +366,13 @@ export function CaseDetail({
     openDocPanel === 'accounts' ? 'accounts' : openDocPanel === 'portal-hub' ? 'portal-hub' : 'documents',
   )
   const goToOverview = useCallback(() => {
-    setLeftOpen({
-      contacts: false,
-      accounts: false,
-      tasks: false,
-      property: false,
-      searches: false,
-      landRegistry: false,
-      sdlt: false,
-      events: false,
-      finance: false,
-    })
+    setLeftOpen({ ...closedLeftNav })
     setCaseDocPanel('documents')
   }, [])
   const [accountsSubTab, setAccountsSubTab] = useState<'ledger' | 'time'>('ledger')
   const [portalShareFolderPath, setPortalShareFolderPath] = useState<string | null>(null)
+  const [portalPreview, setPortalPreview] = useState<{ outstanding: number; completed: number } | null>(null)
+  const [portalPreviewErr, setPortalPreviewErr] = useState<string | null>(null)
   const [portalQuoteSend, setPortalQuoteSend] = useState<{ fileId: string; fileName: string; folderPath: string } | null>(
     null,
   )
@@ -597,17 +594,7 @@ export function CaseDetail({
     if (!caseId || selectedCaseId == null || String(caseId) !== String(selectedCaseId)) return
 
     if (openDocPanel === 'accounts') {
-      setLeftOpen({
-        contacts: false,
-        accounts: true,
-        tasks: false,
-        property: false,
-        searches: false,
-        landRegistry: false,
-        sdlt: false,
-        events: false,
-        finance: false,
-      })
+      setLeftOpen({ ...closedLeftNav, accounts: true })
       setCaseDocPanel('accounts')
       syncedMatterIdRef.current = caseId
       onOpenDocPanelConsumed?.()
@@ -615,17 +602,7 @@ export function CaseDetail({
     }
 
     if (openDocPanel === 'portal-hub') {
-      setLeftOpen({
-        contacts: false,
-        accounts: false,
-        tasks: false,
-        property: false,
-        searches: false,
-        landRegistry: false,
-        sdlt: false,
-        events: false,
-        finance: false,
-      })
+      setLeftOpen({ ...closedLeftNav, portal: true })
       setCaseDocPanel('portal-hub')
       syncedMatterIdRef.current = caseId
       onOpenDocPanelConsumed?.()
@@ -909,6 +886,23 @@ export function CaseDetail({
       cancelled = true
     }
   }, [caseId, token, leftOpen.finance])
+
+  useEffect(() => {
+    if (!caseId || !portalEnabled || !leftOpen.portal) return
+    let cancelled = false
+    setPortalPreview(null)
+    setPortalPreviewErr(null)
+    void apiFetch<{ outstanding: number; completed: number }>(`/cases/${caseId}/portal/menu-summary`, { token })
+      .then((summary) => {
+        if (!cancelled) setPortalPreview(summary)
+      })
+      .catch(() => {
+        if (!cancelled) setPortalPreviewErr('Could not load portal summary.')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [caseId, token, portalEnabled, leftOpen.portal, caseDocPanel])
 
   useEffect(() => {
     if (!caseId || !leftOpen.accounts) {
@@ -1222,6 +1216,11 @@ export function CaseDetail({
               setEditCaseErr(null)
               setCaseDocPanel('edit-details')
             }}
+            showNotifications={currentUser?.id != null && currentUser.id === caseDetail.fee_earner_user_id}
+            onOpenNotifications={() => {
+              setActionErr(null)
+              setCaseDocPanel('notifications')
+            }}
           />
 
           <CaseDetailLeftNav
@@ -1264,6 +1263,9 @@ export function CaseDetail({
             hasFinanceMenu={hasFinanceMenu}
             financePreview={financePreview}
             firmModuleNavLabel={firmModuleNavLabel}
+            portalEnabled={portalEnabled}
+            portalPreview={portalPreview}
+            portalPreviewErr={portalPreviewErr}
           />
 
         </div>

@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.matter_menu import menu_page, matter_type_options
-from app.models import Case, CaseStatus, CaseSource, User
+from app.models import Case, CaseStatus, CaseSource, CaseSupportMember, User, UserRole
 
 
 @pytest.mark.parametrize('cursor', ['bad', 'W10=', 'e30=', 'bnVsbA=='])
@@ -80,6 +80,29 @@ def test_search_literals_labels_filter_override_and_quote_split(db, menu_fixture
     assert rows[3].id in ids(q='Active '+user.display_name+' '+marker+' Source')
     user.is_active = False; db.flush()
     assert rows[3].id in ids(q='Active - '+marker+' Source')
+
+
+def test_my_matters_keeps_fee_earner_and_support_files(db, menu_fixture):
+    marker, rows, user = menu_fixture
+    other = User(
+        email=f"{marker}@example.test", password_hash="x", display_name="Scope Other",
+        initials=marker[-12:], role=UserRole.user, is_active=True,
+    )
+    db.add(other)
+    db.flush()
+    rows[1].fee_earner_user_id = other.id
+    rows[2].fee_earner_user_id = other.id
+    db.add(CaseSupportMember(case_id=rows[2].id, user_id=user.id, position=1))
+    db.flush()
+
+    def ids(**kwargs):
+        return {case.id for case in menu_page(db, q=marker, **kwargs)[0]}
+
+    mine = ids(scope_user_id=user.id)
+    assert rows[0].id in mine
+    assert rows[2].id in mine
+    assert rows[1].id not in mine
+    assert rows[1].id in ids()
 
 
 def test_cursor_query_binding_and_deletion_at_boundary(db, menu_fixture):

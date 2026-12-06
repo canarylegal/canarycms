@@ -58,6 +58,8 @@ describe('sanitizeAppNavigation', () => {
       'main-menu',
     )
     expect(sanitizeAppNavigation({ ...base, view: 'admin-console' }, true).view).toBe('admin-console')
+    expect(sanitizeAppNavigation({ ...base, view: 'reports' }, true, true, true, false).view).toBe('main-menu')
+    expect(sanitizeAppNavigation({ ...base, view: 'reports' }, true, true, true, true).view).toBe('reports')
   })
 
   it('maps legacy /docusign to portal-summary and builds /portal-summary', () => {

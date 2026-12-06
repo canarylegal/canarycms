@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Literal
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.canary_sign_service import list_signing_menu_rows
 from app.commercial_hooks import docusign_enabled, list_docusign_menu_rows
 from app.deps import get_case_if_accessible
+from app.matter_support import matter_ids_for_user
 from app.models import (
     CanarySignStatus,
     Case,
@@ -319,6 +322,7 @@ def list_portal_summary(
     user: User,
     bucket: PortalSummaryBucket = "outstanding",
     kind: PortalSummaryKindFilter = None,
+    scope: Literal["mine", "all"] = "all",
 ) -> list[PortalSummaryRowOut]:
     """Union of portal client actions the staff user can access."""
     opts = portal_summary_options(db)
@@ -338,6 +342,10 @@ def list_portal_summary(
     if kind is None or kind == "docusign":
         if opts.docusign_enabled:
             rows.extend(_collect_docusign(db, user=user, bucket=bucket, case_cache=case_cache))
+
+    if scope == "mine":
+        mine = matter_ids_for_user(db, user.id)
+        rows = [row for row in rows if row.case_id in mine]
 
     def sort_key(row: PortalSummaryRowOut) -> tuple[float, str]:
         ts = row.created_at.timestamp() if row.created_at is not None else 0.0

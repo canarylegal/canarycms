@@ -149,6 +149,7 @@ class CaseUpdate(BaseModel):
     source_id: uuid.UUID | None = None
     source_name: str | None = Field(default=None, max_length=200)
     portal_enabled: bool | None = None
+    support_user_ids: list[uuid.UUID] | None = None
 
 class MatterMenuItemOut(BaseModel):
     id: uuid.UUID
@@ -173,6 +174,7 @@ class CaseOut(BaseModel):
     is_locked: bool
     lock_mode: CaseLockMode
     portal_enabled: bool = False
+    support_user_ids: list[uuid.UUID] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
@@ -258,6 +260,8 @@ class CaseCreate(BaseModel):
     creation_key: uuid.UUID | None = None
     clients: list[CaseCreateClient] | None = Field(default=None, min_length=1)
     property_details: CasePropertyPayload | None = None
+    # Omitted: copy the fee earner's saved team. Present, including [], is stored as sent.
+    support_user_ids: list[uuid.UUID] | None = None
 
     @field_validator("status")
     @classmethod

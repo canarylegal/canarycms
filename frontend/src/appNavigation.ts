@@ -171,6 +171,7 @@ export function sanitizeAppNavigation(
   canAccessAdmin: boolean,
   canAccessAccounts: boolean = false,
   portalSummaryEnabled: boolean = false,
+  canRunReports: boolean = true,
 ): AppNavState {
   if (!canAccessAdmin && nav.view === 'admin-console') {
     return { ...DEFAULT_NAV }
@@ -179,6 +180,9 @@ export function sanitizeAppNavigation(
     return { ...DEFAULT_NAV }
   }
   if (!portalSummaryEnabled && nav.view === 'portal-summary') {
+    return { ...DEFAULT_NAV }
+  }
+  if (!canRunReports && nav.view === 'reports') {
     return { ...DEFAULT_NAV }
   }
   return nav

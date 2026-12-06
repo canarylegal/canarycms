@@ -54,6 +54,8 @@ def test_ensure_builtin_permission_categories_inserts_missing() -> None:
     assert fee.perm_fee_earner is True
     assert fee.perm_post_anticipated is True
     assert fee.perm_approve_payments is False
+    assert fee.perm_reports is True
+    assert cashier.perm_reports is True
     assert cashier.name == CASHIER_CATEGORY_NAME
     assert cashier.perm_post_anticipated is False
     assert cashier.perm_approve_payments is True

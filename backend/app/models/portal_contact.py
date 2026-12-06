@@ -221,6 +221,18 @@ class MailPluginAuthCode(Base):
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
 
+
+class MailPluginHandoff(Base):
+    """Thunderbird polls with this secret so the browser never has to launch it."""
+
+    __tablename__ = "mail_plugin_handoff"
+
+    state: Mapped[str] = mapped_column(String(128), primary_key=True)
+    client: Mapped[str] = mapped_column(String(32), nullable=False)
+    poll_secret_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+
 class CaseContact(Base):
     __tablename__ = "case_contact"
 

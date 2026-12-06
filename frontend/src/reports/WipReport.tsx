@@ -73,8 +73,8 @@ export function WipReportBody({ shared, state }: { shared: ReportSectionShared; 
   return (
     <section className="reportsSection">
       <p className="muted" style={{ marginTop: 0 }}>
-        Unbilled time entries across matters, valued at each fee earner&apos;s charge rate. Written-off and billed
-        time is excluded.
+        Unbilled time entries across matters, valued at each person&apos;s charge rate. Time credited to support is
+        included when that person is selected. Written-off and billed time is excluded.
       </p>
       <div className="row" style={{ gap: 8, marginTop: 10 }}>
         <button
@@ -100,7 +100,7 @@ export function WipReportBody({ shared, state }: { shared: ReportSectionShared; 
             <table className="reportsTable">
               <thead>
                 <tr>
-                  <th>Fee earner</th>
+                  <th>Time for</th>
                   <th>Hours</th>
                   <th>Value</th>
                   <th>Entries</th>
@@ -141,7 +141,7 @@ export function WipReportBody({ shared, state }: { shared: ReportSectionShared; 
                   <tr>
                     <th>Reference</th>
                     <th>Client</th>
-                    <th>Fee earner</th>
+                    <th>Time for</th>
                     <th>Work date</th>
                     <th>Hours</th>
                     <th>Description</th>

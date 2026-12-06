@@ -23,6 +23,7 @@ from app.docx_util import (
 )
 from app.file_storage import FILES_ROOT, ensure_files_root, path_is_under_files_root
 from app.global_precedent_loader import load_global_precedent_docx_bytes
+from app.matter_support import case_support_users
 from app.models import Case, CaseInvoice, CaseInvoiceLine, Contact, File as DbFile, FileCategory, FirmSettings, User
 from app.precedent_constants import INVOICE_TEMPLATE_PRECEDENT_REFERENCE
 
@@ -108,6 +109,7 @@ def _build_invoice_from_precedent(
         fee_earner_name=fe_name,
         merge_date=inv_date,
         firm=firm,
+        support_members=case_support_users(db, case.id),
     )
     fields.update(
         invoice_line_merge_fields(

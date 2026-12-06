@@ -76,6 +76,7 @@ export type CaseLeftMenuIconName =
   | 'sdlt'
   | 'events'
   | 'finance'
+  | 'portal'
 
 /** Case left sub-menu icons - reuse main-nav glyphs where the same section exists. */
 export function CaseLeftMenuIcon({ name }: { name: CaseLeftMenuIconName }) {
@@ -90,7 +91,9 @@ export function CaseLeftMenuIcon({ name }: { name: CaseLeftMenuIconName }) {
             ? 'calendar'
             : name === 'finance'
               ? 'reports'
-              : null
+              : name === 'portal'
+                ? 'portal-summary'
+                : null
   if (navName) {
     return <NavIcon name={navName} className="caseLeftNavIcon" />
   }

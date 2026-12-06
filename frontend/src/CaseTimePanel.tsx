@@ -13,6 +13,8 @@ interface Props {
   token: string
   isAdmin: boolean
   currentUserId: string
+  feeEarnerUserId?: string
+  supportUserIds?: string[]
 }
 
 function formatHours(tenths: number): string {
@@ -34,8 +36,8 @@ function todayIsoDate(): string {
   return new Date().toISOString().slice(0, 10)
 }
 
-function resolveTargetUserId(isAdmin: boolean, feeEarnerId: string, currentUserId: string): string {
-  if (isAdmin && feeEarnerId) return feeEarnerId
+function resolveTargetUserId(canChoosePerson: boolean, selectedUserId: string, currentUserId: string): string {
+  if (canChoosePerson && selectedUserId) return selectedUserId
   return currentUserId
 }
 
@@ -43,7 +45,14 @@ function userHasChargeRate(users: UserSummary[], userId: string): boolean {
   return Boolean(users.find((u) => u.id === userId)?.has_charge_rate)
 }
 
-export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) {
+export function CaseTimePanel({
+  caseId,
+  token,
+  isAdmin,
+  currentUserId,
+  feeEarnerUserId = '',
+  supportUserIds = [],
+}: Props) {
   const { askConfirm } = useDialogs()
   const [entries, setEntries] = useState<CaseTimeEntryOut[]>([])
   const [users, setUsers] = useState<UserSummary[]>([])
@@ -63,15 +72,17 @@ export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) 
   const [editFeeEarnerId, setEditFeeEarnerId] = useState('')
   const [editNonBillable, setEditNonBillable] = useState(false)
 
+  const isSupportOnFile = supportUserIds.includes(currentUserId)
+  const canChoosePerson = isAdmin || isSupportOnFile
   const addTargetUserId = useMemo(
-    () => resolveTargetUserId(isAdmin, feeEarnerId, currentUserId),
-    [isAdmin, feeEarnerId, currentUserId],
+    () => resolveTargetUserId(canChoosePerson, feeEarnerId, currentUserId),
+    [canChoosePerson, feeEarnerId, currentUserId],
   )
   const addTargetHasRate = useMemo(
     () => userHasChargeRate(users, addTargetUserId),
     [users, addTargetUserId],
   )
-  const editTargetUserId = editId ? resolveTargetUserId(isAdmin, editFeeEarnerId, currentUserId) : ''
+  const editTargetUserId = editId ? resolveTargetUserId(canChoosePerson, editFeeEarnerId, currentUserId) : ''
   const editTargetHasRate = useMemo(
     () => (editTargetUserId ? userHasChargeRate(users, editTargetUserId) : true),
     [users, editTargetUserId],
@@ -94,10 +105,23 @@ export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) 
     [],
   )
 
-  const userOptions = useMemo(
-    () => users.map((u) => ({ value: u.id, label: u.display_name || u.email })),
-    [users],
-  )
+  useEffect(() => {
+    if (isSupportOnFile && currentUserId) {
+      setFeeEarnerId((prev) => prev || currentUserId)
+    }
+  }, [isSupportOnFile, currentUserId])
+
+  const userOptions = useMemo(() => {
+    const nameOf = (u: UserSummary) => u.display_name || u.email
+    if (isAdmin) return users.map((u) => ({ value: u.id, label: nameOf(u) }))
+    const ordered = [feeEarnerUserId, ...supportUserIds].filter((id, index, all) => id && all.indexOf(id) === index)
+    return ordered.flatMap((id) => {
+      const user = users.find((u) => u.id === id)
+      if (!user) return []
+      const role = id === feeEarnerUserId ? 'Fee earner' : 'Support'
+      return [{ value: id, label: `${nameOf(user)} (${role})` }]
+    })
+  }, [users, isAdmin, feeEarnerUserId, supportUserIds])
 
   const load = useCallback(async () => {
     setBusy(true)
@@ -143,7 +167,7 @@ export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) 
       return
     }
     if (!addTargetHasRate && !nonBillable) {
-      setError('This fee earner has no charge rate. Record as non-billable or ask an admin to set a rate.')
+      setError('This person has no charge rate. Record as non-billable or ask an admin to set a rate.')
       return
     }
     setBusy(true)
@@ -157,7 +181,7 @@ export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) 
           duration_minutes: tenths * TIME_UNIT_MINUTES,
           description: desc,
           non_billable: nonBillable,
-          ...(isAdmin && feeEarnerId ? { user_id: feeEarnerId } : {}),
+          ...(canChoosePerson && feeEarnerId ? { user_id: feeEarnerId } : {}),
         },
       })
       setDescription('')
@@ -188,7 +212,7 @@ export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) 
       return
     }
     if (!editTargetHasRate && !editNonBillable) {
-      setError('This fee earner has no charge rate. Record as non-billable or ask an admin to set a rate.')
+      setError('This person has no charge rate. Record as non-billable or ask an admin to set a rate.')
       return
     }
     setBusy(true)
@@ -202,7 +226,7 @@ export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) 
           duration_minutes: editTenths * TIME_UNIT_MINUTES,
           description: desc,
           non_billable: editNonBillable,
-          ...(isAdmin ? { user_id: editFeeEarnerId } : {}),
+          ...(canChoosePerson && editFeeEarnerId ? { user_id: editFeeEarnerId } : {}),
         },
       })
       setEditId(null)
@@ -282,7 +306,7 @@ export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) 
         </span>
         {!hasRate ? (
           <span className="muted" style={{ display: 'block', fontSize: '0.85em', marginTop: 4 }}>
-            No charge rate on this fee earner - time can only be recorded as non-billable.
+            No charge rate on this person - time can only be recorded as non-billable.
           </span>
         ) : null}
       </label>
@@ -292,8 +316,9 @@ export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) 
   return (
     <div className="caseTimePanel stack" style={{ gap: 12 }}>
       <p className="muted" style={{ margin: 0, fontSize: '0.92em' }}>
-        Log fee-earner time in 0.1 hour (6 minute) units. Billable unbilled time can be added to an invoice from the
-        case ledger.
+        Log time in 0.1 hour (6 minute) units. Support on this file can record it for the fee earner or another
+        support member, and the entry keeps who recorded it. Billable unbilled time can be added to an invoice from
+        the case ledger.
       </p>
       {error ? <div className="error">{error}</div> : null}
 
@@ -319,15 +344,15 @@ export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) 
               disabled={busy}
             />
           </div>
-          {isAdmin ? (
+          {canChoosePerson ? (
             <div className="field" style={{ marginBottom: 0, minWidth: 180 }}>
               <SingleSelectDropdown
-                label="Fee earner"
+                label="Time for"
                 options={userOptions}
                 value={feeEarnerId}
                 onChange={setFeeEarnerId}
                 disabled={busy}
-                placeholder="- You -"
+                placeholder={isAdmin ? '- You -' : '- select -'}
               />
             </div>
           ) : null}
@@ -382,7 +407,8 @@ export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) 
           <thead>
             <tr>
               <th>Date</th>
-              <th>Fee earner</th>
+              <th>Time for</th>
+              <th>Recorded by</th>
               <th>Duration</th>
               <th>Description</th>
               <th className="finAmtCell">Value</th>
@@ -404,10 +430,10 @@ export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) 
                     />
                   </td>
                   <td>
-                    {isAdmin ? (
+                    {canChoosePerson ? (
                       <SingleSelectDropdown
                         hideLabel
-                        label="Fee earner"
+                        label="Time for"
                         options={userOptions}
                         value={editFeeEarnerId}
                         onChange={setEditFeeEarnerId}
@@ -417,6 +443,7 @@ export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) 
                       e.user_display_name
                     )}
                   </td>
+                  <td>{e.created_by_display_name || '—'}</td>
                   <td style={{ minWidth: 140 }}>
                     <SingleSelectDropdown
                       hideLabel
@@ -456,6 +483,7 @@ export function CaseTimePanel({ caseId, token, isAdmin, currentUserId }: Props) 
                 <tr key={e.id}>
                   <td>{e.work_date}</td>
                   <td>{e.user_display_name}</td>
+                  <td>{e.created_by_display_name || '—'}</td>
                   <td>{formatHours(e.duration_tenths)} hr</td>
                   <td>{e.description}</td>
                   <td className="finAmtCell">{formatEntryValue(e)}</td>

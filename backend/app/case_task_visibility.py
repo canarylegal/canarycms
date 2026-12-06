@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import and_, or_
+from sqlalchemy import or_
 
 from app.models import CaseTask
 
@@ -30,8 +30,5 @@ def case_task_list_visibility_clause(user_id: uuid.UUID):
 
 
 def case_task_ribbon_visibility_clause(user_id: uuid.UUID):
-    """SQLAlchemy filter: tasks shown on the global ribbon (my tasks)."""
-    return or_(
-        CaseTask.assigned_to_user_id == user_id,
-        and_(CaseTask.is_private.is_(True), CaseTask.created_by_user_id == user_id),
-    )
+    """Tasks menu: only tasks assigned to this user. A private task they created for someone else stays off this list."""
+    return CaseTask.assigned_to_user_id == user_id

@@ -186,6 +186,42 @@ class CasePropertyDetails(Base):
     payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
 
+class UserTeamMember(Base):
+    """Staff a fee earner wants added as support when a matter is opened in their name."""
+
+    __tablename__ = "user_team_member"
+    __table_args__ = (
+        UniqueConstraint("owner_user_id", "member_user_id", name="uq_user_team_member"),
+        UniqueConstraint("owner_user_id", "position", name="uq_user_team_position"),
+    )
+
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+    member_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1)
+
+
+class CaseSupportMember(Base):
+    """Support staff stored on a matter. Independent of the fee earner's current team."""
+
+    __tablename__ = "case_support_member"
+    __table_args__ = (
+        UniqueConstraint("case_id", "user_id", name="uq_case_support_member"),
+        UniqueConstraint("case_id", "position", name="uq_case_support_position"),
+    )
+
+    case_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("case.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1)
+
+
 class CaseAccessRule(Base):
     __tablename__ = "case_access_rule"
 

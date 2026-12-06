@@ -15,6 +15,7 @@ from app.case_time_service import (
     resolve_non_billable,
     resolve_time_entry_user_id,
     time_entry_out,
+    user_display_name,
     user_may_modify_time_entry,
     validate_duration_minutes,
 )
@@ -52,11 +53,12 @@ def create_time_entry(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> CaseTimeEntryOut:
-    require_case_access(case_id, user, db)
+    case = require_case_access(case_id, user, db)
     validate_duration_minutes(payload.duration_minutes)
     target_user_id = resolve_time_entry_user_id(
         payload_user_id=payload.user_id,
         actor=user,
+        case=case,
         db=db,
     )
     target_user = db.get(User, target_user_id)
@@ -87,6 +89,10 @@ def create_time_entry(
         meta={
             "case_id": str(case_id),
             "user_id": str(target_user_id),
+            "credited_user_id": str(target_user_id),
+            "credited_user_name": user_display_name(target_user),
+            "recorded_by_user_id": str(user.id),
+            "recorded_by_name": user_display_name(user),
             "work_date": payload.work_date.isoformat(),
             "duration_minutes": payload.duration_minutes,
         },
@@ -104,7 +110,7 @@ def update_time_entry(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> CaseTimeEntryOut:
-    require_case_access(case_id, user, db)
+    case = require_case_access(case_id, user, db)
     row = db.get(CaseTimeEntry, entry_id)
     if not row or row.case_id != case_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Time entry not found")
@@ -117,10 +123,12 @@ def update_time_entry(
         validate_duration_minutes(data["duration_minutes"])
     if "description" in data and data["description"] is not None:
         data["description"] = data["description"].strip()
-    if "user_id" in data:
+    previous_credited_user_id = row.user_id
+    if "user_id" in data and data["user_id"] != row.user_id:
         data["user_id"] = resolve_time_entry_user_id(
             payload_user_id=data["user_id"],
             actor=user,
+            case=case,
             db=db,
         )
     target_user_id = data.get("user_id", row.user_id)
@@ -133,13 +141,25 @@ def update_time_entry(
         setattr(row, key, val)
     row.updated_at = datetime.utcnow()
     db.add(row)
+    recorder = db.get(User, row.created_by_user_id)
+    update_meta: dict = {
+        "case_id": str(case_id),
+        "recorded_by_user_id": str(row.created_by_user_id),
+        "recorded_by_name": user_display_name(recorder),
+        **{k: str(v) if isinstance(v, uuid.UUID) else v for k, v in data.items()},
+    }
+    if data.get("user_id") not in (None, previous_credited_user_id):
+        update_meta["previous_credited_user_id"] = str(previous_credited_user_id)
+        update_meta["credited_user_id"] = str(data["user_id"])
+        credited = db.get(User, data["user_id"])
+        update_meta["credited_user_name"] = user_display_name(credited)
     log_event(
         db,
         actor_user_id=user.id,
         action="case.time.update",
         entity_type="case_time_entry",
         entity_id=str(row.id),
-        meta={"case_id": str(case_id), **{k: str(v) if isinstance(v, uuid.UUID) else v for k, v in data.items()}},
+        meta=update_meta,
     )
     db.commit()
     db.refresh(row)

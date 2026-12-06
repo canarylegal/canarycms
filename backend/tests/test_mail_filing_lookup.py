@@ -57,6 +57,7 @@ def test_multiple_locations_are_candidates_never_automatic_context(sample,route)
         r=c.post(route,headers=s['headers'],json={'internet_message_id':MID,'conversation_id':'same-thread'});assert r.status_code==200,r.text
     body=r.json();assert {m['file_id'] for m in body['matches']}==ids
     assert body['requires_confirmation'] is True and body['lookup_status']=='possible_matches'
+    assert all(m.get('filed_at') for m in body['matches'])
     assert body.get('linked_case') is None and not body.get('found') and body.get('case_id') is None
 
 

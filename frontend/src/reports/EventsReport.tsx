@@ -127,7 +127,7 @@ export function EventsReportFilters({ state, chrome }: { state: State; chrome: F
         }
       >
         <p className="muted" style={{ margin: '0 0 8px', fontSize: 12 }}>
-          Admin → Sub-menus → Events. Leave none ticked for all templates.
+          Admin → Matters. Leave none ticked for all templates.
         </p>
         <div className={scrollPanelClassName('reportsDdCheckList reportsDdCheckList--tall', state.evTemplates.length)}>
           {state.evTemplates.map((t) => (

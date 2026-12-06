@@ -11,6 +11,7 @@ export function FeeEarnerFilter({
   feeEarnerLocked,
   openFilterId,
   setOpenFilterId,
+  label = 'Fee earners',
 }: {
   feeEarners: FeeEarnerPick[]
   feeEarnerSelected: Set<string>
@@ -19,6 +20,7 @@ export function FeeEarnerFilter({
   feeEarnerLocked: boolean
   openFilterId: string | null
   setOpenFilterId: (v: string | null) => void
+  label?: string
 }) {
   const allFeeIds = feeEarners.map((u) => u.id)
   const feSummary = feeEarnerSummary(feeEarnerSelected, feeEarners, feeEarnerLocked)
@@ -26,7 +28,7 @@ export function FeeEarnerFilter({
   return (
     <FilterDropdown
       id="fe"
-      label="Fee earners"
+      label={label}
       summary={feSummary}
       openId={openFilterId}
       setOpenId={setOpenFilterId}
@@ -63,6 +65,7 @@ export function FeeEarnerFilter({
             />
             <span>
               {u.display_name}
+              {u.role === 'support' ? ' (Support)' : ''}
               <span className="muted" style={{ fontSize: 12 }}>
                 {' '}
                 ({u.email})

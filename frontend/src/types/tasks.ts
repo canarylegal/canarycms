@@ -33,6 +33,7 @@ export type CaseTimeEntryOut = {
   user_id: string
   user_display_name: string
   created_by_user_id: string
+  created_by_display_name?: string
   work_date: string
   duration_minutes: number
   duration_tenths: number

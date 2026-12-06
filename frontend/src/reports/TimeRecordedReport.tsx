@@ -104,7 +104,8 @@ export function TimeRecordedReportBody({ shared, state }: { shared: ReportSectio
     <section className="reportsSection">
       <p className="muted" style={{ marginTop: 0 }}>
         Time logged on matters by work date - all statuses (unbilled, billed, written off) and nil-rate entries
-        included. Value is at each fee earner&apos;s charge rate for billable entries only.
+        included. Value is at that person&apos;s charge rate for billable entries only. Time credited to support is
+        included when that person is selected.
       </p>
       <div className="row" style={{ gap: 8, marginTop: 10 }}>
         <button
@@ -130,7 +131,7 @@ export function TimeRecordedReportBody({ shared, state }: { shared: ReportSectio
             <table className="reportsTable">
               <thead>
                 <tr>
-                  <th>Fee earner</th>
+                  <th>Time for</th>
                   <th>Total hrs</th>
                   <th>Billable hrs</th>
                   <th>Nil-rate hrs</th>
@@ -196,7 +197,7 @@ export function TimeRecordedReportBody({ shared, state }: { shared: ReportSectio
                   <tr>
                     <th>Reference</th>
                     <th>Client</th>
-                    <th>Fee earner</th>
+                    <th>Time for</th>
                     <th>Work date</th>
                     <th>Hours</th>
                     <th>Description</th>

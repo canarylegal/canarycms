@@ -396,13 +396,11 @@ def test_amend_by_non_fee_earner_notifies_fee_earner(
 
     sent: list[dict] = []
 
-    def _capture(db, *, kind, recipient_user_id, context, **kwargs):
-        sent.append(
-            {"kind": kind, "recipient_user_id": recipient_user_id, "context": context}
-        )
+    def _capture(db, user, *, context, **kwargs):
+        sent.append({"recipient_user_id": user.id, "context": context})
         return True
 
-    monkeypatch.setattr("app.staff_workflow_notifications.enqueue_staff", _capture)
+    monkeypatch.setattr("app.staff_workflow_notifications.deliver_staff_alert", _capture)
 
     update_ledger_pair_unapproved(
         case.id,

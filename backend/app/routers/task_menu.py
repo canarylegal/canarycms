@@ -125,7 +125,7 @@ def list_kanban_column_titles(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[str]:
-    """Distinct standard-task titles (Admin → Tasks) for Kanban column headers."""
+    """Distinct standard-task titles (Matters > Tasks) for Kanban column headers."""
     del user  # authenticated
     rows = db.execute(select(MatterSubTypeStandardTask.title)).scalars().all()
     titles = sorted({str(t).strip() for t in rows if t and str(t).strip()})

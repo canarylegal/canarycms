@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiFetch } from './api'
+import { AdminEventsTemplate } from './AdminEventsTemplate'
+import { AdminFinance } from './AdminFinance'
+import { AdminTasks } from './AdminTasks'
 import { CASE_MENU_OPTIONS } from './caseMenuOptions'
 import { useDialogs } from './DialogProvider'
 import { SingleSelectDropdown } from './SingleSelectDropdown'
@@ -8,6 +11,11 @@ import type {
   MatterSubTypeOut,
   PrecedentCategoryOut,
 } from './types'
+
+function subTypeHasMenu(sub: MatterSubTypeOut, names: string[]) {
+  const wanted = new Set(names.map((name) => name.toLowerCase()))
+  return sub.menus.some((menu) => wanted.has(menu.name.trim().toLowerCase()))
+}
 
 export function AdminMatters({ token }: { token: string }) {
   const { askConfirm } = useDialogs()
@@ -487,6 +495,22 @@ export function AdminMatters({ token }: { token: string }) {
             </div>
 
           </div>
+
+          {subTypeHasMenu(selectedSub, ['events', 'calendar']) ||
+          subTypeHasMenu(selectedSub, ['finance']) ||
+          subTypeHasMenu(selectedSub, ['tasks']) ? (
+            <div className="stack" style={{ gap: 20, marginTop: 24, paddingTop: 20, borderTop: '1px solid var(--border)' }}>
+              {subTypeHasMenu(selectedSub, ['events', 'calendar']) ? (
+                <AdminEventsTemplate token={token} subTypeId={selectedSub.id} subTypeName={selectedSub.name} />
+              ) : null}
+              {subTypeHasMenu(selectedSub, ['finance']) ? (
+                <AdminFinance token={token} subTypeId={selectedSub.id} subTypeName={selectedSub.name} />
+              ) : null}
+              {subTypeHasMenu(selectedSub, ['tasks']) ? (
+                <AdminTasks token={token} subTypeId={selectedSub.id} subTypeName={selectedSub.name} />
+              ) : null}
+            </div>
+          ) : null}
 
           <div style={{ marginTop: 24, paddingTop: 20, borderTop: '1px solid var(--border)' }}>
             <div style={{ fontWeight: 600, marginBottom: 6 }}>Precedent categories</div>

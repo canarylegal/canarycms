@@ -484,6 +484,27 @@ body {
   line-height: 1;
 }
 
+/* My matters / All matters sits in the same 34px row as Filter, so the ribbon stays 60px. */
+.mainMenuFilterBar .matterScopeToggle.ledgerFilterGroup {
+  box-sizing: border-box;
+  height: 34px;
+  min-height: 34px;
+  max-height: 34px;
+  padding: 2px;
+  gap: 2px;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  border-radius: 8px;
+}
+
+.mainMenuFilterBar .matterScopeToggle.ledgerFilterGroup .btn {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  padding: 0 12px !important;
+  line-height: 1 !important;
+}
+
 .mainMenuFilterBar .btn:not(.primary):not(.mainMenuFilterBtn):not(.danger) {
   color: var(--text-on-chrome, #f1f5f9);
 }

@@ -30,6 +30,16 @@ class PluginTokenIn(BaseModel):
     state: str = Field(min_length=16, max_length=128)
     code: str = Field(min_length=1, max_length=256)
 
+class PluginHandoffIn(BaseModel):
+    client: Literal["thunderbird", "outlook"]
+    state: str = Field(min_length=16, max_length=128)
+    poll_secret: str = Field(min_length=32, max_length=128)
+
+class PluginHandoffClaimOut(BaseModel):
+    ready: bool
+    access_token: str | None = None
+    token_type: str | None = None
+
 class UserAppearanceOut(BaseModel):
     font: str = ""
     accent: str = "#f0d010"
@@ -74,6 +84,14 @@ class UserPublic(BaseModel):
         default=False,
         description="User may open the firm-wide Accounts desk (admin or cashier approve permissions).",
     )
+    reports_access: bool = Field(
+        default=False,
+        description="User may open Reports. Hidden when their permission category does not include Run reports.",
+    )
+    can_configure_team: bool = Field(
+        default=False,
+        description="User may save a default support team (Fee earner permission).",
+    )
     session_second_factor_verified: bool = Field(
         default=True,
         description=(
@@ -95,6 +113,10 @@ class UserPublic(BaseModel):
     has_signature: bool = False
     signature_original_filename: str | None = None
     signature_scale: int = Field(default=7, ge=1, le=10)
+    notification_channel: Literal["email", "in_app", "both"] = "both"
+
+class UserNotificationChannelUpdate(BaseModel):
+    notification_channel: Literal["email", "in_app", "both"]
 
 class UserSignatureUpdate(BaseModel):
     signature_scale: int = Field(ge=1, le=10)
@@ -122,6 +144,9 @@ class UserUiPreferencesUpdate(BaseModel):
     portal_summary_filter_kinds: list[str] | None = None
     portal_summary_filter_sender_user_ids: list[str] | None = None
     portal_summary_filter_fee_earner_user_ids: list[str] | None = None
+    cases_matter_scope: Literal["mine", "all"] | None = None
+    quotes_matter_scope: Literal["mine", "all"] | None = None
+    portal_matter_scope: Literal["mine", "all"] | None = None
     tasks_menu_search: str | None = Field(default=None, max_length=500)
     tasks_menu_filter_matter_type: str | None = Field(default=None, max_length=200)
     contacts_search: str | None = Field(default=None, max_length=500)
@@ -260,6 +285,7 @@ class UserPermissionCategoryOut(BaseModel):
     perm_post_anticipated: bool
     perm_approve_payments: bool
     perm_approve_invoices: bool
+    perm_reports: bool
     perm_admin: bool
     created_at: datetime
     updated_at: datetime
@@ -275,6 +301,7 @@ class UserPermissionCategoryCreate(BaseModel):
     perm_post_anticipated: bool = False
     perm_approve_payments: bool = False
     perm_approve_invoices: bool = False
+    perm_reports: bool = False
     perm_admin: bool = False
 
 class UserPermissionCategoryPatch(BaseModel):
@@ -285,6 +312,7 @@ class UserPermissionCategoryPatch(BaseModel):
     perm_post_anticipated: bool | None = None
     perm_approve_payments: bool | None = None
     perm_approve_invoices: bool | None = None
+    perm_reports: bool | None = None
     perm_admin: bool | None = None
 
 class AdminUserSetPassword(BaseModel):

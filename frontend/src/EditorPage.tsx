@@ -8,7 +8,8 @@ import type { CasePortalFolderAccessGrantOut } from './types'
 import { BusyIcon } from './BusyIcon'
 import { signalCaseFilesChanged } from './caseFilesCrossTab'
 import { canaryDocumentTitle } from './tabTitle'
-import { useDocumentLockRequests } from './useDocumentLockRequests'
+import { answerDocumentLockRequest, useDocumentLockRequests } from './useDocumentLockRequests'
+import { useNotifications } from './NotificationsProvider'
 import { promptForLockedDocument } from './case/documentLockPrompt'
 
 type DocsApiEditor = {
@@ -237,6 +238,9 @@ export default function EditorPage() {
   const params = parseEditorPath()
   const readOnly = new URLSearchParams(window.location.search).get('access') === 'view'
   useDocumentLockRequests(params?.mode === 'case')
+  const { notifications, settleLockRequest } = useNotifications()
+  const [answeringLockId, setAnsweringLockId] = useState<string | null>(null)
+  const lockAsks = notifications.filter((n) => n.lockRequestId)
   const dialogs = useDialogsOptional()
   const askConfirm = useCallback(
     async (opts: ConfirmOptions) => {
@@ -1247,6 +1251,77 @@ export default function EditorPage() {
           </button>
         )}
       </div>
+
+      {lockAsks.map((n) => (
+        <div
+          key={n.id}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '8px 12px',
+            background: '#eff6ff',
+            borderBottom: '1px solid rgba(37,99,235,0.25)',
+            flexShrink: 0,
+          }}
+        >
+          <span style={{ flex: 1, fontSize: 13, color: '#1e3a8a' }}>{n.message}</span>
+          <button
+            type="button"
+            disabled={answeringLockId === n.lockRequestId}
+            onClick={() => {
+              const requestId = n.lockRequestId
+              if (!requestId) return
+              setAnsweringLockId(requestId)
+              void answerDocumentLockRequest(requestId, 'approve')
+                .then((message) => settleLockRequest(requestId, message))
+                .catch((error: unknown) => {
+                  setErr(error instanceof Error ? error.message : 'Could not release the lock')
+                })
+                .finally(() => setAnsweringLockId((current) => (current === requestId ? null : current)))
+            }}
+            style={{
+              background: 'rgba(37,99,235,0.12)',
+              border: '1px solid rgba(37,99,235,0.45)',
+              color: '#1d4ed8',
+              cursor: answeringLockId === n.lockRequestId ? 'default' : 'pointer',
+              fontSize: 12,
+              padding: '3px 10px',
+              borderRadius: 4,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Release lock
+          </button>
+          <button
+            type="button"
+            disabled={answeringLockId === n.lockRequestId}
+            onClick={() => {
+              const requestId = n.lockRequestId
+              if (!requestId) return
+              setAnsweringLockId(requestId)
+              void answerDocumentLockRequest(requestId, 'decline')
+                .then((message) => settleLockRequest(requestId, message))
+                .catch((error: unknown) => {
+                  setErr(error instanceof Error ? error.message : 'Could not keep the lock')
+                })
+                .finally(() => setAnsweringLockId((current) => (current === requestId ? null : current)))
+            }}
+            style={{
+              background: 'none',
+              border: '1px solid rgba(15,23,42,0.15)',
+              color: '#334155',
+              cursor: answeringLockId === n.lockRequestId ? 'default' : 'pointer',
+              fontSize: 12,
+              padding: '3px 10px',
+              borderRadius: 4,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Keep lock
+          </button>
+        </div>
+      ))}
 
       <div style={{ flex: 1, minHeight: 0, position: 'relative', display: 'flex', flexDirection: 'column' }}>
         {!cfg ? (

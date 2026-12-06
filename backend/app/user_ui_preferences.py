@@ -14,6 +14,7 @@ MainMenuSortKey = Literal["reference", "client", "matter", "feeEarner", "status"
 ContactsSortKey = Literal["name", "type", "email", "phone"]
 CaseStatusFilter = Literal["", "open", "closed", "archived", "quote", "quote_closed", "post_completion"]
 SortDir = Literal["asc", "desc"]
+MatterScope = Literal["mine", "all"]
 
 _CALENDAR_VIEWS = frozenset({"dayGridMonth", "timeGridWeek", "timeGridDay", "listYear", "listWeek"})
 _TASK_LAYOUTS = frozenset({"list", "kanban"})
@@ -23,6 +24,7 @@ _CONTACTS_SORT_KEYS = frozenset({"name", "type", "email", "phone"})
 _CASE_STATUS_FILTERS = frozenset({"", "open", "closed", "archived", "quote", "quote_closed", "post_completion"})
 _PORTAL_SUMMARY_KINDS = frozenset({"quote", "form", "canary_sign", "docusign"})
 _SORT_DIRS = frozenset({"asc", "desc"})
+_MATTER_SCOPES = frozenset({"mine", "all"})
 
 MAIN_MENU_COLUMN_WIDTHS_DEFAULT = [110, 165, 300, 130, 225]
 TASKS_MENU_COLUMN_WIDTHS_DEFAULT = [90, 66, 90, 210, 300, 183, 73]
@@ -62,6 +64,9 @@ class UserUiPreferencesOut(BaseModel):
     portal_summary_filter_kinds: list[str] = Field(default_factory=list)
     portal_summary_filter_sender_user_ids: list[str] = Field(default_factory=list)
     portal_summary_filter_fee_earner_user_ids: list[str] = Field(default_factory=list)
+    cases_matter_scope: MatterScope = "mine"
+    quotes_matter_scope: MatterScope = "mine"
+    portal_matter_scope: MatterScope = "mine"
     tasks_menu_search: str = ""
     tasks_menu_filter_matter_type: str = ""
     contacts_search: str = ""
@@ -101,6 +106,9 @@ class UserUiPreferencesPatch(BaseModel):
     portal_summary_filter_kinds: list[str] | None = None
     portal_summary_filter_sender_user_ids: list[str] | None = None
     portal_summary_filter_fee_earner_user_ids: list[str] | None = None
+    cases_matter_scope: MatterScope | None = None
+    quotes_matter_scope: MatterScope | None = None
+    portal_matter_scope: MatterScope | None = None
     tasks_menu_search: str | None = None
     tasks_menu_filter_matter_type: str | None = None
     contacts_search: str | None = None
@@ -279,6 +287,9 @@ def user_ui_preferences_out(stored: dict[str, Any] | None) -> UserUiPreferencesO
         portal_summary_filter_fee_earner_user_ids=_pick_fee_earner_id_list(
             data.get("portal_summary_filter_fee_earner_user_ids")
         ),
+        cases_matter_scope=_pick_str(data.get("cases_matter_scope"), _MATTER_SCOPES, "mine"),  # type: ignore[arg-type]
+        quotes_matter_scope=_pick_str(data.get("quotes_matter_scope"), _MATTER_SCOPES, "mine"),  # type: ignore[arg-type]
+        portal_matter_scope=_pick_str(data.get("portal_matter_scope"), _MATTER_SCOPES, "mine"),  # type: ignore[arg-type]
         tasks_menu_search=_pick_search(data.get("tasks_menu_search")),
         tasks_menu_filter_matter_type=_pick_filter_text(data.get("tasks_menu_filter_matter_type")),
         contacts_search=_pick_search(data.get("contacts_search")),

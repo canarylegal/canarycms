@@ -86,6 +86,7 @@ export function TasksTable({
   suppressCaseOpen,
   gridTemplateColumns,
   startColumnResize,
+  emptyMessage = 'No tasks to show yet.',
 }: {
   token: string
   currentUserId: string
@@ -105,6 +106,7 @@ export function TasksTable({
   suppressCaseOpen?: boolean
   gridTemplateColumns?: string
   startColumnResize?: (colIndex: number, startClientX: number, measureRow?: HTMLElement | null) => void
+  emptyMessage?: string
 }) {
   const { askConfirm } = useDialogs()
   const [ctx, setCtx] = useState<null | { x: number; y: number; row: TaskMenuRow }>(null)
@@ -121,6 +123,7 @@ export function TasksTable({
   const [editCompleted, setEditCompleted] = useState(false)
   const [editPrivate, setEditPrivate] = useState(false)
   const [editCreatedBy, setEditCreatedBy] = useState('')
+  const [editOnFileIds, setEditOnFileIds] = useState<Set<string> | null>(null)
   const [editBaseline, setEditBaseline] = useState<{
     title: string
     due: string
@@ -154,11 +157,11 @@ export function TasksTable({
   const editAssignOptions = useMemo(
     () =>
       users
-        .filter((u) => u.is_active)
+        .filter((u) => u.is_active && (editOnFileIds == null || editOnFileIds.has(u.id)))
         .slice()
         .sort((a, b) => a.display_name.localeCompare(b.display_name))
         .map((u) => ({ value: u.id, label: u.display_name })),
-    [users],
+    [users, editOnFileIds],
   )
 
   const editPriorityOptions = useMemo(
@@ -308,6 +311,23 @@ export function TasksTable({
       setEditPrivate(priv)
       setEditCreatedBy(createdBy)
       setEditStandardId(stdId)
+      if (t?.case_event_id) {
+        try {
+          const detail = await apiFetch<{ fee_earner_user_id?: string | null; support_user_ids?: string[] }>(
+            `/cases/${r.case_id}`,
+            { token },
+          )
+          setEditOnFileIds(
+            new Set(
+              [detail.fee_earner_user_id, ...(detail.support_user_ids ?? [])].filter((id): id is string => Boolean(id)),
+            ),
+          )
+        } catch {
+          setEditOnFileIds(null)
+        }
+      } else {
+        setEditOnFileIds(null)
+      }
       setEditBaseline({ title, due, assign, priority: pri, completed, isPrivate: priv, standardId: stdId })
     } catch {
       const due = r.date.slice(0, 10)
@@ -323,6 +343,7 @@ export function TasksTable({
       setEditCompleted(completed)
       setEditPrivate(priv)
       setEditCreatedBy('')
+      setEditOnFileIds(null)
       setEditStandardId(stdId)
       setEditBaseline({
         title: r.task_title,
@@ -349,6 +370,7 @@ export function TasksTable({
       setEditStandardId(editBaseline.standardId)
     }
     setEditRow(null)
+    setEditOnFileIds(null)
     setEditErr(null)
   }
 
@@ -375,6 +397,7 @@ export function TasksTable({
         json: patch,
       })
       setEditRow(null)
+      setEditOnFileIds(null)
       setEditBaseline(null)
       onInvalidate()
     } catch (e: unknown) {
@@ -493,7 +516,7 @@ export function TasksTable({
           </div>
           {visible.length === 0 ? (
             <div className="muted" style={{ padding: 12 }}>
-              No tasks to show yet.
+              {emptyMessage}
             </div>
           ) : null}
         </div>
@@ -582,7 +605,7 @@ export function TasksTable({
           })}
           {visible.length === 0 ? (
             <div className="muted" style={{ padding: 12 }}>
-              No tasks to show yet.
+              {emptyMessage}
             </div>
           ) : null}
         </div>
@@ -734,6 +757,11 @@ export function TasksTable({
                 disabled={editBusy}
                 placeholder="- Unassigned -"
               />
+              {editOnFileIds ? (
+                <p className="muted" style={{ margin: '-6px 0 0', fontSize: 12 }}>
+                  This event task can be given to the fee earner or support on the file.
+                </p>
+              ) : null}
               <label className="row taskEditCheckboxRow" style={{ gap: 8 }}>
                 <input
                   type="checkbox"

@@ -1,7 +1,7 @@
 /** Frontend API / domain types. Prefer importing from this barrel. */
 
 export type { TokenResponse, UserPublic, CalendarView, TaskLayout, TaskSortKey, MainMenuSortKey, ContactsSortKey, CaseStatusFilter, SortDir, UserUiPreferencesOut, ChangePasswordResponse, ForgotPasswordResponse, AdminSendPasswordResetResponse, UserAppearanceOut, Verify2FASessionResponse, AdminUserPublic, WebAuthnCredentialOut, UserPermissionCategoryOut, LedgerPermissionsOut, UserSummary, AdminAuditEvent } from './auth'
-export { userIsMasterRecovery, userCanAccessAdminConsole, userCanAccessAccountsWorkspace, userIsCashierAccountsHome } from './auth'
+export { userIsMasterRecovery, userCanAccessAdminConsole, userCanAccessAccountsWorkspace, userCanRunReports, userIsCashierAccountsHome } from './auth'
 export type { UserCalDAVStatusOut, UserCalDAVProvisionOut, CalendarEventOut, CalendarCategoryOut, UserCalendarListItem, CalendarDirectoryRow, CalendarShareOut, CalendarEventTemplatePickOut } from './calendar'
 export type { LetterheadStyle, MergeCodeCatalogOut, MergeCodeCatalogImportResult, FirmSettingsOut, ClientAccountReconciliationOut, ReconciliationPreviewOut, AccountantPackSectionOut, AccountantPackPreviewOut, PrecedentCategoryOut, PrecedentCategoryFlatOut, PrecedentOut, EmailIntegrationSettingsOut, CaseSourceOut, AdminDeployUpdateCheckOut, AdminStorageCategoryOut, AdminStorageDeploymentComponentOut, AdminStorageOut, AdminDeployTriggerOut, AdminDeployComposeJobOut, SmtpNotificationSettingsOut } from './firm'
 export { GLOBAL_PRECEDENT_SCOPE } from './firm'

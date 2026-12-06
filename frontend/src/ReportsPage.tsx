@@ -41,21 +41,29 @@ export function ReportsPage({
   const [busy, setBusy] = useState(false)
 
   const [feeEarners, setFeeEarners] = useState<FeeEarnerPick[]>([])
+  const [timeReportPeople, setTimeReportPeople] = useState<FeeEarnerPick[]>([])
   const [feeEarnerSelected, setFeeEarnerSelected] = useState<Set<string>>(new Set())
 
   const isAdmin = userCanAccessAdminConsole(me)
   const feeEarnerLocked = !isAdmin
+  const timeReportTab = tab === 'wip' || tab === 'time_recorded'
+  const peopleForTab = timeReportTab ? timeReportPeople : feeEarners
 
   const feeEarnerPayload = useMemo(() => {
-    const ids = Array.from(feeEarnerSelected)
+    const allowed = new Set(peopleForTab.map((person) => person.id))
+    const ids = Array.from(feeEarnerSelected).filter((id) => allowed.has(id))
     return { fee_earner_user_ids: ids }
-  }, [feeEarnerSelected])
+  }, [feeEarnerSelected, peopleForTab])
 
   const loadFeeEarners = useCallback(async () => {
     setErr(null)
     try {
-      const rows = await apiFetch<FeeEarnerPick[]>('/reports/fee-earners', { token })
+      const [rows, timeRows] = await Promise.all([
+        apiFetch<FeeEarnerPick[]>('/reports/fee-earners', { token }),
+        apiFetch<FeeEarnerPick[]>('/reports/fee-earners?include_support=true', { token }),
+      ])
       setFeeEarners(rows)
+      setTimeReportPeople(timeRows)
       if (!isAdmin && me?.id) {
         setFeeEarnerSelected(new Set([me.id]))
       } else if (isAdmin && rows.length) {
@@ -63,6 +71,7 @@ export function ReportsPage({
       }
     } catch (e) {
       setFeeEarners([])
+      setTimeReportPeople([])
       setErr((e as ApiError)?.message ?? 'Could not load fee earners')
     }
   }, [token, isAdmin, me?.id])
@@ -70,6 +79,26 @@ export function ReportsPage({
   useEffect(() => {
     void loadFeeEarners()
   }, [loadFeeEarners])
+
+  useEffect(() => {
+    if (!isAdmin) return
+    const feeIds = feeEarners.map((person) => person.id)
+    if (timeReportTab) {
+      const allFeesSelected = feeIds.length > 0 && feeIds.every((id) => feeEarnerSelected.has(id))
+      if (!allFeesSelected) return
+      setFeeEarnerSelected((prev) => {
+        const next = new Set(prev)
+        for (const person of timeReportPeople) next.add(person.id)
+        return next.size === prev.size ? prev : next
+      })
+      return
+    }
+    const feeIdsSet = new Set(feeIds)
+    setFeeEarnerSelected((prev) => {
+      const next = new Set([...prev].filter((id) => feeIdsSet.has(id)))
+      return next.size === prev.size ? prev : next
+    })
+  }, [timeReportTab, isAdmin, feeEarners, timeReportPeople, feeEarnerSelected])
 
   function requireFeeEarners(): boolean {
     if (feeEarnerSelected.size === 0) {
@@ -132,13 +161,14 @@ export function ReportsPage({
             <div className="reportsFilterRow">
               {tab !== 'client_account_reconcile' ? (
                 <FeeEarnerFilter
-                  feeEarners={feeEarners}
+                  feeEarners={peopleForTab}
                   feeEarnerSelected={feeEarnerSelected}
                   setFeeEarnerSelected={setFeeEarnerSelected}
                   isAdmin={isAdmin}
                   feeEarnerLocked={feeEarnerLocked}
                   openFilterId={openFilterId}
                   setOpenFilterId={setOpenFilterId}
+                  label={timeReportTab ? 'Time for' : 'Fee earners'}
                 />
               ) : null}
 

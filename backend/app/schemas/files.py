@@ -76,6 +76,7 @@ class MailFilingMatch(OutlookPluginLinkedCaseOut):
     file_id: uuid.UUID
     file_name: str
     folder_path: str = ""
+    filed_at: datetime | None = None
 
 class MailFilingLookupOut(BaseModel):
     matches: list[MailFilingMatch] = Field(default_factory=list)

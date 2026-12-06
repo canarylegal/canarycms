@@ -89,6 +89,7 @@ export type CaseOut = {
   is_locked: boolean
   lock_mode: 'none' | 'open_by_default' | 'allow_list'
   portal_enabled?: boolean
+  support_user_ids?: string[]
   created_at: string
   updated_at: string
 }

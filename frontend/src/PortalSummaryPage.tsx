@@ -3,7 +3,9 @@ import { apiFetch, type ApiError } from './api'
 import { useDialogs } from './DialogProvider'
 import { MainMenuFilterCheckboxDropdown } from './MainMenuFilterCheckboxDropdown'
 import { useNotifications } from './NotificationsProvider'
+import { MatterScopeToggle } from './MatterScopeToggle'
 import { SearchInput } from './SearchInput'
+import type { MatterScope } from './userUiPreferences'
 import type { UserSummary } from './types/auth'
 import type {
   PortalSummaryBucket,
@@ -23,6 +25,8 @@ type Props = {
   onFilterFeeEarnerIdsChange: (value: string[]) => void
   onPersistFilters: (kinds: string[], senderUserIds: string[], feeEarnerUserIds: string[]) => void
   onSelectCase: (caseId: string) => void
+  matterScope: MatterScope
+  onMatterScopeChange: (next: MatterScope) => void
 }
 
 const TYPE_FILTER_OPTIONS: { value: string; label: string }[] = [
@@ -100,6 +104,8 @@ export function PortalSummaryPage({
   onFilterFeeEarnerIdsChange,
   onPersistFilters,
   onSelectCase,
+  matterScope,
+  onMatterScopeChange,
 }: Props) {
   const { askConfirm } = useDialogs()
   const { push: pushNotification } = useNotifications()
@@ -119,7 +125,7 @@ export function PortalSummaryPage({
     setBusy(true)
     setErr(null)
     try {
-      const q = new URLSearchParams({ bucket })
+      const q = new URLSearchParams({ bucket, scope: matterScope })
       const data = await apiFetch<PortalSummaryOut>(`/portal-summary?${q}`, { token })
       setRows(data.rows)
     } catch (e) {
@@ -128,7 +134,7 @@ export function PortalSummaryPage({
     } finally {
       setBusy(false)
     }
-  }, [token, bucket])
+  }, [token, bucket, matterScope])
 
   useEffect(() => {
     void load()
@@ -137,7 +143,7 @@ export function PortalSummaryPage({
   useEffect(() => {
     setFocusKey(null)
     setCtx(null)
-  }, [bucket, search, filterKinds, filterSenderUserIds, filterFeeEarnerUserIds])
+  }, [bucket, search, filterKinds, filterSenderUserIds, filterFeeEarnerUserIds, matterScope])
 
   useEffect(() => {
     if (!ctx) return
@@ -387,6 +393,8 @@ export function PortalSummaryPage({
             </button>
           </div>
           <div className="mainMenuFilterRowRight">
+            <div className="mainMenuScopeFilter">
+            <MatterScopeToggle value={matterScope} onChange={onMatterScopeChange} />
             <div className="caseToolbarDropdownWrap mainMenuFilterToolbarGroup">
               <button
                 type="button"
@@ -467,6 +475,7 @@ export function PortalSummaryPage({
                 </div>
               </div>
             </div>
+            </div>
             <SearchInput
               placeholder="Search"
               value={search}
@@ -495,9 +504,13 @@ export function PortalSummaryPage({
             {!busy && filtered.length === 0 ? (
               <div className="muted" style={{ padding: 12 }}>
                 {rows.length === 0
-                  ? bucket === 'outstanding'
-                    ? 'No outstanding portal actions.'
-                    : 'No completed portal actions.'
+                  ? matterScope === 'mine'
+                    ? bucket === 'outstanding'
+                      ? 'No outstanding portal actions on your matters.'
+                      : 'No completed portal actions on your matters.'
+                    : bucket === 'outstanding'
+                      ? 'No outstanding portal actions.'
+                      : 'No completed portal actions.'
                   : 'No actions match your filters.'}
               </div>
             ) : null}

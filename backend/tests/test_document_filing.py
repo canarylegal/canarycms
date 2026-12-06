@@ -263,11 +263,14 @@ def test_signing_partial_output_failure_can_retry_without_false_completion(
 ):
     from tests.test_canary_sign_service import _session, _user, _case, _request
     from app import canary_sign_service as signing
-    from app.models import CanarySignStatus, CaseNote
+    from app.models import CanarySignStatus, CaseNote, FirmSettings, NotificationAttempt, NotificationOutbox
 
     db = _session()
     File.__table__.create(db.bind)
     CaseNote.__table__.create(db.bind)
+    FirmSettings.__table__.create(db.bind)
+    NotificationOutbox.__table__.create(db.bind)
+    NotificationAttempt.__table__.create(db.bind)
     user = _user(db)
     case = _case(db, user)
     req = _request(db, case=case)
@@ -288,7 +291,7 @@ def test_signing_partial_output_failure_can_retry_without_false_completion(
     from app.models import CanarySignRecipientStatus
     _recipient(db, req=req, status=CanarySignRecipientStatus.signed)
     db.commit()
-    monkeypatch.setattr(signing, "stamp_signed_pdf", lambda *a: b"signed pdf")
+    monkeypatch.setattr(signing, "stamp_signed_pdf", lambda *a, **k: b"signed pdf")
     notices = []
     monkeypatch.setattr(
         signing, "_notify_staff_completed", lambda *a: notices.append("completed")
@@ -299,8 +302,9 @@ def test_signing_partial_output_failure_can_retry_without_false_completion(
         raise OSError("Certificate generation failed")
 
     monkeypatch.setattr(signing, "build_audit_certificate_pdf", fail)
-    with pytest.raises(OSError):
+    with pytest.raises(HTTPException) as error:
         signing.complete_signing_request(db, req)
+    assert error.value.status_code == 503
     db.rollback()
     assert req.status == CanarySignStatus.pending and req.signed_file_id is None
     assert db.scalar(select(func.count()).select_from(File)) == 1 and notices == []

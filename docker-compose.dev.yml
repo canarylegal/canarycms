@@ -14,3 +14,4 @@ services:
       ]
     volumes:
       - ./backend:/app
+      - ./radicale/config/canary_rights.py:/config/canary_rights.py:ro

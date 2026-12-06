@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,12 @@ from fastapi import HTTPException
 from starlette.requests import Request
 from starlette.responses import Response
 
-from app.desktop_edit_session import acquire_file_edit_session, edit_presence_for_files
+from app.desktop_edit_session import (
+    acquire_file_edit_session,
+    edit_presence_for_files,
+    release_edit_sessions_for_user,
+    require_user_active_edit_session,
+)
 from app.file_edit_lock_service import (
     list_lock_requests_for_user,
     request_lock_release,
@@ -19,7 +25,7 @@ from app.file_edit_lock_service import (
 )
 from app.models import FileEditLockRequest, FileEditSession
 from app.onlyoffice_case_file_service import get_onlyoffice_editor_config, release_desktop_edit
-from test_cl18_release_edit_save import _case, _file, _session, _user
+from test_cl18_release_edit_save import _case, _file, _open_session, _session, _user
 
 
 def _db():
@@ -144,3 +150,104 @@ def test_read_only_open_does_not_take_the_edit_lock(tmp_path, monkeypatch) -> No
     held, _ = acquire_file_edit_session(db, case_id=case.id, file_id=row.id, user=user)
     assert held.user_id == user.id
     assert db.query(FileEditSession).filter(FileEditSession.released_at.is_(None)).count() == 1
+
+
+def test_clearing_an_expired_session_approves_only_that_request() -> None:
+    db = _db()
+    holder, requester, other = _user(db), _user(db), _user(db)
+    case = _case(db, holder)
+    row = _file(db, case, holder)
+    live, _ = acquire_file_edit_session(db, case_id=case.id, file_id=row.id, user=holder)
+    pending = request_lock_release(db, case.id, row.id, requester)
+    expired = _open_session(db, case, row, holder)
+    expired.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    db.add(expired)
+    db.commit()
+    version = row.version
+    ended = FileEditLockRequest(
+        id=uuid.uuid4(),
+        file_id=row.id,
+        case_id=case.id,
+        session_id=expired.id,
+        requester_user_id=other.id,
+        holder_user_id=holder.id,
+        status="pending",
+        created_at=datetime.now(timezone.utc),
+    )
+    db.add(ended)
+    db.commit()
+    taken, _ = acquire_file_edit_session(db, case_id=case.id, file_id=row.id, user=holder)
+    assert taken.id == live.id
+    saved = db.get(FileEditLockRequest, uuid.UUID(pending["id"]))
+    db.refresh(ended)
+    assert saved is not None
+    assert ended.status == "approved"
+    assert saved.status == "pending"
+    assert row.version == version
+
+
+def test_revoking_a_session_approves_its_lock_request_without_saving() -> None:
+    db = _db()
+    holder, requester = _user(db), _user(db)
+    case = _case(db, holder)
+    row = _file(db, case, holder, pending=True)
+    acquire_file_edit_session(db, case_id=case.id, file_id=row.id, user=holder)
+    pending = request_lock_release(db, case.id, row.id, requester)
+    version = row.version
+
+    release_edit_sessions_for_user(db, holder.id, case_id=case.id)
+    db.commit()
+    saved = db.get(FileEditLockRequest, uuid.UUID(pending["id"]))
+    db.refresh(row)
+    assert saved is not None and saved.status == "approved"
+    assert row.id not in edit_presence_for_files(db, [row.id], requester)
+    assert row.oo_force_save_pending is False
+    assert row.version == version
+
+    row = _file(db, case, holder)
+    acquire_file_edit_session(db, case_id=case.id, file_id=row.id, user=holder)
+    asked = request_lock_release(db, case.id, row.id, requester)
+    holder.is_active = False
+    db.add(holder)
+    db.commit()
+    with pytest.raises(HTTPException) as blocked:
+        require_user_active_edit_session(db, row.id, holder)
+    assert blocked.value.status_code == 409
+    settled = db.get(FileEditLockRequest, uuid.UUID(asked["id"]))
+    assert settled is not None and settled.status == "approved"
+    assert row.id not in edit_presence_for_files(db, [row.id], requester)
+    assert row.version == 1
+
+
+def test_unanswered_request_expires_without_releasing_the_lock() -> None:
+    db = _db()
+    holder, requester = _user(db), _user(db)
+    holder.display_name = "Colin"
+    db.add(holder)
+    db.commit()
+    case = _case(db, holder)
+    row = _file(db, case, holder)
+    acquire_file_edit_session(db, case_id=case.id, file_id=row.id, user=holder)
+    created = request_lock_release(db, case.id, row.id, requester)
+    saved = db.get(FileEditLockRequest, uuid.UUID(created["id"]))
+    assert saved is not None
+    saved.created_at = datetime.now(timezone.utc) - timedelta(minutes=31)
+    db.add(saved)
+    db.commit()
+    version = row.version
+
+    listed = list_lock_requests_for_user(db, requester)
+    assert listed["outgoing"][0]["status"] == "expired"
+    assert listed["outgoing"][0]["id"] == created["id"]
+    presence = edit_presence_for_files(db, [row.id], requester)[row.id]
+    assert presence["state"] == "editing"
+    assert presence["display_name"] == "Colin"
+    db.refresh(row)
+    assert row.version == version
+
+    answered = respond_to_lock_request(db, uuid.UUID(created["id"]), holder, "approve")
+    assert answered["status"] == "expired"
+    assert edit_presence_for_files(db, [row.id], requester)[row.id]["state"] == "editing"
+    held = list_lock_requests_for_user(db, holder)
+    assert held["incoming"] == []
+    assert [item["id"] for item in held["expired"]] == [created["id"]]

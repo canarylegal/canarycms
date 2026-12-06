@@ -5,8 +5,10 @@ import type { CaseOpenDocPanel } from './case/CaseDetail'
 import type { CaseOut, UserSummary } from './types'
 import type { MainMenuCaseStatusFilter } from './userUiPreferences'
 import { CasesTable } from './CasesTable'
+import { MatterScopeToggle } from './MatterScopeToggle'
 import { apiFetch } from './api'
 import { useMatterPages } from './useMatterPages'
+import type { MatterScope } from './userUiPreferences'
 
 // Preserve existing imports while the panel, table and data helpers evolve separately.
 export { CasesTable } from './CasesTable'
@@ -54,6 +56,8 @@ export const MainMenuCasesPanel = memo(function MainMenuCasesPanel({
   onQuoteConvert,
   onQuoteClose,
   keyboardActive = false,
+  matterScope,
+  onMatterScopeChange,
 }: {
   token: string
   revision: number
@@ -88,6 +92,8 @@ export const MainMenuCasesPanel = memo(function MainMenuCasesPanel({
   onQuoteConvert?: (caseId: string) => void
   onQuoteClose?: (caseId: string) => void
   keyboardActive?: boolean
+  matterScope?: MatterScope
+  onMatterScopeChange?: (next: MatterScope) => void
 }) {
   const [caseSearch, setCaseSearch] = useState('')
   const [filterOpen, setFilterOpen] = useState(false)
@@ -97,11 +103,12 @@ export const MainMenuCasesPanel = memo(function MainMenuCasesPanel({
   if (keyboardActive && !activated) setActivated(true)
   const query = useMemo(() => {
     const params = new URLSearchParams({q: caseSearch, menu: contextMenuVariant, sort: sortKey, direction: sortDir})
+    if (matterScope) params.set('scope', matterScope)
     filterMatterTypes.forEach(value => params.append('matter_type', value))
     filterFeeEarnerUserIds.forEach(value => params.append('fee_earner', value))
     filterCaseStatuses.forEach(value => params.append('status', value))
     return params.toString()
-  }, [caseSearch, contextMenuVariant, sortKey, sortDir, filterMatterTypes, filterFeeEarnerUserIds, filterCaseStatuses])
+  }, [caseSearch, contextMenuVariant, sortKey, sortDir, filterMatterTypes, filterFeeEarnerUserIds, filterCaseStatuses, matterScope])
   const pages = useMatterPages(token, query, revision, activated)
   useEffect(() => { onRowsLoaded(pages.rows) }, [pages.rows, onRowsLoaded])
   const [matterTypeOptions, setMatterTypeOptions] = useState<{value: string; label: string}[]>([])
@@ -132,13 +139,18 @@ export const MainMenuCasesPanel = memo(function MainMenuCasesPanel({
   const defaultQuoteStatus = isQuotes && filterCaseStatuses.length === 1 && filterCaseStatuses[0] === 'quote'
   const hasCriteria = Boolean(caseSearch.trim()) || Boolean(activeFilterCount - (defaultQuoteStatus ? 1 : 0))
   const create = onCreateClick ?? onOpenNewMatter
+  const scopedToMine = matterScope === 'mine'
   const emptyState = pages.loaded && !pages.error ? (
     <div className="stack" style={{ padding: 18, gap: 8, alignItems: 'flex-start' }}>
       <strong>{hasCriteria
         ? isQuotes ? 'No quotes match.' : 'No cases match.'
-        : isQuotes ? defaultQuoteStatus ? 'No open quotes yet.' : 'No quotes yet.' : 'No matters yet.'}</strong>
+        : scopedToMine
+          ? isQuotes ? 'No quotes on your matters.' : 'No cases on your matters.'
+          : isQuotes ? defaultQuoteStatus ? 'No open quotes yet.' : 'No quotes yet.' : 'No matters yet.'}</strong>
       {hasCriteria ? (
         <span className="muted">Try another search or clear the filters.</span>
+      ) : scopedToMine ? (
+        <span className="muted">All matters shows the rest of the firm.</span>
       ) : (
         <button type="button" className="btn primary" onClick={create}>
           {isQuotes ? 'Create a quote' : 'Create your first matter'}
@@ -184,6 +196,10 @@ export const MainMenuCasesPanel = memo(function MainMenuCasesPanel({
             </button>
           </div>
           <div className="mainMenuFilterRowRight">
+            <div className="mainMenuScopeFilter">
+            {onMatterScopeChange && matterScope ? (
+              <MatterScopeToggle value={matterScope} onChange={onMatterScopeChange} />
+            ) : null}
             <div className="caseToolbarDropdownWrap mainMenuFilterToolbarGroup">
               <button
                 type="button"
@@ -262,6 +278,7 @@ export const MainMenuCasesPanel = memo(function MainMenuCasesPanel({
                   />
                 </div>
               </div>
+            </div>
             </div>
             <SearchInput
               placeholder="Search"

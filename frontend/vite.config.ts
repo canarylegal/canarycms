@@ -32,20 +32,27 @@ function logProxyUpstreamErrors(proxy: ViteDevProxy, pathLabel: string, target: 
   })
 }
 
+/** Preserve HTTPS when a TLS terminator (Tailscale Serve) is in front of the dev server. */
+function forwardedProto(req: { headers?: { 'x-forwarded-proto'?: string | string[] } }): string {
+  const raw = req.headers?.['x-forwarded-proto']
+  const first = (Array.isArray(raw) ? raw[0] : raw || '').split(',')[0].trim().toLowerCase()
+  return first === 'https' ? 'https' : 'http'
+}
+
 /** Headers Document Server uses to build same-origin URLs (print, cache, conversion). */
 function onlyofficeForwardHeaders(proxy: ViteDevProxy) {
   proxy.on('proxyReq', (proxyReq: any, req: any) => {
     const host = req.headers?.host as string | undefined
     if (host) {
       proxyReq.setHeader('X-Forwarded-Host', host)
-      proxyReq.setHeader('X-Forwarded-Proto', 'http')
+      proxyReq.setHeader('X-Forwarded-Proto', forwardedProto(req))
     }
   })
   proxy.on('proxyReqWs', (proxyReq: any, req: any) => {
     const host = req.headers?.host as string | undefined
     if (host) {
       proxyReq.setHeader('X-Forwarded-Host', host)
-      proxyReq.setHeader('X-Forwarded-Proto', 'http')
+      proxyReq.setHeader('X-Forwarded-Proto', forwardedProto(req))
     }
   })
 }
@@ -155,6 +162,8 @@ export default defineConfig({
   server: {
     // Listen on all interfaces so http://<LAN-IP>:5173 works (Dockerfile also passes --host 0.0.0.0).
     host: true,
+    // Tailscale Serve presents the machine's MagicDNS name. Localhost and IP hosts stay allowed.
+    allowedHosts: ['.ts.net'],
     port: 5173,
     proxy: {
       '/api': {
@@ -169,7 +178,7 @@ export default defineConfig({
             const host = req.headers?.host as string | undefined
             if (host) {
               proxyReq.setHeader('X-Forwarded-Host', host)
-              proxyReq.setHeader('X-Forwarded-Proto', 'http')
+              proxyReq.setHeader('X-Forwarded-Proto', forwardedProto(req))
             }
           })
         },
@@ -183,7 +192,7 @@ export default defineConfig({
             const host = req.headers?.host as string | undefined
             if (host) {
               proxyReq.setHeader('X-Forwarded-Host', host)
-              proxyReq.setHeader('X-Forwarded-Proto', 'http')
+              proxyReq.setHeader('X-Forwarded-Proto', forwardedProto(req))
             }
           })
         },
@@ -268,8 +277,8 @@ export default defineConfig({
             // Generate cache URLs against the browser-origin so Editor.bin requests become same-origin
             // (avoid CORS blocks from ONLYOFFICE /cache endpoints).
             proxyReq.setHeader('X-Forwarded-Host', host)
-            // We proxy over plain HTTP in docker dev; keep proto stable for DS URL generation.
-            proxyReq.setHeader('X-Forwarded-Proto', 'http')
+            // Pass through HTTPS from Tailscale Serve; direct dev access stays HTTP.
+            proxyReq.setHeader('X-Forwarded-Proto', forwardedProto(req))
           }
           proxy.on('proxyReq', _setForwardedHost)
           proxy.on('proxyReqWs', _setForwardedHost)
@@ -295,7 +304,7 @@ export default defineConfig({
             const host = req.headers?.host
             if (host) {
               proxyReq.setHeader('X-Forwarded-Host', host)
-              proxyReq.setHeader('X-Forwarded-Proto', 'http')
+              proxyReq.setHeader('X-Forwarded-Proto', forwardedProto(req))
             }
           }
           proxy.on('proxyReq', _setForwardedHost)
@@ -310,7 +319,7 @@ export default defineConfig({
             const host = req.headers?.host as string | undefined
             if (host) {
               proxyReq.setHeader('X-Forwarded-Host', host)
-              proxyReq.setHeader('X-Forwarded-Proto', 'http')
+              proxyReq.setHeader('X-Forwarded-Proto', forwardedProto(req))
             }
           })
         },

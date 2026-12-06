@@ -111,8 +111,12 @@ def _load_session(db: Session, token: str) -> tuple[FileEditSession, DbFile] | N
 
     if session_owner_still_authorized(db, row) is None:
         # CL-07: revoke capability when the owner is disabled or lost matter access.
-        row.released_at = _now()
+        released_at = _now()
+        row.released_at = released_at
         db.add(row)
+        from app.file_edit_lock_service import approve_pending_lock_requests
+
+        approve_pending_lock_requests(db, session_ids=[row.id], now=released_at)
         db.commit()
         return None
     return row, f

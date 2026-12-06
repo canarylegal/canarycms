@@ -47,6 +47,7 @@ import { canaryDocumentTitle } from './tabTitle'
 import {
   isQuoteWorkflowStatus,
   userCanAccessAccountsWorkspace,
+  userCanRunReports,
   userCanAccessAdminConsole,
   userIsCashierAccountsHome,
   userIsMasterRecovery,
@@ -208,6 +209,9 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
   const canAccessAccounts = userCanAccessAccountsWorkspace(auth.me)
   const canAccessAccountsRef = useRef(canAccessAccounts)
   canAccessAccountsRef.current = canAccessAccounts
+  const canRunReports = userCanRunReports(auth.me)
+  const canRunReportsRef = useRef(canRunReports)
+  canRunReportsRef.current = canRunReports
   const [portalSummaryEnabled, setPortalSummaryEnabled] = useState<boolean | null>(null)
   const portalSummaryEnabledRef = useRef(portalSummaryEnabled)
   portalSummaryEnabledRef.current = portalSummaryEnabled
@@ -267,6 +271,9 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
       if (next === 'accounts' && !canAccessAccountsRef.current) {
         next = 'main-menu'
       }
+      if (next === 'reports' && !canRunReportsRef.current) {
+        next = 'main-menu'
+      }
       if (next === 'portal-summary' && portalSummaryEnabledRef.current !== true) {
         next = 'main-menu'
       }
@@ -318,6 +325,7 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
     view,
     caseMenuQuoteContext,
     canAccessAccounts,
+    canRunReports,
     canAdminConsole,
     portalSummaryEnabled: portalSummaryEnabled === true,
     onNavigate: primaryNavHandlers,
@@ -472,8 +480,8 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
   const refreshTaskMenu = useCallback(async () => {
     if (!token) return
     try {
-      const q = taskMenuCaseFilter ? `?case_id=${encodeURIComponent(taskMenuCaseFilter)}` : ''
-      const data = await apiFetch<TaskMenuRow[]>(`/tasks${q}`, { token })
+      const query = taskMenuCaseFilter ? `?case_id=${encodeURIComponent(taskMenuCaseFilter)}` : ''
+      const data = await apiFetch<TaskMenuRow[]>(`/tasks${query}`, { token })
       setTaskMenuRows(Array.isArray(data) ? data : [])
     } catch {
       setTaskMenuRows([])
@@ -578,6 +586,13 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
   }, [auth.me, canAccessAccounts, syncNavFromState])
 
   useEffect(() => {
+    if (!auth.me || canRunReports) return
+    if (viewRef.current !== 'reports') return
+    setViewState('main-menu')
+    syncNavFromState({ view: 'main-menu', caseId: null }, 'replace')
+  }, [auth.me, canRunReports, syncNavFromState])
+
+  useEffect(() => {
     if (portalSummaryEnabled !== false) return
     if (viewRef.current !== 'portal-summary') return
     setViewState('main-menu')
@@ -592,6 +607,7 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
         canAdminConsoleRef.current,
         canAccessAccountsRef.current,
         portalSummaryEnabledRef.current === true,
+        canRunReportsRef.current,
       )
       if (nav.view !== parsed.view) {
         syncAppNavigationUrl(nav, 'replace')
@@ -790,6 +806,8 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
             onFilterSenderIdsChange={onPortalFilterSenderIdsChange}
             onFilterFeeEarnerIdsChange={onPortalFilterFeeEarnerIdsChange}
             onPersistFilters={persistPortalFilters}
+            matterScope={uiPrefs.portal_matter_scope}
+            onMatterScopeChange={(next) => setUiPreference('portal_matter_scope', next)}
             onSelectCase={(caseId) => onMainMenuSelectCase(caseId)}
           />
         </Suspense>
@@ -813,6 +831,7 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
     }
 
     if (view === 'reports') {
+      if (!canRunReports) return null
       return (
         <Suspense fallback={<LazyFallback />}>
           <ReportsPage
@@ -896,8 +915,8 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
                     })
                     if (!ok) return
                     try {
-                      const q = taskMenuCaseFilter ? `?case_id=${encodeURIComponent(taskMenuCaseFilter)}` : ''
-                      await apiFetch(`/tasks/completed${q}`, { token, method: 'DELETE' })
+                      const query = taskMenuCaseFilter ? `?case_id=${encodeURIComponent(taskMenuCaseFilter)}` : ''
+                      await apiFetch(`/tasks/completed${query}`, { token, method: 'DELETE' })
                       void refreshTaskMenu()
                     } catch {
                       // ignore
@@ -1058,6 +1077,8 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
         onOpenNewMatter={onOpenNewMatter}
         onRefreshCases={onRefreshCases}
         keyboardActive={view === 'main-menu'}
+        matterScope={uiPrefs.cases_matter_scope}
+        onMatterScopeChange={(next) => setUiPreference('cases_matter_scope', next)}
       />
     </>
   ) : null
@@ -1104,6 +1125,8 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
       onCreateClick={() => setQuoteWizardOpen(true)}
       toolbarMiddle={quotesFeeScalesButton}
       contextMenuVariant="quotes"
+      matterScope={uiPrefs.quotes_matter_scope}
+      onMatterScopeChange={(next) => setUiPreference('quotes_matter_scope', next)}
       onQuoteConvert={onQuoteConvert}
       onQuoteClose={onQuoteClose}
       keyboardActive={view === 'quotes' && quotesSubPanel === 'list'}
@@ -1221,6 +1244,7 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
         onUserSettings={() => setView('user-settings')}
         onAdminConsole={() => setView('admin-console')}
         canAccessAccounts={canAccessAccounts}
+        canRunReports={canRunReports}
         canAdminConsole={canAdminConsole}
         portalSummaryEnabled={portalSummaryEnabled === true}
         onLogout={confirmLogout}

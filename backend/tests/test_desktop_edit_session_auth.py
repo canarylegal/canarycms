@@ -15,7 +15,17 @@ from app.desktop_edit_session import (
     release_edit_sessions_for_user,
     session_owner_still_authorized,
 )
-from app.models import Base, Case, CaseAccessRule, CaseLockMode, CaseStatus, File as DbFile, FileEditSession, User
+from app.models import (
+    Base,
+    Case,
+    CaseAccessRule,
+    CaseLockMode,
+    CaseStatus,
+    File as DbFile,
+    FileEditLockRequest,
+    FileEditSession,
+    User,
+)
 
 
 def _session() -> Session:
@@ -27,7 +37,7 @@ def _session() -> Session:
                 patched.append((column, column.type))
                 column.type = JSON()
     try:
-        for table in (User.__table__, Case.__table__, CaseAccessRule.__table__, DbFile.__table__, FileEditSession.__table__):
+        for table in (User.__table__, Case.__table__, CaseAccessRule.__table__, DbFile.__table__, FileEditSession.__table__, FileEditLockRequest.__table__):
             table.create(engine)
     finally:
         for column, original in patched:

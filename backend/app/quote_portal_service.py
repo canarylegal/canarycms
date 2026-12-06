@@ -9,7 +9,6 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.notification_outbox import enqueue_staff
 from app.alert_dispatch import AlertKind, dispatch_alert, firm_alerts_configured, portal_public_url
 from app.audit import log_event
 from app.models import (
@@ -24,7 +23,7 @@ from app.models import (
 )
 from app.portal_activity import log_portal_activity
 from app.portal_case import require_case_portal_enabled
-from app.portal_notifications import ALERTS_NOT_CONFIGURED_MSG, list_portal_staff_recipient_users
+from app.portal_notifications import ALERTS_NOT_CONFIGURED_MSG, deliver_staff_alert, list_portal_staff_recipient_users
 from app.portal_service import (
     client_matter_description,
     contact_display_name,
@@ -419,19 +418,23 @@ def _notify_staff_quote_response(
         AlertKind.portal_quote_accepted if accepted else AlertKind.portal_quote_declined
     )
     matter_ctx = staff_matter_context(db, case_id)
-    for user in list_portal_staff_recipient_users(db, case_id):
-        addr = (user.email or "").strip()
-        if not addr:
-            continue
-        enqueue_staff(
+    delivery = db.get(QuotePortalDelivery, delivery_id)
+    contact_name = contact_display_name(contact)
+    verb = "accepted" if accepted else "declined"
+    for user in list_portal_staff_recipient_users(
+        db, case_id, delivery.sent_by_user_id if delivery is not None else None
+    ):
+        deliver_staff_alert(
             db,
+            user,
             kind=kind,
             case_id=case_id,
             event_key=str(delivery_id),
-            recipient_user_id=user.id,
             actor_id=None,
+            title="Portal",
+            message=f"{contact_name} {verb} {filename}.",
             context={
-                "contact_name": contact_display_name(contact),
+                "contact_name": contact_name,
                 "quote_filename": filename,
                 "decline_reason": (decline_reason or "").strip(),
                 **matter_ctx,

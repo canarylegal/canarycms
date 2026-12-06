@@ -172,9 +172,8 @@ export function AdminEventsTemplate({ token, subTypeId, subTypeName }: Props) {
         </button>
       </div>
       <div className="muted" style={{ marginBottom: 12, fontSize: '0.9em' }}>
-        Event names and order shown when a user opens Calendar on a case of this sub-type (after you assign the Calendar menu
-        under Matters). Lower numbers appear first. E-mail reminder cadence applies when users opt into alerts for events
-        linked to a template line.
+        Event names and order shown when a user opens Calendar on a case of this sub-type. Lower numbers appear first.
+        Reminder cadence applies when users opt into alerts for events linked to a template line.
       </div>
       {err ? <div className="error" style={{ marginBottom: 8 }}>{err}</div> : null}
 

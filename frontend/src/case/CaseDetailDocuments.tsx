@@ -85,7 +85,6 @@ export function CaseDetailDocuments({
   setCommentErr,
   setCommentOpen,
   downloadCaseExportZip,
-  setCaseDocPanel,
   onRefresh,
   docSearch,
   setDocSearch,
@@ -192,7 +191,6 @@ export function CaseDetailDocuments({
         setCommentOpen={setCommentOpen}
         importInputRef={importInputRef}
         downloadCaseExportZip={downloadCaseExportZip}
-        setCaseDocPanel={setCaseDocPanel}
         onRefresh={onRefresh}
         docSearch={docSearch}
         setDocSearch={setDocSearch}

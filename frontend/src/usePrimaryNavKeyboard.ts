@@ -8,11 +8,13 @@ function buildPrimaryNavItems(
   canAccessAccounts: boolean,
   canAdminConsole: boolean,
   portalSummaryEnabled: boolean,
+  canRunReports: boolean,
 ): PrimaryNavId[] {
   const items: PrimaryNavId[] = ['main-menu', 'quotes', 'calendar', 'tasks', 'contacts']
   if (portalSummaryEnabled) items.push('portal-summary')
   if (canAccessAccounts) items.push('accounts')
-  items.push('reports', 'user-settings')
+  if (canRunReports) items.push('reports')
+  items.push('user-settings')
   if (canAdminConsole) items.push('admin-console')
   return items
 }
@@ -29,6 +31,7 @@ export function usePrimaryNavKeyboard({
   view,
   caseMenuQuoteContext = false,
   canAccessAccounts,
+  canRunReports,
   canAdminConsole,
   portalSummaryEnabled,
   onNavigate,
@@ -38,6 +41,7 @@ export function usePrimaryNavKeyboard({
   /** When viewing a quote matter, treat sidebar focus as Quotes rather than Cases. */
   caseMenuQuoteContext?: boolean
   canAccessAccounts: boolean
+  canRunReports: boolean
   canAdminConsole: boolean
   portalSummaryEnabled: boolean
   onNavigate: NavigateHandlers
@@ -50,7 +54,7 @@ export function usePrimaryNavKeyboard({
       if (e.altKey || e.ctrlKey || e.metaKey) return
       if (isEditableKeyboardTarget(e.target) || isModalBlockingKeyboard() || isCaseContextMenuOpen()) return
 
-      const items = buildPrimaryNavItems(canAccessAccounts, canAdminConsole, portalSummaryEnabled)
+      const items = buildPrimaryNavItems(canAccessAccounts, canAdminConsole, portalSummaryEnabled, canRunReports)
       if (items.length === 0) return
 
       const current = resolvePrimaryNavView(view, caseMenuQuoteContext)
@@ -70,6 +74,7 @@ export function usePrimaryNavKeyboard({
     view,
     caseMenuQuoteContext,
     canAccessAccounts,
+    canRunReports,
     canAdminConsole,
     portalSummaryEnabled,
     onNavigate,

@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.matter_support import support_ids_by_case
 from app.models import Case, CaseEvent, CaseTask, CaseTaskStatus, User
 from app.uk_working_days import is_uk_business_day
 
@@ -64,6 +65,29 @@ def _event_date_as_date(ed: date | datetime) -> date:
     return ed
 
 
+def people_on_file(db: Session, case: Case) -> set[uuid.UUID]:
+    """Fee earner and support currently stored on the matter."""
+    people = set(support_ids_by_case(db, [case.id]).get(case.id, []))
+    if case.fee_earner_user_id:
+        people.add(case.fee_earner_user_id)
+    return people
+
+
+def resolve_event_task_assignee(db: Session, case: Case, current_id: uuid.UUID | None) -> uuid.UUID | None:
+    """Keep an assignee who is still the fee earner or support. Otherwise use the fee earner."""
+    if current_id and current_id in people_on_file(db, case):
+        person = db.get(User, current_id)
+        if person and person.is_active:
+            return current_id
+    default_id = case.fee_earner_user_id or case.created_by
+    if not default_id:
+        return None
+    person = db.get(User, default_id)
+    if person and person.is_active:
+        return default_id
+    return None
+
+
 def sync_tracked_case_event_task(
     db: Session,
     *,
@@ -83,9 +107,8 @@ def sync_tracked_case_event_task(
         return
 
     ed = _event_date_as_date(case_event.event_date)  # type: ignore[arg-type]
-    assignee = case.fee_earner_user_id or case.created_by
-    assignee_user = db.get(User, assignee) if assignee else None
-    if not assignee_user or not assignee_user.is_active:
+    assignee = resolve_event_task_assignee(db, case, linked.assigned_to_user_id if linked is not None else None)
+    if assignee is None:
         log.warning(
             "event_tracked_task: no active assignee for case_event_id=%s case_id=%s",
             case_event.id,
@@ -151,7 +174,7 @@ def refresh_tracked_event_tasks(db: Session) -> None:
         if not case:
             db.delete(task)
             continue
-        assignee = case.fee_earner_user_id or case.created_by
+        assignee = resolve_event_task_assignee(db, case, task.assigned_to_user_id)
 
         ed = _event_date_as_date(ev.event_date)
         new_prio = priority_for_tracked_event(uk_today=uk_today, event_date=ed)
@@ -163,7 +186,7 @@ def refresh_tracked_event_tasks(db: Session) -> None:
         if task.due_at != new_due:
             task.due_at = new_due
             changed = True
-        if task.assigned_to_user_id != assignee:
+        if assignee is not None and task.assigned_to_user_id != assignee:
             task.assigned_to_user_id = assignee
             changed = True
         if changed:

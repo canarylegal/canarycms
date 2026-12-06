@@ -6,7 +6,7 @@ import uuid
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.audit import log_event
@@ -33,6 +33,7 @@ from app.portal_service import (
 from app.matter_contact_constants import is_client_matter_contact_type, is_exchange_matter_contact_type
 from app.schemas import (
     CasePortalActivityOut,
+    CasePortalMenuSummaryOut,
     CasePortalFolderShareContactOut,
     CasePortalNotificationSettingsIn,
     CasePortalNotificationSettingsOut,
@@ -262,6 +263,63 @@ def list_case_portal_folder_share_contacts(
             )
         )
     return out
+
+
+@router.get("/menu-summary", response_model=CasePortalMenuSummaryOut)
+def case_portal_menu_summary(
+    case_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> CasePortalMenuSummaryOut:
+    """Outstanding and completed portal work for the case menu preview."""
+    _require_portal(case_id, user, db)
+    from app.models import (
+        CanarySignRequest,
+        CanarySignStatus,
+        PortalFormSubmission,
+        PortalFormSubmissionStatus,
+        QuotePortalDelivery,
+        QuotePortalDeliveryStatus,
+    )
+
+    def _count(model, *criteria) -> int:
+        return int(db.scalar(select(func.count()).select_from(model).where(*criteria)) or 0)
+
+    outstanding = (
+        _count(
+            PortalFormSubmission,
+            PortalFormSubmission.case_id == case_id,
+            PortalFormSubmission.status == PortalFormSubmissionStatus.pending,
+        )
+        + _count(
+            QuotePortalDelivery,
+            QuotePortalDelivery.case_id == case_id,
+            QuotePortalDelivery.status == QuotePortalDeliveryStatus.pending,
+        )
+        + _count(
+            CanarySignRequest,
+            CanarySignRequest.case_id == case_id,
+            CanarySignRequest.status == CanarySignStatus.pending,
+        )
+    )
+    completed = (
+        _count(
+            PortalFormSubmission,
+            PortalFormSubmission.case_id == case_id,
+            PortalFormSubmission.status == PortalFormSubmissionStatus.completed,
+        )
+        + _count(
+            QuotePortalDelivery,
+            QuotePortalDelivery.case_id == case_id,
+            QuotePortalDelivery.status.in_((QuotePortalDeliveryStatus.accepted, QuotePortalDeliveryStatus.declined)),
+        )
+        + _count(
+            CanarySignRequest,
+            CanarySignRequest.case_id == case_id,
+            CanarySignRequest.status.in_((CanarySignStatus.completed, CanarySignStatus.declined)),
+        )
+    )
+    return CasePortalMenuSummaryOut(outstanding=outstanding, completed=completed)
 
 
 @router.get("/share-status", response_model=CasePortalShareStatusOut)

@@ -24,7 +24,6 @@ export function CaseDocsToolbar({
   setCommentOpen,
   importInputRef,
   downloadCaseExportZip,
-  setCaseDocPanel,
   onRefresh,
   docSearch,
   setDocSearch,
@@ -50,7 +49,6 @@ export function CaseDocsToolbar({
   | 'setCommentOpen'
   | 'importInputRef'
   | 'downloadCaseExportZip'
-  | 'setCaseDocPanel'
   | 'onRefresh'
   | 'docSearch'
   | 'setDocSearch'
@@ -211,17 +209,6 @@ export function CaseDocsToolbar({
             <CaseDocsToolbarBtnIcon d={CASE_DOCS_TOOLBAR_ICONS.export} />
             Export
           </button>
-          {portalEnabled ? (
-            <button
-              type="button"
-              className="btn btnCaseChrome caseDocsToolbarActionBtn"
-              disabled={busy}
-              onClick={() => setCaseDocPanel('portal-hub')}
-            >
-              <CaseDocsToolbarBtnIcon d={CASE_DOCS_TOOLBAR_ICONS.portal} />
-              Portal
-            </button>
-          ) : null}
           <button
             type="button"
             className="btn btnCaseChrome caseDocsToolbarActionBtn"

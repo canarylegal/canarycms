@@ -1,4 +1,8 @@
-"""Calendar e-mail alert subscriptions + scheduled sends."""
+"""Calendar reminder subscriptions + scheduled sends.
+
+Who opted in still decides whether a reminder is sent. The channel follows that
+person's notification choice (e-mail, in-app, or both).
+"""
 
 from __future__ import annotations
 
@@ -21,7 +25,7 @@ from app.models import (
     User,
 )
 from app.alert_dispatch import AlertKind
-from app.notification_outbox import enqueue_staff
+from app.portal_notifications import deliver_staff_alert, list_menu_recipient_users
 from fastapi import HTTPException
 from app.firm_email_service import resolve_alert_transport
 
@@ -202,6 +206,20 @@ def _should_fire(
     return kinds
 
 
+def _case_id_for_event_key(db: Session, event_key: str) -> uuid.UUID | None:
+    if not event_key.startswith(f"c{SEP}"):
+        return None
+    raw = event_key.split(SEP, 1)[1]
+    try:
+        event_id = uuid.UUID(raw)
+    except ValueError:
+        return None
+    event = db.get(CaseEvent, event_id)
+    if event is None:
+        return None
+    return event.case_id
+
+
 def process_due_calendar_notifications(db: Session) -> int:
     """Queue due reminders without network I/O; caller commits the batch."""
 
@@ -218,7 +236,7 @@ def process_due_calendar_notifications(db: Session) -> int:
     sent_count = 0
     for sub in rows:
         user = db.get(User, sub.user_id)
-        if not user or not user.is_active or not (user.email or "").strip():
+        if not user or not user.is_active:
             continue
         anchor = sub.anchor_date
         on_day, every_n, every_unit = _template_rules(db, sub.matter_template_id)
@@ -248,19 +266,29 @@ def process_due_calendar_notifications(db: Session) -> int:
                 is not None
             ):
                 continue
-            queued = enqueue_staff(
-                db,
-                kind=AlertKind.calendar_event_reminder,
-                case_id=None,
-                event_key=event_key,
-                recipient_user_id=user.id,
-                actor_id=None,
-                context={
-                    "title": sub.title_snapshot or "Event",
-                    "anchor_label": anchor.isoformat() if anchor else "unknown",
-                },
-            )
-            if queued is None:
+            title = sub.title_snapshot or "Event"
+            when = anchor.isoformat() if anchor else "unknown"
+            case_id = _case_id_for_event_key(db, sub.event_key)
+            recipients = [user]
+            if case_id is not None:
+                chosen = list_menu_recipient_users(db, case_id, "calendar", user.id)
+                if chosen is not None:
+                    recipients = chosen
+            delivered_any = False
+            for recipient in recipients:
+                delivered = deliver_staff_alert(
+                    db,
+                    recipient,
+                    kind=AlertKind.calendar_event_reminder,
+                    case_id=case_id,
+                    event_key=event_key if recipient.id == user.id else f"{sub.event_key}:{event_key}",
+                    actor_id=None,
+                    title="Calendar reminder",
+                    message=f"{title} is due on {when}.",
+                    context={"title": title, "anchor_label": when},
+                )
+                delivered_any = delivered_any or delivered
+            if not delivered_any:
                 continue
             sent_count += 1
     return sent_count

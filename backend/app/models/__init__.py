@@ -40,6 +40,8 @@ from app.models.case_matter import (
     CaseReferenceCounter,
     CasePropertyDetails,
     CaseAccessRule,
+    UserTeamMember,
+    CaseSupportMember,
 )
 
 from app.models.firm import (
@@ -84,6 +86,7 @@ from app.models.portal_contact import (
     QuotePortalDelivery,
     PortalLoginOtp,
     MailPluginAuthCode,
+    MailPluginHandoff,
     CaseContact,
     CaseDocsView,
 )
@@ -219,6 +222,8 @@ __all__ = [
     'CaseReferenceCounter',
     'CasePropertyDetails',
     'CaseAccessRule',
+    'UserTeamMember',
+    'CaseSupportMember',
     'LetterheadStyle',
     'PrecedentKind',
     'PrecedentCategory',
@@ -246,11 +251,14 @@ __all__ = [
     'MatterPortalAccess',
     'ContactPortalGrant',
     'CasePortalStaffRecipient',
+    'CaseNotificationAudience',
+    'StaffAppNotification',
     'PortalActivityEvent',
     'QuotePortalDeliveryStatus',
     'QuotePortalDelivery',
     'PortalLoginOtp',
     'MailPluginAuthCode',
+    'MailPluginHandoff',
     'CaseContact',
     'CaseDocsView',
     'PortalFormFieldType',
@@ -330,6 +338,7 @@ from app.models.invoice_allocation_reversal import InvoiceAllocationReversal
 from app.models.financial_report_snapshot import FinancialReportSnapshot
 from app.models.document_operation import DocumentOperation
 from app.models.notification_outbox import NotificationOutbox, NotificationAttempt
+from app.models.staff_notifications import CaseNotificationAudience, StaffAppNotification
 from app.models.canary_sign_recovery import CanarySignRecovery
 
 from .portal_contact import PortalMatterBlock

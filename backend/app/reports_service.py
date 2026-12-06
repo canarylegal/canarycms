@@ -21,6 +21,7 @@ from app.models import (
     Case,
     CaseEvent,
     CaseInvoice,
+    CaseSupportMember,
     CaseInvoiceLine,
     CaseSource,
     CaseStatus,
@@ -82,6 +83,51 @@ def list_fee_earner_pick_users(user: User, db: Session) -> list[User]:
     if user_may_be_fee_earner(user, db):
         return [user]
     return []
+
+
+def _may_choose_report_people(user: User, db: Session) -> bool:
+    return user_effective_admin(user, db) or user_may_access_accounts_workspace(user, db)
+
+
+def list_time_report_users(user: User, db: Session) -> list[User]:
+    """Fee earners, plus support staff on a file, for WIP and time recorded."""
+    base = list_fee_earner_pick_users(user, db)
+    if not _may_choose_report_people(user, db):
+        return base
+    known = {row.id for row in base}
+    support_ids = [
+        user_id
+        for user_id in db.scalars(select(CaseSupportMember.user_id).distinct()).all()
+        if user_id not in known
+    ]
+    if not support_ids:
+        return base
+    extras = db.scalars(select(User).where(User.id.in_(support_ids), User.is_active.is_(True))).all()
+    return sorted([*base, *extras], key=lambda row: (row.display_name or row.email or "").lower())
+
+
+def enforce_time_report_user_ids(user: User, db: Session, requested: list[uuid.UUID]) -> list[uuid.UUID]:
+    """WIP and time recorded may include support who are not fee earners."""
+    if not _may_choose_report_people(user, db):
+        return enforce_fee_earner_ids(user, db, requested)
+    if not requested:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Select at least one person.")
+    uniq = list(dict.fromkeys(requested))
+    allowed = {row.id for row in list_time_report_users(user, db)}
+    for user_id in uniq:
+        if user_id in allowed:
+            continue
+        target = db.get(User, user_id)
+        if not target or not target.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="One of the selected people is unknown or inactive.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="One of the selected people is not a fee earner and is not support on a file.",
+        )
+    return uniq
 
 
 def _signed_amount_expr():

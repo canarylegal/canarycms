@@ -47,6 +47,7 @@ class UserPermissionCategory(Base):
     perm_post_anticipated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     perm_approve_payments: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     perm_approve_invoices: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    perm_reports: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     perm_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
@@ -83,6 +84,8 @@ class User(Base):
     email_outlook_web_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     # When email_launch_preference is desktop: Outlook (Graph handoff) vs Thunderbird/other (mailto only).
     email_desktop_client: Mapped[str] = mapped_column(String(32), nullable=False, default="outlook")
+    # How this person wants staff alerts delivered: email, in_app, or both.
+    notification_channel: Mapped[str] = mapped_column(String(16), nullable=False, default="both", server_default="both")
 
     appearance_font: Mapped[str | None] = mapped_column(Text, nullable=True)
     appearance_accent: Mapped[str] = mapped_column(String(7), nullable=False, default="#f0d010")

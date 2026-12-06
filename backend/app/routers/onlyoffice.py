@@ -1062,8 +1062,12 @@ async def _onlyoffice_callback(
                 "onlyoffice_callback: session owner no longer authorised for file %s - skipping save",
                 file_id,
             )
-            active_sess.released_at = datetime.now(timezone.utc)
+            released_at = datetime.now(timezone.utc)
+            active_sess.released_at = released_at
             db.add(active_sess)
+            from app.file_edit_lock_service import approve_pending_lock_requests
+
+            approve_pending_lock_requests(db, session_ids=[active_sess.id], now=released_at)
             if row.oo_force_save_pending:
                 _oo_refuse_force_save(
                     db,

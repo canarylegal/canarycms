@@ -215,7 +215,7 @@ export function CalendarEventDraftModal({
                     onChange={(e) => setDraft({ ...draft, emailAlert: e.target.checked })}
                   />
                   <span className="muted" style={{ lineHeight: 1.4 }}>
-                    E-mail reminders for this event (requires Admin → E-mail → SMTP). Other users can opt in separately.
+                    Reminders for this event follow each person's choice in User settings. Other users can opt in separately.
                   </span>
                 </label>
               ) : null}
@@ -241,7 +241,7 @@ export function CalendarEventDraftModal({
                     onChange={(e) => setDraft({ ...draft, emailAlert: e.target.checked })}
                   />
                   <span className="muted" style={{ lineHeight: 1.4 }}>
-                    E-mail reminders for this event (requires Admin → E-mail → SMTP). Other users can opt in separately.
+                    Reminders for this event follow each person's choice in User settings. Other users can opt in separately.
                   </span>
                 </label>
               ) : null}
@@ -265,7 +265,7 @@ export function CalendarEventDraftModal({
                     onChange={(e) => setDraft({ ...draft, emailAlert: e.target.checked })}
                   />
                   <span className="muted" style={{ lineHeight: 1.4 }}>
-                    E-mail reminders for this event (requires Admin → E-mail → SMTP). Other users can opt in separately.
+                    Reminders for this event follow each person's choice in User settings. Other users can opt in separately.
                   </span>
                 </label>
               ) : null}

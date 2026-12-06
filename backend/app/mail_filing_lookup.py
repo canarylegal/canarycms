@@ -78,6 +78,7 @@ def filing_matches(payload, user, db):
                     'requires_confirmation': True, 'next_offset': payload.offset + 50}
         matches.append(MailFilingMatch(id=case.id, case_number=case.case_number,
             client_name=case.client_name, matter_description=case.title,
-            file_id=file.id, file_name=file.original_filename, folder_path=file.folder_path or ''))
+            file_id=file.id, file_name=file.original_filename, folder_path=file.folder_path or '',
+            filed_at=file.created_at))
     return {'matches': matches, 'lookup_status': 'possible_matches' if matches else 'no_match',
             'requires_confirmation': True}

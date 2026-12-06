@@ -1,4 +1,4 @@
-import { useCallback, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { apiFetch } from '../api'
 import { CaseTimePanel } from '../CaseTimePanel'
 import { EventsPage, type EventsEmbeddedActions } from '../EventsPage'
@@ -30,6 +30,7 @@ import { FirmModulePortalSectionSlot } from '../firm/FirmModuleStubSlots'
 import { CasePortalPanel } from './CasePortalPanel'
 import { PortalFolderSharePanel } from './PortalFolderSharePanel'
 import { PropertyDetailsForm } from './PropertyDetailsForm'
+import { AddSupportField } from '../MatterSupport'
 
 type ExclusiveDropdown = {
   isOpen: (key: 'feeEarner' | 'status' | 'head' | 'source' | 'sub') => boolean
@@ -244,6 +245,8 @@ type AccountsPanelProps = {
   caseId: string
   token: string
   currentUser?: UserPublic | null
+  feeEarnerUserId?: string
+  supportUserIds?: string[]
   accountsSubTab: 'ledger' | 'time'
   setAccountsSubTab: (v: 'ledger' | 'time') => void
   backToDocuments: () => void
@@ -254,6 +257,8 @@ export function CaseDetailAccountsPanel({
   caseId,
   token,
   currentUser,
+  feeEarnerUserId,
+  supportUserIds,
   accountsSubTab,
   setAccountsSubTab,
   backToDocuments,
@@ -298,6 +303,8 @@ export function CaseDetailAccountsPanel({
               token={token}
               isAdmin={Boolean(currentUser?.admin_console_access)}
               currentUserId={currentUser?.id ?? ''}
+              feeEarnerUserId={feeEarnerUserId}
+              supportUserIds={supportUserIds}
             />
           )}
         </CaseDocPanelScroll>
@@ -322,6 +329,7 @@ type EditDetailsPanelProps = {
   editFeeEarnerOptions: { value: string; label: string }[]
   editFeeEarner: string
   setEditFeeEarner: (v: string) => void
+  supportUserIds: string[]
   editStatusOptions: { value: string; label: string }[]
   editCaseStatus: CaseWorkflowStatus
   setEditCaseStatus: (v: CaseWorkflowStatus) => void
@@ -355,6 +363,7 @@ export function CaseDetailEditDetailsPanel({
   editFeeEarnerOptions,
   editFeeEarner,
   setEditFeeEarner,
+  supportUserIds,
   editStatusOptions,
   editCaseStatus,
   setEditCaseStatus,
@@ -371,6 +380,17 @@ export function CaseDetailEditDetailsPanel({
   onRefresh,
   onCaseListInvalidate,
 }: EditDetailsPanelProps) {
+  const [supportIds, setSupportIds] = useState(supportUserIds)
+  const [supportStaff, setSupportStaff] = useState<UserSummary[]>([])
+  useEffect(() => {
+    let active = true
+    void apiFetch<UserSummary[]>('/users', { token })
+      .then((rows) => {
+        if (active) setSupportStaff(rows.filter((user) => user.is_active))
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [token])
   return (
     <div className="caseDocPanelInset caseDocPanelHost stack">
       <CaseDocPanelChrome title="Case details" onClose={backToDocuments} closeDisabled={busy} />
@@ -427,12 +447,22 @@ export function CaseDetailEditDetailsPanel({
             label="Fee earner"
             options={editFeeEarnerOptions}
             value={editFeeEarner}
-            onChange={setEditFeeEarner}
+            onChange={(next) => {
+              setEditFeeEarner(next)
+              setSupportIds((ids) => ids.filter((id) => id !== next))
+            }}
             open={editCaseDropdown.isOpen('feeEarner')}
             onOpenChange={(next) => editCaseDropdown.setOpen('feeEarner', next)}
             disabled={busy}
             placeholder="Select fee earner"
             emptyMessage={editFeeEarnerOptions.length === 0 ? 'No fee earners available.' : undefined}
+          />
+          <AddSupportField
+            staff={supportStaff}
+            feeEarnerId={editFeeEarner}
+            selected={supportIds}
+            onChange={setSupportIds}
+            disabled={busy}
           />
           <SingleSelectDropdown
             label="Status"
@@ -495,6 +525,7 @@ export function CaseDetailEditDetailsPanel({
                     json: {
                       matter_description: editMatterDescription.trim(),
                       fee_earner_user_id: editFeeEarner,
+                      support_user_ids: supportIds.filter((id) => id !== editFeeEarner),
                       status: editCaseStatus,
                       source_id: editSourceId.trim() ? editSourceId.trim() : null,
                       ...(editPracticeArea.trim()

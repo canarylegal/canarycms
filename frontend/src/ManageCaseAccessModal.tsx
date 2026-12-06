@@ -283,7 +283,7 @@ export function ManageCaseAccessModal({
     lockMode === 'open_by_default'
       ? 'Blacklist: everyone can access unless moved to “No access”.'
       : lockMode === 'allow_list'
-        ? 'Whitelist: only admins, the fee earner, and people under “Can access”; grant others with ← .'
+        ? 'Whitelist: only admins, the fee earner, and people under “Can access”. Support on this file are included by default; grant others with ← .'
         : 'Choose Blacklist or Whitelist above.'
 
   return (

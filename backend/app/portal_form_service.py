@@ -1032,6 +1032,7 @@ def complete_submission(
         form_name=template.name,
         submission_id=submission.id,
         matter_label=client_matter_description(case),
+        process_owner_id=submission.sent_by_user_id,
     )
     return submission
 

@@ -223,6 +223,7 @@ export default function MailPluginConnectPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [signedIn, setSignedIn] = useState(false)
+  const [thunderbirdConnected, setThunderbirdConnected] = useState(false)
 
   const loadMe = useCallback(async (accessToken: string, opts?: { quiet?: boolean }) => {
     setLoadingMe(true)
@@ -290,14 +291,15 @@ export default function MailPluginConnectPage() {
           redirect_uri: params.redirectUri,
         },
       })
-      const target = new URL(params.redirectUri)
       if (params.client === 'thunderbird') {
-        target.hash = new URLSearchParams({ code: res.code, state: params.state, client: params.client }).toString()
-      } else {
-        target.searchParams.set('code', res.code)
-        target.searchParams.set('state', params.state)
-        target.searchParams.set('client', params.client)
+        setThunderbirdConnected(true)
+        setBusy(false)
+        return
       }
+      const target = new URL(params.redirectUri)
+      target.searchParams.set('code', res.code)
+      target.searchParams.set('state', params.state)
+      target.searchParams.set('client', params.client)
       window.location.replace(target.toString())
     } catch (e: unknown) {
       setError((e as ApiError).message ?? 'Could not authorize the add-in.')
@@ -342,8 +344,8 @@ export default function MailPluginConnectPage() {
         <div className="card" style={{ maxWidth: 520, margin: '24px auto 0' }}>
           <h2 style={{ margin: '0 0 8px', fontSize: 20 }}>Connect {clientLabel}</h2>
           <p className="muted" style={{ marginTop: 0 }}>
-            Signed in as <strong>{me.display_name || me.email}</strong>. Allow {clientLabel} to access Canary on this
-            computer?
+            Signed in as <strong>{me.display_name || me.email}</strong>.
+            {params.client === 'thunderbird' ? null : ` Allow ${clientLabel} to access Canary on this computer?`}
           </p>
           {authorizeBlock ? <div className="error">{authorizeBlock}</div> : null}
           {me.session_second_factor_verified === false ? (
@@ -351,16 +353,23 @@ export default function MailPluginConnectPage() {
               Verify with passkey
             </button>
           ) : null}
+          {thunderbirdConnected ? (
+            <p className="muted" style={{ marginTop: 0 }}>
+              Thunderbird is connected. You can close this tab.
+            </p>
+          ) : null}
           {error ? <div className="error">{error}</div> : null}
           <div className="loginActionsRow" style={{ marginTop: 16 }}>
-            <button
-              type="button"
-              className="btn primary"
-              disabled={busy || Boolean(authorizeBlock)}
-              onClick={() => void authorize()}
-            >
-              {busy ? 'Authorizing…' : `Authorise ${clientLabel}`}
-            </button>
+            {thunderbirdConnected ? null : (
+              <button
+                type="button"
+                className="btn primary"
+                disabled={busy || Boolean(authorizeBlock)}
+                onClick={() => void authorize()}
+              >
+                {busy ? 'Authorizing…' : `Authorise ${clientLabel}`}
+              </button>
+            )}
             <button
               type="button"
               className="btn"

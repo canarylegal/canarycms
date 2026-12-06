@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { apiFetch } from './api'
 import { CanaryMark } from './AppBrand'
 import { PrimaryNavButton } from './NavIcon'
-import { useNotifications } from './NotificationsProvider'
+import { useNotifications, type AppNotification } from './NotificationsProvider'
+import { answerDocumentLockRequest } from './useDocumentLockRequests'
 import { SupportTicketModal, type SupportTicketKind } from './SupportTicketModal'
 import { useDialogs } from './DialogProvider'
 
@@ -21,6 +22,12 @@ export type FirmPackageStatus = {
 }
 
 const SIDEBAR_EXPANDED_KEY = 'canary-sidebar-expanded'
+const NOTIFY_CARD_LEAVE_MS = 200
+const NOTIFY_PANEL_LEAVE_MS = 160
+
+function prefersReducedMotion(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
 
 function readSidebarExpanded(): boolean {
   try {
@@ -40,6 +47,51 @@ function persistSidebarExpanded(expanded: boolean) {
   } catch {
     // ignore
   }
+}
+
+function NotifyGearIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        fill="currentColor"
+        d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.2 7.2 0 0 0-1.63-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.58.22-1.12.53-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.31.6.22l2.39-.96c.51.41 1.05.72 1.63.94l.36 2.54c.05.24.26.42.5.42h3.84c.24 0 .45-.18.5-.42l.36-2.54c.58-.22 1.12-.53 1.63-.94l2.39.96c.22.09.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"
+      />
+    </svg>
+  )
+}
+
+function NotifyMinimiseIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path fill="currentColor" d="M5 12.75h14v1.5H5z" />
+    </svg>
+  )
+}
+
+function NotifyCloseIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path fill="currentColor" d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6z" />
+    </svg>
+  )
+}
+
+const LOCK_RELEASE_ASK = /^(.+) asked you to release the lock on (.+)\.$/
+
+function notificationCopy(note: AppNotification): { title: string | null; body: string } {
+  const stored = note.title?.trim()
+  if (stored) {
+    const suffix = ` on ${stored}.`
+    if (note.message.endsWith(suffix)) {
+      return { title: stored, body: `${note.message.slice(0, -suffix.length)}.` }
+    }
+    return { title: stored, body: note.message }
+  }
+  if (note.lockRequestId) {
+    const match = note.message.match(LOCK_RELEASE_ASK)
+    if (match) return { title: match[2], body: `${match[1]} asked you to release the lock.` }
+  }
+  return { title: null, body: note.message }
 }
 
 function formatNotifyTime(iso: string): string {
@@ -85,6 +137,7 @@ type Props = {
   onUserSettings: () => void
   onAdminConsole: () => void
   canAccessAccounts: boolean
+  canRunReports?: boolean
   canAdminConsole: boolean
   portalSummaryEnabled?: boolean
   onLogout: () => void
@@ -107,6 +160,7 @@ export function AppSidebar({
   onUserSettings,
   onAdminConsole,
   canAccessAccounts,
+  canRunReports = true,
   canAdminConsole,
   portalSummaryEnabled = false,
   onLogout,
@@ -114,16 +168,35 @@ export function AppSidebar({
 }: Props) {
   const [expanded, setExpanded] = useState(readSidebarExpanded)
   const [notifyOpen, setNotifyOpen] = useState(false)
-  const [panelPos, setPanelPos] = useState<{ top: number; left: number } | null>(null)
+  const [panelClosing, setPanelClosing] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [tuckedIds, setTuckedIds] = useState<Set<string>>(() => new Set())
+  const [leavingIds, setLeavingIds] = useState<Set<string>>(() => new Set())
+  const [leaveHeights, setLeaveHeights] = useState<Map<string, number>>(() => new Map())
   const notifyWrapRef = useRef<HTMLDivElement>(null)
   const brandBtnRef = useRef<HTMLButtonElement>(null)
+  const leaveTimers = useRef<Map<string, number>>(new Map())
+  const pendingDismissRef = useRef<Set<string>>(new Set())
+  const panelCloseTimer = useRef(0)
+  const arrivalSeen = useRef(0)
+  const lockAttentionSeen = useRef(0)
   const supportWrapRef = useRef<HTMLDivElement>(null)
   const supportBtnRef = useRef<HTMLButtonElement>(null)
   const [supportMenuOpen, setSupportMenuOpen] = useState(false)
   const [supportMenuPos, setSupportMenuPos] = useState<{ top: number; left: number } | null>(null)
   const [ticketKind, setTicketKind] = useState<SupportTicketKind | null>(null)
   const [firmPackage, setFirmPackage] = useState<FirmPackageStatus | null>(null)
-  const { notifications, unreadCount, markAllRead, clearAll } = useNotifications()
+  const { notifications, unreadCount, arrival, lockAttention, autoDisplay, setAutoDisplay, markRead, clearAll, settleLockRequest } = useNotifications()
+  const notificationsRef = useRef(notifications)
+  const tuckedRef = useRef(tuckedIds)
+  const showHistoryRef = useRef(showHistory)
+  const notifyOpenRef = useRef(notifyOpen)
+  notificationsRef.current = notifications
+  tuckedRef.current = tuckedIds
+  showHistoryRef.current = showHistory
+  notifyOpenRef.current = notifyOpen
+  const [answeringLockId, setAnsweringLockId] = useState<string | null>(null)
   const { alert } = useDialogs()
   const firmFault = Boolean(firmPackage?.fault)
 
@@ -158,49 +231,88 @@ export function AppSidebar({
     }
   }, [])
 
-  useLayoutEffect(() => {
-    if (!notifyOpen) {
-      setPanelPos(null)
+  useEffect(() => {
+    if (arrival === arrivalSeen.current) return
+    arrivalSeen.current = arrival
+    if (!autoDisplay) return
+    if (panelCloseTimer.current) {
+      window.clearTimeout(panelCloseTimer.current)
+      panelCloseTimer.current = 0
+      setPanelClosing(false)
+    }
+    setShowHistory(false)
+    setSettingsOpen(false)
+    setTuckedIds(new Set())
+    setNotifyOpen(true)
+  }, [arrival, autoDisplay])
+
+  useEffect(() => {
+    if (lockAttention === lockAttentionSeen.current) return
+    lockAttentionSeen.current = lockAttention
+    if (lockAttention === 0) return
+    if (panelCloseTimer.current) {
+      window.clearTimeout(panelCloseTimer.current)
+      panelCloseTimer.current = 0
+      setPanelClosing(false)
+    }
+    setShowHistory(false)
+    setSettingsOpen(false)
+    setTuckedIds(new Set())
+    setNotifyOpen(true)
+  }, [lockAttention])
+
+  const closeNotifyPanel = useCallback(() => {
+    if (!notifyOpenRef.current || panelCloseTimer.current) return
+    if (prefersReducedMotion()) {
+      setSettingsOpen(false)
+      setNotifyOpen(false)
       return
     }
-    function place() {
-      const btn = brandBtnRef.current
-      if (!btn) return
-      const r = btn.getBoundingClientRect()
-      const width = Math.min(320, window.innerWidth - 24)
-      let left = r.right + 8
-      if (left + width > window.innerWidth - 8) {
-        left = Math.max(8, r.left)
-      }
-      let top = r.top
-      const maxH = Math.min(420, window.innerHeight - 16)
-      if (top + maxH > window.innerHeight - 8) {
-        top = Math.max(8, window.innerHeight - maxH - 8)
-      }
-      setPanelPos({ top, left })
-    }
-    place()
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
+    setPanelClosing(true)
+    panelCloseTimer.current = window.setTimeout(() => {
+      panelCloseTimer.current = 0
+      setPanelClosing(false)
+      setSettingsOpen(false)
+      setNotifyOpen(false)
+    }, NOTIFY_PANEL_LEAVE_MS)
+  }, [])
+
+  useEffect(() => {
+    const timers = leaveTimers.current
     return () => {
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
+      for (const timer of timers.values()) window.clearTimeout(timer)
+      if (panelCloseTimer.current) window.clearTimeout(panelCloseTimer.current)
     }
-  }, [notifyOpen, expanded])
+  }, [])
 
   useEffect(() => {
     if (!notifyOpen) return
-    markAllRead()
     function onDocMouseDown(e: MouseEvent) {
       const wrap = notifyWrapRef.current
       const panel = document.getElementById('app-sidebar-notify-panel')
       const t = e.target
       if (!(t instanceof Node)) return
       if (wrap?.contains(t) || panel?.contains(t)) return
-      setNotifyOpen(false)
+      closeNotifyPanel()
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setNotifyOpen(false)
+      if (e.key !== 'Escape') return
+      if (e.target instanceof Element) {
+        const foreignDialog = e.target.closest('[role="dialog"]')
+        const panel = document.getElementById('app-sidebar-notify-panel')
+        if (foreignDialog && foreignDialog !== panel && !panel?.contains(foreignDialog)) return
+      }
+      e.preventDefault()
+      if (settingsOpen) {
+        document
+          .getElementById('app-sidebar-notify-panel')
+          ?.querySelector<HTMLButtonElement>('button[aria-label="Notification settings"]')
+          ?.focus()
+        setSettingsOpen(false)
+        return
+      }
+      brandBtnRef.current?.focus()
+      closeNotifyPanel()
     }
     document.addEventListener('mousedown', onDocMouseDown)
     document.addEventListener('keydown', onKey)
@@ -208,7 +320,103 @@ export function AppSidebar({
       document.removeEventListener('mousedown', onDocMouseDown)
       document.removeEventListener('keydown', onKey)
     }
-  }, [notifyOpen, markAllRead])
+  }, [notifyOpen, settingsOpen, closeNotifyPanel])
+
+  function openNotifications() {
+    if (panelCloseTimer.current) {
+      window.clearTimeout(panelCloseTimer.current)
+      panelCloseTimer.current = 0
+      setPanelClosing(false)
+      setNotifyOpen(true)
+      return
+    }
+    if (notifyOpen) {
+      closeNotifyPanel()
+      return
+    }
+    setShowHistory(false)
+    setSettingsOpen(false)
+    setTuckedIds(new Set())
+    setNotifyOpen(true)
+  }
+
+  function playCardLeave(id: string, commit: () => void) {
+    if (showHistoryRef.current || prefersReducedMotion()) {
+      commit()
+      return
+    }
+    if (leaveTimers.current.has(id)) return
+    const node = document.querySelector<HTMLElement>(`[data-notify-id="${CSS.escape(id)}"]`)
+    const height = node ? Math.ceil(node.getBoundingClientRect().height) : 160
+    setLeaveHeights((prev) => {
+      const next = new Map(prev)
+      next.set(id, height)
+      return next
+    })
+    setLeavingIds((prev) => {
+      const next = new Set(prev)
+      next.add(id)
+      return next
+    })
+    const timer = window.setTimeout(() => {
+      leaveTimers.current.delete(id)
+      setLeavingIds((prev) => {
+        if (!prev.has(id)) return prev
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
+      setLeaveHeights((prev) => {
+        if (!prev.has(id)) return prev
+        const next = new Map(prev)
+        next.delete(id)
+        return next
+      })
+      commit()
+    }, NOTIFY_CARD_LEAVE_MS)
+    leaveTimers.current.set(id, timer)
+  }
+
+  function closeNotification(id: string) {
+    pendingDismissRef.current.add(id)
+    playCardLeave(id, () => {
+      markRead(id)
+      const history = showHistoryRef.current
+      const pending = pendingDismissRef.current
+      const stillShown = notificationsRef.current.filter((n) => {
+        if (pending.has(n.id) || tuckedRef.current.has(n.id)) return history
+        if (history) return true
+        return !n.read
+      })
+      pending.delete(id)
+      if (!history && stillShown.length === 0 && leaveTimers.current.size === 0) {
+        setSettingsOpen(false)
+        setNotifyOpen(false)
+      }
+    })
+  }
+
+  function minimiseNotification(id: string) {
+    pendingDismissRef.current.add(id)
+    playCardLeave(id, () => {
+      setTuckedIds((prev) => {
+        const next = new Set(prev)
+        next.add(id)
+        return next
+      })
+      const history = showHistoryRef.current
+      const pending = pendingDismissRef.current
+      const stillShown = notificationsRef.current.filter((n) => {
+        if (n.id === id || pending.has(n.id) || tuckedRef.current.has(n.id)) return false
+        return history || !n.read
+      })
+      pending.delete(id)
+      if (!history && stillShown.length === 0 && leaveTimers.current.size === 0) {
+        setSettingsOpen(false)
+        setNotifyOpen(false)
+      }
+    })
+  }
 
   const toggleExpanded = useCallback(() => {
     setExpanded((prev) => {
@@ -267,7 +475,13 @@ export function AppSidebar({
     }
   }, [supportMenuOpen])
 
-  const badgeLabel = unreadCount > 9 ? '9+' : String(unreadCount)
+  const badgeLabel = String(unreadCount)
+  const shownNotifications = showHistory
+    ? notifications
+    : notifications.filter((n) => leavingIds.has(n.id) || (!n.read && !tuckedIds.has(n.id)))
+  const stackedNotifications = [...shownNotifications].reverse()
+  const displayedNotifications = showHistory ? shownNotifications : stackedNotifications
+  const topNotificationId = stackedNotifications[0]?.id
 
   function openTicket(kind: SupportTicketKind) {
     setSupportMenuOpen(false)
@@ -281,8 +495,8 @@ export function AppSidebar({
     >
       <div className="appSidebarBrandWrap" ref={notifyWrapRef}>
         <button
-          type="button"
           ref={brandBtnRef}
+          type="button"
           className={`appSidebarBrand appSidebarBrand--button${firmFault ? ' appSidebarBrand--fault' : ''}`}
           aria-label={
             firmFault
@@ -299,7 +513,7 @@ export function AppSidebar({
               ? [firmPackage?.message, firmPackage?.detail].filter(Boolean).join(' - ')
               : 'Notifications'
           }
-          onClick={() => setNotifyOpen((o) => !o)}
+          onClick={openNotifications}
         >
           <span className="appSidebarNotifyMark">
             {firmFault ? (
@@ -319,14 +533,12 @@ export function AppSidebar({
             {firmFault ? 'Fault' : 'Canary'}
           </span>
         </button>
-        {notifyOpen && panelPos
-          ? createPortal(
+        {notifyOpen || panelClosing ? (
               <div
                 id="app-sidebar-notify-panel"
-                className="appSidebarNotifyPanel"
+                className={`appSidebarNotifyPanel${showHistory ? ' appSidebarNotifyPanel--history' : ''}${panelClosing ? ' appSidebarNotifyPanel--closing' : ''}`}
                 role="dialog"
                 aria-label={firmFault ? 'Firm package fault and notifications' : 'Notifications'}
-                style={{ top: panelPos.top, left: panelPos.left }}
               >
                 {firmFault ? (
                   <div className="appSidebarFirmFaultBanner" role="alert">
@@ -340,40 +552,204 @@ export function AppSidebar({
                     </p>
                   </div>
                 ) : null}
-                <div className="appSidebarNotifyPanelHead">
-                  <strong>Notifications</strong>
-                  {notifications.length ? (
+                {showHistory ? (
+                  <div className="appSidebarNotifyHistoryHead">
                     <button
                       type="button"
                       className="btnLink appSidebarNotifyClear"
                       onClick={() => {
-                        clearAll()
-                        setNotifyOpen(false)
+                        setSettingsOpen(false)
+                        setShowHistory(false)
                       }}
                     >
-                      Clear all
+                      Unread
                     </button>
-                  ) : null}
-                </div>
-                {notifications.length === 0 ? (
-                  <div className="appSidebarNotifyEmpty muted">No notifications yet.</div>
+                    <div className="appSidebarNotifyHeadActions">
+                      {notifications.length > 0 ? (
+                        <button type="button" className="btnLink appSidebarNotifyClear" onClick={() => clearAll()}>
+                          Clear all
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="appSidebarNotifyIconBtn"
+                        aria-label="Notification settings"
+                        aria-expanded={settingsOpen}
+                        onClick={() => setSettingsOpen((open) => !open)}
+                      >
+                        <NotifyGearIcon />
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+                {settingsOpen ? (
+                  <div className="appSidebarNotifySettings" role="dialog" aria-label="Notification settings">
+                    <div className="appSidebarNotifySettingsHead">
+                      <strong>Notification settings</strong>
+                      <button
+                        type="button"
+                        className="appSidebarNotifyIconBtn"
+                        aria-label="Close settings"
+                        onClick={() => setSettingsOpen(false)}
+                      >
+                        <span aria-hidden="true">×</span>
+                      </button>
+                    </div>
+                    <label className="appSidebarNotifySettingsChoice">
+                      <input
+                        type="checkbox"
+                        checked={autoDisplay}
+                        onChange={(event) => setAutoDisplay(event.target.checked)}
+                      />
+                      <span>Automatically display new notifications</span>
+                    </label>
+                    <p className="muted appSidebarNotifySettingsHint">
+                      When this is off, new notifications update the count on the Canary icon until you open them. A lock-release request still opens on its own.
+                    </p>
+                  </div>
+                ) : null}
+                {displayedNotifications.length === 0 ? (
+                  <div className="appSidebarNotifyEmpty muted">
+                    {showHistory ? null : (
+                      <div className="appSidebarNotifyItemTop">
+                        <button
+                          type="button"
+                          className="btnLink appSidebarNotifyClear"
+                          onClick={() => {
+                            setSettingsOpen(false)
+                            setShowHistory(true)
+                          }}
+                        >
+                          Full history
+                        </button>
+                        <button
+                          type="button"
+                          className="appSidebarNotifyIconBtn"
+                          aria-label="Notification settings"
+                          aria-expanded={settingsOpen}
+                          onClick={() => setSettingsOpen((open) => !open)}
+                        >
+                          <NotifyGearIcon />
+                        </button>
+                      </div>
+                    )}
+                    {showHistory ? 'No notifications yet.' : 'No unread notifications.'}
+                  </div>
                 ) : (
                   <ul className="appSidebarNotifyList">
-                    {notifications.map((n) => (
+                    {displayedNotifications.map((n) => {
+                      const isTop = !showHistory && n.id === topNotificationId
+                      const itemTools = n.read ? null : (
+                        <>
+                          {showHistory ? null : (
+                            <button
+                              type="button"
+                              className="appSidebarNotifyIconBtn"
+                              aria-label="Minimise"
+                              onClick={() => minimiseNotification(n.id)}
+                            >
+                              <NotifyMinimiseIcon />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="appSidebarNotifyIconBtn"
+                            aria-label="Close"
+                            onClick={() => closeNotification(n.id)}
+                          >
+                            <NotifyCloseIcon />
+                          </button>
+                        </>
+                      )
+                      const copy = notificationCopy(n)
+                      const leaving = leavingIds.has(n.id)
+                      return (
                       <li
                         key={n.id}
-                        className={`appSidebarNotifyItem${n.read ? '' : ' appSidebarNotifyItem--unread'}`}
+                        data-notify-id={n.id}
+                        className={`appSidebarNotifyItem${n.read ? '' : ' appSidebarNotifyItem--unread'}${leaving ? ' appSidebarNotifyItem--leaving' : ''}`}
+                        style={leaving ? ({ '--notify-leave-height': `${leaveHeights.get(n.id) ?? 160}px` } as CSSProperties) : undefined}
                       >
-                        <div className="appSidebarNotifyMessage">{n.message}</div>
+                        {isTop ? (
+                          <div className="appSidebarNotifyItemTop">
+                            <button
+                              type="button"
+                              className="btnLink appSidebarNotifyClear"
+                              onClick={() => {
+                                setSettingsOpen(false)
+                                setShowHistory((current) => !current)
+                              }}
+                            >
+                              {showHistory ? 'Unread' : 'Full history'}
+                            </button>
+                            <div className="appSidebarNotifyHeadActions">
+                              <button
+                                type="button"
+                                className="appSidebarNotifyIconBtn"
+                                aria-label="Notification settings"
+                                aria-expanded={settingsOpen}
+                                onClick={() => setSettingsOpen((open) => !open)}
+                              >
+                                <NotifyGearIcon />
+                              </button>
+                              {itemTools}
+                            </div>
+                          </div>
+                        ) : itemTools ? (
+                          <div className="appSidebarNotifyItemTools">{itemTools}</div>
+                        ) : null}
+                        {copy.title ? <div className="appSidebarNotifyTitle">{copy.title}</div> : null}
+                        <div className="appSidebarNotifyMessage">{copy.body}</div>
+                        {n.lockRequestId ? (
+                          <div className="appSidebarNotifyActions">
+                            <button
+                              type="button"
+                              className="btn primary"
+                              disabled={answeringLockId === n.lockRequestId}
+                              onClick={() => {
+                                const requestId = n.lockRequestId
+                                if (!requestId) return
+                                setAnsweringLockId(requestId)
+                                void answerDocumentLockRequest(requestId, 'approve')
+                                  .then((message) => settleLockRequest(requestId, message))
+                                  .catch((error: unknown) => {
+                                    const message = error instanceof Error ? error.message : 'Could not release the lock'
+                                    void alert(message, 'Release lock')
+                                  })
+                                  .finally(() => setAnsweringLockId((current) => (current === requestId ? null : current)))
+                              }}
+                            >
+                              Release lock
+                            </button>
+                            <button
+                              type="button"
+                              className="btn"
+                              disabled={answeringLockId === n.lockRequestId}
+                              onClick={() => {
+                                const requestId = n.lockRequestId
+                                if (!requestId) return
+                                setAnsweringLockId(requestId)
+                                void answerDocumentLockRequest(requestId, 'decline')
+                                  .then((message) => settleLockRequest(requestId, message))
+                                  .catch((error: unknown) => {
+                                    const message = error instanceof Error ? error.message : 'Could not keep the lock'
+                                    void alert(message, 'Keep lock')
+                                  })
+                                  .finally(() => setAnsweringLockId((current) => (current === requestId ? null : current)))
+                              }}
+                            >
+                              Keep lock
+                            </button>
+                          </div>
+                        ) : null}
                         <div className="appSidebarNotifyTime muted">{formatNotifyTime(n.createdAt)}</div>
                       </li>
-                    ))}
+                      )
+                    })}
                   </ul>
                 )}
-              </div>,
-              document.body,
-            )
-          : null}
+              </div>
+        ) : null}
       </div>
       <nav className="appSidebarNav" aria-label="Primary">
         <PrimaryNavButton
@@ -436,14 +812,16 @@ export function AppSidebar({
             onClick={onAccounts}
           />
         ) : null}
-        <PrimaryNavButton
-          layout="sidebar"
-          collapsed={!expanded}
-          name="reports"
-          label="Reports"
-          active={view === 'reports'}
-          onClick={onReports}
-        />
+        {canRunReports ? (
+          <PrimaryNavButton
+            layout="sidebar"
+            collapsed={!expanded}
+            name="reports"
+            label="Reports"
+            active={view === 'reports'}
+            onClick={onReports}
+          />
+        ) : null}
         <div className="appSidebarNavDivider" role="separator" aria-hidden />
         <PrimaryNavButton
           layout="sidebar"

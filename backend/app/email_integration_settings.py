@@ -10,7 +10,7 @@ from typing import Any, Literal
 from sqlalchemy.orm import Session
 
 from app.admin_access import user_effective_admin
-from app.permission_checks import user_may_access_accounts_workspace
+from app.permission_checks import user_may_access_accounts_workspace, user_may_be_fee_earner, user_may_run_reports
 from app.email_crypt import decrypt_password
 from app.master_admin import load_master_admin_config, master_recovery_public_email
 from app.models import EmailIntegrationSettings, File as DbFile, User, UserRole
@@ -100,6 +100,8 @@ def build_user_public(user: User, db: Session) -> UserPublic:
         user.ui_preferences = saved_prefs
     base["admin_console_access"] = user_effective_admin(user, db)
     base["accounts_workspace_access"] = user_may_access_accounts_workspace(user, db)
+    base["reports_access"] = user_may_run_reports(user, db)
+    base["can_configure_team"] = user_may_be_fee_earner(user, db)
     base["organization_requires_second_factor"] = firm_mandates_second_factor(db)
     rotation_enabled, rotation_days = firm_password_rotation_policy(db)
     base["organization_requires_password_rotation"] = rotation_enabled

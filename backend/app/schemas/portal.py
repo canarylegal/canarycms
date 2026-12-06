@@ -216,6 +216,10 @@ class CasePortalShareStatusOut(BaseModel):
     active_grant_count: int
     contact_count: int
 
+class CasePortalMenuSummaryOut(BaseModel):
+    outstanding: int
+    completed: int
+
 class CasePortalStaffUserOut(BaseModel):
     id: uuid.UUID
     display_name: str
