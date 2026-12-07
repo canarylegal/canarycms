@@ -94,6 +94,14 @@ function notificationCopy(note: AppNotification): { title: string | null; body: 
   return { title: null, body: note.message }
 }
 
+function notifyPanelFocusable(): HTMLElement[] | null {
+  const panel = document.getElementById('app-sidebar-notify-panel')
+  if (!panel) return null
+  return [...panel.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(
+    (element) => !element.hasAttribute('disabled'),
+  )
+}
+
 function formatNotifyTime(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
@@ -296,6 +304,14 @@ export function AppSidebar({
       closeNotifyPanel()
     }
     function onKey(e: KeyboardEvent) {
+      if (e.key === 'Tab' && e.shiftKey) {
+        const focusable = notifyPanelFocusable()
+        if (focusable && e.target === focusable[0]) {
+          e.preventDefault()
+          brandBtnRef.current?.focus()
+        }
+        return
+      }
       if (e.key !== 'Escape') return
       if (e.target instanceof Element) {
         const foreignDialog = e.target.closest('[role="dialog"]')
@@ -512,6 +528,13 @@ export function AppSidebar({
               : 'Notifications'
           }
           onClick={openNotifications}
+          onKeyDown={(event) => {
+            if (event.key !== 'Tab' || event.shiftKey || !notifyOpen) return
+            const first = notifyPanelFocusable()?.[0]
+            if (!first) return
+            event.preventDefault()
+            first.focus()
+          }}
         >
           <span className="appSidebarNotifyMark">
             {firmFault ? (
@@ -531,13 +554,14 @@ export function AppSidebar({
             {firmFault ? 'Fault' : 'Canary'}
           </span>
         </button>
-        {notifyOpen || panelClosing ? (
+        {notifyOpen || panelClosing
+          ? createPortal(
               <div
                 id="app-sidebar-notify-panel"
                 className={`appSidebarNotifyPanel${showHistory ? ' appSidebarNotifyPanel--history' : ''}${panelClosing ? ' appSidebarNotifyPanel--closing' : ''}`}
                 role="dialog"
                 aria-label={firmFault ? 'Firm package fault and notifications' : 'Notifications'}
-              >
+              >,
                 {firmFault ? (
                   <div className="appSidebarFirmFaultBanner" role="alert">
                     <strong>{firmPackage?.message || 'Firm package incompatible'}</strong>
@@ -719,8 +743,10 @@ export function AppSidebar({
                     })}
                   </ul>
                 )}
-              </div>
-        ) : null}
+              </div>,
+              document.body,
+            )
+          : null}
       </div>
       <nav className="appSidebarNav" aria-label="Primary">
         <PrimaryNavButton
