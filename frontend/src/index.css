@@ -523,6 +523,8 @@ button.appSidebarBrand--fault:focus-visible .appSidebarBrandName {
   transform: translate(-12%, -12%);
 }
 
+/* Portaled to document.body so it is not trapped under the sidebar (z-index 6).
+   Above the case document ribbon (.caseDocsToolbarBar, 20); below portaled menus (5000) and dialogs (5500). */
 .appSidebarNotifyPanel {
   position: fixed;
   z-index: 900;

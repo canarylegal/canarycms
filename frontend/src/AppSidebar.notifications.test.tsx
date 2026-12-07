@@ -70,6 +70,7 @@ it('keeps the unread count on the Canary icon and opens unread notes at the bott
   expect(screen.getByRole('button', { name: 'Notifications, 2 unread' })).toBeInTheDocument()
   const panel = document.getElementById('app-sidebar-notify-panel')
   expect(panel).not.toBeNull()
+  expect(panel?.parentElement).toBe(document.body)
   expect(panel).toHaveTextContent('Quote converted to Active.')
   expect(panel).toHaveTextContent('Release the lock on Letter.docx')
   expect(panel).toHaveTextContent('Release lock')
