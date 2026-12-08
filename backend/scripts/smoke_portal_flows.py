@@ -20,6 +20,7 @@ Optional:
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import sys
@@ -39,6 +40,7 @@ os.environ.setdefault("FILES_ROOT", "/data/files")
 
 import httpx
 import pikepdf
+from PIL import Image, ImageDraw
 from sqlalchemy import select
 
 from app.db import SessionLocal
@@ -331,15 +333,13 @@ def build_form_responses(fields: list[dict[str, Any]]) -> dict[str, Any]:
     return out
 
 
-def tiny_png_b64() -> str:
-    # 1x1 transparent PNG
-    import base64
-
-    raw = bytes.fromhex(
-        "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
-        "0000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082"
-    )
-    return base64.b64encode(raw).decode("ascii")
+def drawn_signature_png_b64() -> str:
+    """Build a synthetic drawn signature with visible ink."""
+    image = Image.new("RGBA", (64, 32))
+    ImageDraw.Draw(image).line([(6, 22), (18, 8), (30, 24), (54, 12)], fill="black", width=3)
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    return base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
 def main() -> int:
@@ -771,7 +771,7 @@ def main() -> int:
                 ft = f.get("field_type")
                 fid = f["id"]
                 if ft == "signature":
-                    field_values[fid] = {"text": "Sam Thomas", "image_b64": tiny_png_b64()}
+                    field_values[fid] = {"text": "Sam Thomas", "image_b64": drawn_signature_png_b64()}
                 elif ft == "date":
                     field_values[fid] = {"text": datetime.now(timezone.utc).strftime("%d/%m/%Y")}
                 elif ft == "printed_name":
