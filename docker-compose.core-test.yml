@@ -79,8 +79,9 @@ services:
       ALLOW_META_IP_ADDRESS: "false"
     healthcheck:
       # The pinned image serves /healthcheck before font generation restarts docservice.
-      # Its final log-tail process starts only AFTER fonts/plugins/gzip initialization.
-      test: ["CMD-SHELL", "pgrep -f '^tail -f /var/log/onlyoffice/documentserver/' >/dev/null && curl -fsS http://localhost/healthcheck | grep -q true"]
+      # Its final log-tail process starts after fonts/plugins/gzip initialization.
+      # Older builds use tail -f, while 10.x uses tail -F.
+      test: ["CMD-SHELL", "pgrep -f '^tail -[fF] .*/var/log/onlyoffice/documentserver/' >/dev/null && curl -fsS http://localhost/healthcheck | grep -q true"]
       interval: 5s
       timeout: 5s
       retries: 90
