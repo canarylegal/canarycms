@@ -168,6 +168,7 @@ for (const reuseToken of [false, true]) {
       await expect(page.getByText('Access revoked', {exact:true})).toBeVisible()
       await expect(page.getByLabel(/^Answer/)).toHaveCount(0)
       await page.getByRole('button', {name:'Back to portal', exact:true}).click()
+      await page.getByRole('button', {name:/^Synthetic matter/}).click()
       await expect(page.getByText('Current client action', {exact:true})).toBeVisible()
       const response = page.waitForResponse(r => r.url().endsWith('/portal/client-actions') && r.status() === status)
       release()
