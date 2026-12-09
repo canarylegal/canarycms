@@ -122,7 +122,8 @@ def test_parallel_signing_completion_publishes_one_artifact_pair(db, monkeypatch
     rendering, attempted = Event(), Event()
     calls = []
 
-    def stamp(*a):
+    def stamp(_pdf_bytes, _stamps, *, require_all=False):
+        assert require_all is True
         calls.append("render")
         rendering.set()
         assert attempted.wait(15)

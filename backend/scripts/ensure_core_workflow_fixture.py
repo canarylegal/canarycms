@@ -30,7 +30,10 @@ def main():
             raise RuntimeError('Refusing to modify a populated database; recreate the disposable test stack.')
         staff_category = UserPermissionCategory(name='Core test poster', perm_fee_earner=True,
                                                perm_post_anticipated=True)
-        db.add(staff_category); db.flush()
+        approver_category = UserPermissionCategory(name='Core test reports approver', perm_fee_earner=True,
+                                                  perm_reports=True, perm_post_anticipated=True)
+        db.add_all([staff_category, approver_category])
+        db.flush()
         users = []
         for prefix, name, initials, admin in credentials:
             email = os.environ[prefix + '_EMAIL']
@@ -38,7 +41,7 @@ def main():
                 raise RuntimeError('Fixture accounts must use example.com.')
             user = User(email=email, password_hash=hash_password(os.environ[prefix + '_PASSWORD']),
                         display_name=name, initials=initials, role=UserRole.admin if admin else UserRole.user,
-                        permission_category_id=staff_category.id, is_active=True)
+                        permission_category_id=(approver_category if admin else staff_category).id, is_active=True)
             db.add(user); db.flush(); users.append(user)
         staff, approver, _ = users
         head = MatterHeadType(name='CI workflow matters')

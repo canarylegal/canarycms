@@ -12,10 +12,14 @@ async function setup(page: Page){
   if(path==='/portal/session' && state.unavailable)return reply({detail:'Temporarily unavailable'},503)
   if(state.expired)return reply({detail:'Invalid or expired portal session'},401)
   if(path==='/portal/session')return reply({contact_id:state.contactId,contact_name:'Synthetic client',grants:[],staff_preview:false,audience:'client',focus_case_id:matter})
-  if(path==='/portal/forms')return reply([form])
+  if(path==='/portal/forms')return reply(state.contactId === form.contact_id ? [form] : [])
   if(path==='/portal/quote-deliveries')return reply([])
   if(path==='/portal/client-actions')return reply({outstanding:[{kind:'form',id,title:form.template_name,status:'pending',matter_label:'Synthetic matter',badge:'Form',href_key:`form:${id}`,case_id:matter,occurred_at:form.sent_at}],complete:[],inactive:[]})
-  if(path===`/portal/forms/${id}`)return state.denyForm ? reply({detail:'Access revoked'},403) : reply(form)
+  if(path===`/portal/forms/${id}`) {
+    return state.denyForm || state.contactId !== form.contact_id
+      ? reply({detail:'Access revoked'},403)
+      : reply(form)
+  }
   if(path===`/portal/forms/${id}/submit`){state.submissions++;return reply({...form,status:'completed'})}
   return reply([])
  })
@@ -161,6 +165,9 @@ for (const reuseToken of [false, true]) {
       state.contactId = matter
       await page.getByLabel('Access code', {exact:true}).fill('SYNTHETIC-REVIEW')
       await page.getByRole('button', {name:'Sign in', exact:true}).click()
+      await expect(page.getByText('Access revoked', {exact:true})).toBeVisible()
+      await expect(page.getByLabel(/^Answer/)).toHaveCount(0)
+      await page.getByRole('button', {name:'Back to matter', exact:true}).click()
       await expect(page.getByText('Current client action', {exact:true})).toBeVisible()
       const response = page.waitForResponse(r => r.url().endsWith('/portal/client-actions') && r.status() === status)
       release()

@@ -12,6 +12,7 @@ test('posting and transfer forms retry lost responses once; whole reversals rest
   const destination = await caseId(page.request, '900002')
   const before = await (await page.request.get(`/api/cases/${id}/ledger`)).json()
   const otherBefore = await (await page.request.get(`/api/cases/${destination}/ledger`)).json()
+  await page.getByRole('button', { name: 'All matters', exact: true }).click()
   await page.getByRole('row').filter({ hasText: '900001' }).dblclick()
   await page.locator('button.accHead').filter({ hasText: 'Accounts' }).click()
   await page.getByRole('button', { name: 'Open accounts', exact: true }).click()
