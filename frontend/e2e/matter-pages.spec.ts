@@ -35,6 +35,8 @@ test('empty matters offer creation while a search with no results explains the m
     route.fulfill({ json: { items: [], next_cursor: null } }),
   )
   await login(page)
+  await expect(page.getByText('No cases on your matters.', {exact: true})).toBeVisible()
+  await page.getByRole('button', {name: 'All matters', exact: true}).click()
   await expect(page.getByText('No matters yet.', {exact: true})).toBeVisible()
   await page.getByRole('button', {name: 'Create your first matter', exact: true}).click()
   const wizard = page.getByRole('dialog')

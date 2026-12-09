@@ -1,8 +1,10 @@
 import {test,expect} from '@playwright/test'
-import {login} from '../e2e/core-helpers'
+import {apiLogin,login} from '../e2e/core-helpers'
 
-test('large document browsing has bounded rendering and preserves interaction state',async({page},info)=>{
+test('large document browsing has bounded rendering and preserves interaction state',async({page,request},info)=>{
  test.setTimeout(180000)
+ await apiLogin(request,'STAFF')
+ expect((await request.put('/api/users/me/ui-preferences',{data:{cases_matter_scope:'all'}})).ok()).toBe(true)
  await login(page)
  await page.getByRole('textbox',{name:'Search cases',exact:true}).fill('900002')
  let loaded=0
