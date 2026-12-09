@@ -186,7 +186,7 @@ services:
 
   onlyoffice:
     logging: *bounded-logging
-    image: onlyoffice/documentserver:9.0.3@sha256:6cf2c2727696954fb25f3f6061f195a6b1a366e1e7c66a3d53fb004322544d21
+    image: onlyoffice/documentserver:10.0.0.1@sha256:ca17889f10b11141cc6441836aebdd2835cf3e1b49681b2fd6e155c94b7850b3
     container_name: canary-onlyoffice
     restart: unless-stopped
     networks: [canary]

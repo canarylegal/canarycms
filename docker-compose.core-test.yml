@@ -67,7 +67,7 @@ services:
       start_period: 60s
   onlyoffice:
     logging: *bounded-logging
-    image: onlyoffice/documentserver:9.0.3@sha256:6cf2c2727696954fb25f3f6061f195a6b1a366e1e7c66a3d53fb004322544d21
+    image: onlyoffice/documentserver:10.0.0.1@sha256:ca17889f10b11141cc6441836aebdd2835cf3e1b49681b2fd6e155c94b7850b3
     environment:
       # Core workflows do not use optional plugins or their online update service.
       PLUGINS_ENABLED: "false"
@@ -79,8 +79,9 @@ services:
       ALLOW_META_IP_ADDRESS: "false"
     healthcheck:
       # The pinned image serves /healthcheck before font generation restarts docservice.
-      # Its final log-tail process starts only AFTER fonts/plugins/gzip initialization.
-      test: ["CMD-SHELL", "pgrep -f '^tail -f /var/log/onlyoffice/documentserver/' >/dev/null && curl -fsS http://localhost/healthcheck | grep -q true"]
+      # Its final log-tail process starts after fonts/plugins/gzip initialization.
+      # Older builds use tail -f, while 10.x uses tail -F.
+      test: ["CMD-SHELL", "pgrep -f '^tail -[fF] .*/var/log/onlyoffice/documentserver/' >/dev/null && curl -fsS http://localhost/healthcheck | grep -q true"]
       interval: 5s
       timeout: 5s
       retries: 90
