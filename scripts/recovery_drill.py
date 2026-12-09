@@ -15,7 +15,7 @@ import tarfile
 import time
 
 PG = 'postgres:16.6@sha256:557fea37a744d5f4c8faab304b0a90858b53ab119735a88c131fd19dab802f36'
-OFFICE = 'onlyoffice/documentserver:9.0.3@sha256:6cf2c2727696954fb25f3f6061f195a6b1a366e1e7c66a3d53fb004322544d21'
+OFFICE = 'onlyoffice/documentserver:10.0.0.1@sha256:ca17889f10b11141cc6441836aebdd2835cf3e1b49681b2fd6e155c94b7850b3'
 
 
 def digest(path):
@@ -89,7 +89,7 @@ def build_config(project, images, encryption_key, commercial, module_path="/comm
                     'command': ['uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', '8000'],
                     'healthcheck': {'test': ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"], 'interval': '3s', 'timeout': '5s', 'retries': 40, 'start_period': '30s'}},
         'onlyoffice': {'image': images.get('onlyoffice', OFFICE), 'environment': {'PLUGINS_ENABLED': 'false', 'JWT_ENABLED': 'true', 'JWT_SECRET': env['ONLYOFFICE_JWT_SECRET'], 'JWT_IN_BODY': 'true', 'ALLOW_PRIVATE_IP_ADDRESS': 'true', 'ALLOW_META_IP_ADDRESS': 'false'},
-                       'healthcheck': {'test': ['CMD-SHELL', "pgrep -f '^tail -f /var/log/onlyoffice/documentserver/' >/dev/null && curl -fsS http://localhost/healthcheck | grep -q true"], 'interval': '5s', 'timeout': '5s', 'retries': 90, 'start_period': '90s'}},
+                       'healthcheck': {'test': ['CMD-SHELL', "pgrep -f '^tail -[fF] .*/var/log/onlyoffice/documentserver/' >/dev/null && curl -fsS http://localhost/healthcheck | grep -q true"], 'interval': '5s', 'timeout': '5s', 'retries': 90, 'start_period': '90s'}},
         'frontend': {'image': images['frontend'], 'depends_on': {'backend': {'condition': 'service_healthy'}, 'onlyoffice': {'condition': 'service_healthy'}}},
     }, 'networks': {'default': {'internal': True}}, 'volumes': {
         'database': {'name': project + '-database'}, 'files': {'name': project + '-files'},
