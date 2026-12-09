@@ -27,6 +27,7 @@ test('allocation correction survives a lost response and the existing dialog can
   const allocated = await page.request.post(`${invoiceURL}/allocations`, { data: allocate })
   expect(allocated.status()).toBe(201)
   const original = await allocated.json()
+  await page.getByRole('button', { name: 'All matters', exact: true }).click()
   await page.getByRole('row').filter({ hasText: '900001' }).dblclick()
   await page.locator('button.accHead').filter({ hasText: 'Accounts' }).click()
   await page.getByRole('button', { name: 'Open accounts', exact: true }).click()
