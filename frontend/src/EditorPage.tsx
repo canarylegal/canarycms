@@ -354,6 +354,7 @@ export default function EditorPage() {
       if (!ev.ctrlKey && !ev.metaKey) return
       if (!cfg || !apiRef.current?.downloadAs || pdfExportBusy || saving || closing || unsavedSaveBusy) return
       ev.preventDefault()
+      if (unsavedCloseOpen) return
       if (exportUncertainRef.current || pendingDownloadAsRef.current) {
         setErr('An earlier export is still pending. Wait before retrying.')
         return
@@ -396,7 +397,7 @@ export default function EditorPage() {
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [cfg, pdfExportBusy, saving, closing, unsavedSaveBusy])
+  }, [cfg, pdfExportBusy, saving, closing, unsavedSaveBusy, unsavedCloseOpen])
 
   // Initialise OO DS editor once config is available
   useEffect(() => {
@@ -862,7 +863,7 @@ export default function EditorPage() {
       return true
     } catch (e: unknown) {
       setDocumentDirty(true)
-      setErr(`${documentErrorMessage(e, 'Save could not be confirmed.')} Keep this editor open and use Save Changes to retry; your edits have not been discarded.`)
+      setErr(`${documentErrorMessage(e, 'Save could not be confirmed.')} Keep this editor open and try saving again. Your edits are still in the editor.`)
       if (params.mode === 'case') notifyCaseFilesChangedIfCase()
       return false
     } finally {
@@ -1006,6 +1007,7 @@ export default function EditorPage() {
         </span>
         <button
           type="button"
+          hidden={unsavedCloseOpen}
           title="Opens a print dialog via HTML preview (works when the browser treats ONLYOFFICE PDFs as downloads)."
           onClick={() => {
             if (pdfExportBusy || !apiRef.current?.downloadAs || !cfg || saving || closing || unsavedSaveBusy)
@@ -1068,7 +1070,7 @@ export default function EditorPage() {
         </button>
         <button
           type="button"
-          hidden={readOnly}
+          hidden={readOnly || unsavedCloseOpen}
           title={
             !cfg
               ? ''
@@ -1148,7 +1150,7 @@ export default function EditorPage() {
         <button
           type="button"
           onClick={() => void handleSaveChanges()}
-          hidden={readOnly}
+          hidden={readOnly || unsavedCloseOpen}
           disabled={saving || closing || unsavedSaveBusy || !cfg || readOnly}
           style={{
             background: 'rgba(37,99,235,0.12)',
