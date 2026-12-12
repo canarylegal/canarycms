@@ -40,7 +40,11 @@ RUN npm run build
 
 FROM nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10 AS production
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+ENV ONLYOFFICE_PROXY_TARGET=http://onlyoffice:80
+ENV NGINX_ENVSUBST_FILTER=^ONLYOFFICE_PROXY_TARGET$
+COPY nginx.conf /etc/nginx/templates/default.conf.template
+COPY 15-onlyoffice-proxy.sh /docker-entrypoint.d/15-onlyoffice-proxy.sh
+RUN chmod +x /docker-entrypoint.d/15-onlyoffice-proxy.sh
 COPY nginx-api-proxy.conf /etc/nginx/snippets/canary-api-proxy.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
 

@@ -5,6 +5,7 @@ All notable releases of Canary CMS are documented here. Prefer a tagged release 
 ## [Unreleased]
 
 ### Changed
+- Canary can connect to an existing OnlyOffice Document Server, with a configurable frontend proxy and optional deployment-specific document keys. Bundled OnlyOffice remains the default; see [shared-server configuration](docs/SHARED_ONLYOFFICE.md).
 - ``main`` carries the Canary CMS Development Source Licence (no Production Use). Stable tags such as ``v2.0.0`` keep the Commercial Source Licence Version 2.0 shipped with that release.
 - Matter and quote creation review includes portal and property choices, direct edit links, and one-click client linking with directory match suggestions. Empty lists distinguish no data from no matching results.
 - Canary Sign is available from the document menu, with keyboard field placement and per-signer email delivery status. New requests are confirmed under the Canary notifications icon. On the client side, signers can jump to fields on the PDF, zoom in, and save shared form answers before signing and handing them off.
