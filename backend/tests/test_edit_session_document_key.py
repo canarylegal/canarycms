@@ -19,6 +19,11 @@ from app.routers.onlyoffice import (
 )
 
 
+@pytest.fixture(autouse=True)
+def dedicated_default(monkeypatch):
+    monkeypatch.delenv("ONLYOFFICE_INSTANCE_ID", raising=False)
+
+
 def test_session_matches_document_key() -> None:
     sess = SimpleNamespace(document_key="file_1_abc")
     assert session_matches_document_key(sess, "file_1_abc") is True
@@ -123,3 +128,49 @@ def test_callback_fetch_rejects_unexpected_paths(monkeypatch: pytest.MonkeyPatch
     allowed = _callback_fetch_url_or_reject("http://onlyoffice/cache/files/data/x")
     assert allowed is not None
     assert "/cache/files/" in allowed
+
+
+def test_shared_server_keys_are_unique_even_after_database_clone(monkeypatch):
+    db = MagicMock()
+    a, b = str(uuid.uuid4()), str(uuid.uuid4())
+    monkeypatch.setenv('ONLYOFFICE_INSTANCE_ID', a)
+    first = SimpleNamespace(document_key=None)
+    ka = ensure_session_document_key(db, first, candidate='same-file-version-and-random-part')
+    assert ensure_session_document_key(db, first, candidate='different') == ka
+    monkeypatch.setenv('ONLYOFFICE_INSTANCE_ID', b)
+    clone = SimpleNamespace(document_key=ka)
+    kb = ensure_session_document_key(db, clone, candidate='same-file-version-and-random-part')
+    assert ka != kb and len(kb) <= 128
+    assert not session_matches_document_key(clone, ka)
+    assert session_matches_document_key(clone, kb)
+    assert not session_matches_document_key(SimpleNamespace(document_key=ka), ka)
+
+
+def test_bad_instance_identifier_fails_closed(monkeypatch):
+    monkeypatch.setenv('ONLYOFFICE_INSTANCE_ID', 'not-a-deployment-id')
+    with pytest.raises(ValueError):
+        ensure_session_document_key(MagicMock(), SimpleNamespace(document_key=None), candidate='key')
+
+
+@pytest.mark.parametrize('identifier', ['', '   '])
+def test_dedicated_deployment_preserves_active_keys(monkeypatch, identifier):
+    monkeypatch.setenv('ONLYOFFICE_INSTANCE_ID', identifier)
+    db = MagicMock()
+    session = SimpleNamespace(document_key='existing-dedicated-session')
+    assert ensure_session_document_key(db, session, candidate='new') == session.document_key
+    assert session_matches_document_key(session, 'existing-dedicated-session')
+    db.commit.assert_not_called()
+
+
+def test_namespace_is_stable_across_restart_and_rekeys_legacy_session(monkeypatch):
+    identifier = uuid.uuid4()
+    monkeypatch.setenv('ONLYOFFICE_INSTANCE_ID', str(identifier))
+    db = MagicMock()
+    session = SimpleNamespace(document_key='old-unscoped-key')
+    key = ensure_session_document_key(db, session, candidate='file-version')
+    assert not session_matches_document_key(session, 'old-unscoped-key')
+    monkeypatch.setenv('ONLYOFFICE_INSTANCE_ID', identifier.hex.upper())
+    restored = SimpleNamespace(document_key=key)
+    assert ensure_session_document_key(db, restored, candidate='another') == key
+    assert session_matches_document_key(restored, key)
+    assert db.commit.call_count == 1

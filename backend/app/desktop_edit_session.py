@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import secrets
 import uuid
@@ -144,18 +145,29 @@ def get_active_edit_session_for_file(db: Session, file_id: uuid.UUID) -> FileEdi
     )
 
 
+def _onlyoffice_instance_prefix() -> str:
+    """Stable deployment identity, supplied outside a database that may be cloned."""
+    value = (os.getenv("ONLYOFFICE_INSTANCE_ID") or "").strip()
+    if not value:
+        return ""  # Existing dedicated deployments retain their active sessions.
+    return uuid.UUID(value).hex + "."
+
+
 def ensure_session_document_key(db: Session, sess: FileEditSession, *, candidate: str) -> str:
-    """Return the session's ONLYOFFICE document key, storing ``candidate`` if unset.
+    """Return a stable ONLYOFFICE key, namespaced when a deployment ID is configured.
 
     When the same user re-acquires (Strict Mode / duplicate config), reuse the existing key so
     the Document Server JWT and callback stay aligned with the document-session token.
     """
     existing = (getattr(sess, "document_key", None) or "").strip()
-    if existing:
+    prefix = _onlyoffice_instance_prefix()
+    if existing and (not prefix or existing.startswith(prefix)):
         return existing
     key = (candidate or "").strip()
     if not key:
         raise ValueError("document_key candidate must be non-empty")
+    if prefix:
+        key = prefix + hashlib.sha256(key.encode()).hexdigest()
     if len(key) > 128:
         key = key[:128]
     sess.document_key = key
@@ -168,6 +180,9 @@ def ensure_session_document_key(db: Session, sess: FileEditSession, *, candidate
 def session_matches_document_key(sess: FileEditSession, document_key: str | None) -> bool:
     expected = (getattr(sess, "document_key", None) or "").strip()
     got = (document_key or "").strip()
+    prefix = _onlyoffice_instance_prefix()
+    if prefix and not got.startswith(prefix):
+        return False
     if not expected or not got:
         return False
     return expected == got
