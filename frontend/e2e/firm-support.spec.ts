@@ -32,6 +32,7 @@ test('firm Support menu sends the reviewed action and preserves drafts on failur
   await page.getByLabel('Details', { exact: true }).fill('Captured locally; never delivered.')
   await page.getByRole('button', { name: 'Send bug report' }).click()
   await expect(page.getByRole('alert')).toContainText('Support options changed')
+  await expect(page.getByRole('alert')).toBeInViewport()
   await expect(page.getByLabel('Subject', { exact: true })).toHaveValue('Synthetic browser ticket')
   expect(ticket).toMatchObject({ action_id: 'bug', revision: configured.revision })
   expect(ticket).not.toHaveProperty('recipient')

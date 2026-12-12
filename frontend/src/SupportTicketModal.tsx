@@ -125,7 +125,7 @@ export function SupportTicketModal({ open, action, provider, revision, token, on
             <legend style={{ padding: 0, marginBottom: 6, font: 'inherit' }}>
               Urgency <span style={{ color: 'var(--muted)', fontWeight: 400 }}>(1 = slight problem, 5 = urgent)</span>
             </legend>
-            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }} role="radiogroup" aria-label="Urgency">
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="radiogroup" aria-label="Urgency">
               {URGENCY_OPTIONS.map((opt) => {
                 const selected = urgency === opt.value
                 return (
@@ -186,9 +186,10 @@ export function SupportTicketModal({ open, action, provider, revision, token, on
               style={{ width: '100%', resize: 'vertical' }}
             />
           </label>
-          {err ? <div className="error" role="alert">{err}</div> : null}
         </div>
-          <div className="row" style={{ justifyContent: 'flex-end', gap: 8, padding: '12px 22px', flexShrink: 0 }}>
+        <div className="stack" style={{ padding: '12px 22px', flexShrink: 0 }}>
+          {err ? <div className="error" role="alert">{err}</div> : null}
+          <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
             <button type="button" className="btn" onClick={onClose} disabled={busy}>
               Cancel
             </button>
@@ -201,6 +202,7 @@ export function SupportTicketModal({ open, action, provider, revision, token, on
               {busy ? 'Sending…' : confirmLabel}
             </button>
           </div>
+        </div>
       </div>
     </div>,
     document.body,
