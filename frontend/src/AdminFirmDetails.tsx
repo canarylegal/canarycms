@@ -39,7 +39,6 @@ export function AdminFirmDetails({ token }: { token: string }) {
   const [portalLogoEnabled, setPortalLogoEnabled] = useState(true)
   const [clientPortalEnabled, setClientPortalEnabled] = useState(true)
   const [canarySignEnabled, setCanarySignEnabled] = useState(true)
-  const [brandSupportInbox, setBrandSupportInbox] = useState('')
 
   const portalBgNormalized = useMemo(() => normalizePortalBackgroundColor(portalBgHex), [portalBgHex])
   const portalBgPreview = portalBgNormalized ?? DEFAULT_PORTAL_BACKGROUND
@@ -75,7 +74,6 @@ export function AdminFirmDetails({ token }: { token: string }) {
       setPortalLogoEnabled(data.portal_logo_enabled !== false)
       setClientPortalEnabled(data.client_portal_enabled !== false)
       setCanarySignEnabled(data.canary_sign_enabled !== false)
-      setBrandSupportInbox((data.brand_support_inbox || '').trim())
     } catch (e) {
       setErr((e as ApiError).message ?? 'Failed to load firm details')
     }
@@ -122,7 +120,6 @@ export function AdminFirmDetails({ token }: { token: string }) {
           portal_logo_enabled: portalLogoEnabled,
           client_portal_enabled: clientPortalEnabled,
           canary_sign_enabled: canarySignEnabled,
-          brand_support_inbox: brandSupportInbox.trim(),
         },
       })
       setRow(data)
@@ -132,7 +129,6 @@ export function AdminFirmDetails({ token }: { token: string }) {
       setPortalLogoEnabled(data.portal_logo_enabled !== false)
       setClientPortalEnabled(data.client_portal_enabled !== false)
       setCanarySignEnabled(data.canary_sign_enabled !== false)
-      setBrandSupportInbox((data.brand_support_inbox || '').trim())
       setSaved(true)
     } catch (e) {
       setErr((e as ApiError).message ?? 'Save failed')
@@ -578,27 +574,7 @@ export function AdminFirmDetails({ token }: { token: string }) {
               </div>
             </div>
 
-            <div style={{ fontWeight: 600, marginTop: 8 }}>Support inbox</div>
-            <div className="muted" style={{ fontSize: 13, marginBottom: 4 }}>
-              Override for this install. Leave blank to use the deployment default
-              {row.env_support_inbox ? (
-                <>
-                  {' '}
-                  (<code>{row.env_support_inbox}</code>)
-                </>
-              ) : null}
-              . Does not rename the Canary product.
-            </div>
-            <label className="field">
-              <span>Support inbox (staff tickets)</span>
-              <input
-                value={brandSupportInbox}
-                onChange={(e) => setBrandSupportInbox(e.target.value)}
-                disabled={busy}
-                placeholder={row.env_support_inbox || 'support@example.com'}
-                autoComplete="off"
-              />
-            </label>
+            <p className="muted">Support options and provider details are supplied by this installation’s firm package.</p>
 
             <div style={{ fontWeight: 600, marginTop: 8 }}>Firm address</div>
             <label className="field">

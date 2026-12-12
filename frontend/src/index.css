@@ -7133,3 +7133,17 @@ html.dark .portalShell {
   margin-top: 16px;
 }
 .tasksTableEmbed .tasksTableScroll { overflow-x: auto; }
+
+/* Firm packages provide Support content; Core owns its accessible presentation. */
+.firmSupportMenu {
+  width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+.firmSupportMenu p { margin: 0; font-size: 0.875rem; }
+.firmSupportMenu .appSidebarSupportMenuItem { margin: 0; text-align: left; }

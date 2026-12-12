@@ -3,11 +3,8 @@
 Env-backed product identity for the Canary kernel (and forks). Distinct from
 firm *content* (letterheads, trading name, portal logo) in ``FirmSettings``.
 
-Resolution for support inbox:
-
-1. Non-empty Admin override on ``FirmSettings`` (when a DB row is supplied)
-2. ``CANARY_BRAND_*`` environment (with legacy aliases)
-3. Built-in Canary Legal Software defaults
+Legacy support inbox helpers remain readable for migration tooling.
+Ticket routing is now defined exclusively by the firm package Support contract.
 
 Product display name and TOTP/WebAuthn RP name are **env-only** (not Admin).
 Core installs keep the Canary product name; forks override via env.
@@ -21,7 +18,7 @@ from typing import Any
 # Built-in defaults for the upstream Canary product.
 DEFAULT_PRODUCT_NAME = "Canary"
 DEFAULT_VENDOR_URL = "https://canarylegalsoftware.co.uk"
-DEFAULT_SUPPORT_INBOX = "colin@canarylegalsoftware.co.uk"
+DEFAULT_SUPPORT_INBOX = ""  # No Core-owned support recipient.
 DEFAULT_TOTP_ISSUER = "Canary"
 DEFAULT_WEBAUTHN_RP_NAME = "Canary"
 
@@ -78,6 +75,7 @@ def thunderbird_update_base_url() -> str:
 
 
 def resolve_support_inbox(firm: Any | None = None) -> str:
+    """Deprecated migration metadata; never used to deliver Support tickets."""
     if firm is not None:
         override = (getattr(firm, "brand_support_inbox", None) or "").strip()
         if override:

@@ -147,3 +147,11 @@ Force nulls case matter-type FKs, deletes firm catalogue rows and portal submiss
 ## Hygiene
 
 Public `.gitignore` already ignores firm-shaped local scripts (`seed_*_portal_forms.py`, firm precedent deploy helpers, Thunderbird firm policies). Prefer putting those under the firm package instead of the Canary tree.
+
+## Support menu
+
+A package can supply the sidebar Support menu through the optional, versioned
+`support` field in `canary-firm.json`. Core renders the standard menu and form;
+the package defines the provider, contacts and email/helpdesk actions. With no
+configuration, Support is hidden. See [Firm-provided Support](FIRM_SUPPORT.md)
+for the contract, fallback behaviour and migration from the legacy inbox setting.
