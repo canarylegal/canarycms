@@ -1,4 +1,4 @@
-"""Plain-text templates for automated internal and external alerts."""
+"""HTML and plain-text templates for automated internal and external alerts."""
 
 from __future__ import annotations
 
@@ -6,22 +6,33 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Iterator
 
-# Professional navy accent (legal-firm friendly; replaces earlier teal).
-_EMAIL_ACCENT = "#162E49"
-_EMAIL_ACCENT_SOFT = "#EEF2F8"
+from app.firm_portal_email import PortalEmailBranding
+
 _EMAIL_MUTED = "#64748B"
 _EMAIL_INK = "#0F172A"
+
+_branding_ctx: ContextVar[PortalEmailBranding | None] = ContextVar("portal_email_branding", default=None)
+_intro_ctx: ContextVar[str] = ContextVar("portal_email_intro", default="")
+
+
+def _branding() -> PortalEmailBranding:
+    return _branding_ctx.get() or PortalEmailBranding()
+
 
 _logo_url_ctx: ContextVar[str | None] = ContextVar("alert_email_logo_url", default=None)
 
 
 @contextmanager
-def email_branding(*, logo_url: str | None) -> Iterator[None]:
+def email_branding(*, logo_url: str | None, branding: PortalEmailBranding | None = None, kind: str = "") -> Iterator[None]:
     """Attach firm portal logo URL for HTML shells built inside the block."""
     token = _logo_url_ctx.set((logo_url or "").strip() or None)
+    theme_token = _branding_ctx.set(branding)
+    intro_token = _intro_ctx.set(branding.introductions.get(kind, "") if branding else "")
     try:
         yield
     finally:
+        _intro_ctx.reset(intro_token)
+        _branding_ctx.reset(theme_token)
         _logo_url_ctx.reset(token)
 
 
@@ -56,7 +67,7 @@ def _html_cta_button(url: str, label: str) -> str:
     safe_label = _escape_html(label)
     return (
         '<p style="margin:1.25em 0 0.75em;">'
-        f'<a href="{safe_url}" style="display:inline-block;padding:12px 22px;background-color:{_EMAIL_ACCENT};'
+        f'<a href="{safe_url}" style="display:inline-block;padding:12px 22px;background-color:{_branding().accent_colour};'
         'color:#ffffff;text-decoration:none;font-weight:600;border-radius:6px;font-size:15px;">'
         f"{safe_label}</a></p>"
     )
@@ -66,7 +77,7 @@ def _html_fallback_link(url: str) -> str:
     return (
         f'<p style="font-size:13px;color:{_EMAIL_MUTED};margin:0;">'
         "If the button does not work, open this link:<br>"
-        f'<a href="{_escape_html(url)}" style="color:{_EMAIL_ACCENT};">{_escape_html(url)}</a>'
+        f'<a href="{_escape_html(url)}" style="color:{_branding().accent_colour};overflow-wrap:anywhere;word-break:break-all;">{_escape_html(url)}</a>'
         "</p>"
     )
 
@@ -75,7 +86,7 @@ def _html_highlight_code(label: str, code: str) -> str:
     return (
         f'<p style="margin:1em 0 0.5em;font-size:14px;color:#334155;">{_escape_html(label)}</p>'
         '<p style="margin:0 0 1em;font-family:ui-monospace,monospace;font-size:22px;font-weight:700;'
-        f'letter-spacing:0.08em;color:{_EMAIL_INK};background:{_EMAIL_ACCENT_SOFT};padding:12px 16px;border-radius:6px;'
+        f'letter-spacing:0.08em;color:{_EMAIL_INK};background:{_branding().highlight_colour};padding:12px 16px;border-radius:6px;'
         f'display:inline-block;">{_escape_html(code)}</p>'
     )
 
@@ -97,6 +108,13 @@ def _html_info_block(*, title: str, lines: list[str]) -> str:
 
 def _html_email_shell(*, inner_html: str, firm_name: str) -> str:
     firm = _firm_line(firm_name)
+    intro = _intro_ctx.get()
+    if intro:
+        inner_html = f"<p>{_escape_html(intro)}</p>" + inner_html
+    footer_text = "".join(
+        f'<p style="margin:8px 0 0;font-size:13px;color:{_EMAIL_MUTED};">{_escape_html(line)}</p>'
+        for line in _branding().footer_lines if line
+    )
     logo_url = _logo_url_ctx.get()
     footer_logo = ""
     if logo_url:
@@ -116,16 +134,17 @@ def _html_email_shell(*, inner_html: str, firm_name: str) -> str:
         '<table role="presentation" width="560" cellpadding="0" cellspacing="0" '
         'style="max-width:560px;width:100%;background:#ffffff;border:1px solid #E2E8F0;'
         'border-radius:8px;overflow:hidden;">'
-        f'<tr><td style="height:4px;background:{_EMAIL_ACCENT};font-size:0;line-height:0;">&nbsp;</td></tr>'
+        f'<tr><td style="height:4px;background:{_branding().accent_colour};font-size:0;line-height:0;">&nbsp;</td></tr>'
         '<tr><td style="padding:28px 28px 8px;font-family:system-ui,-apple-system,\'Segoe UI\',sans-serif;">'
         f'<p style="margin:0 0 18px;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;'
-        f'color:{_EMAIL_ACCENT};font-weight:700;">{_escape_html(firm)}</p>'
+        f'color:{_branding().accent_colour};font-weight:700;">{_escape_html(firm)}</p>'
         f'<div style="font-size:15px;line-height:1.55;color:{_EMAIL_INK};">{inner_html}</div>'
         "</td></tr>"
-        f'<tr><td style="padding:16px 28px 24px;border-top:1px solid {_EMAIL_ACCENT_SOFT};'
+        f'<tr><td style="padding:16px 28px 24px;border-top:1px solid {_branding().highlight_colour};'
         "font-family:system-ui,-apple-system,'Segoe UI',sans-serif;\">"
         f"{footer_logo}"
         f'<p style="margin:0;font-size:13px;color:{_EMAIL_MUTED};">- {_escape_html(firm)}</p>'
+        f"{footer_text}"
         "</td></tr>"
         "</table>"
         "</td></tr></table>"

@@ -155,3 +155,9 @@ A package can supply the sidebar Support menu through the optional, versioned
 the package defines the provider, contacts and email/helpdesk actions. With no
 configuration, Support is hidden. See [Firm-provided Support](FIRM_SUPPORT.md)
 for the contract, fallback behaviour and migration from the legacy inbox setting.
+
+### Portal email presentation
+
+The optional `portal_email` manifest section supplies validated client-email colours,
+plain-text footer lines and introductory wording. Core retains delivery and security
+content. See [Firm portal email presentation](FIRM_PORTAL_EMAIL.md).
