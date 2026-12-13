@@ -3,11 +3,14 @@ import { createPortal } from 'react-dom'
 import { apiFetch } from './api'
 import type { ApiError } from './api'
 
-export type SupportTicketKind = 'support' | 'bug'
+import type { SupportAction } from './FirmSupportMenu'
 
 type Props = {
   open: boolean
-  kind: SupportTicketKind
+  action: SupportAction
+  provider: string
+  revision: string
+  token?: string
   onClose: () => void
   onSubmitted?: () => void
 }
@@ -20,7 +23,7 @@ const URGENCY_OPTIONS: { value: number; hint: string }[] = [
   { value: 5, hint: 'Urgent' },
 ]
 
-export function SupportTicketModal({ open, kind, onClose, onSubmitted }: Props) {
+export function SupportTicketModal({ open, action, provider, revision, token, onClose, onSubmitted }: Props) {
   const [subject, setSubject] = useState('')
   const [message, setMessage] = useState('')
   const [urgency, setUrgency] = useState(3)
@@ -30,7 +33,8 @@ export function SupportTicketModal({ open, kind, onClose, onSubmitted }: Props) 
   const titleId = useId()
   const urgencyName = useId()
 
-  const title = kind === 'bug' ? 'Report a bug' : 'Submit a support ticket'
+  const kind = action.category
+  const title = action.label
   const confirmLabel = kind === 'bug' ? 'Send bug report' : 'Send support ticket'
   const urgencyHint = URGENCY_OPTIONS.find((o) => o.value === urgency)?.hint ?? ''
 
@@ -43,7 +47,7 @@ export function SupportTicketModal({ open, kind, onClose, onSubmitted }: Props) 
     setPhone('')
     setErr(null)
     setBusy(false)
-  }, [open, kind])
+  }, [open, action.id])
 
   useEffect(() => {
     if (!open) return
@@ -72,8 +76,10 @@ export function SupportTicketModal({ open, kind, onClose, onSubmitted }: Props) 
     try {
       await apiFetch('/support/ticket', {
         method: 'POST',
+        token,
         json: {
-          kind,
+          action_id: action.id,
+          revision,
           subject: sub,
           message: msg,
           urgency,
@@ -91,8 +97,8 @@ export function SupportTicketModal({ open, kind, onClose, onSubmitted }: Props) 
 
   return createPortal(
     <div className="modalOverlay" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <div className="modal card" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
-        <div className="paneHead">
+      <div className="modal card modal--scrollBody" style={{ maxWidth: 640 }} onClick={(e) => e.stopPropagation()}>
+        <div className="paneHead" style={{ padding: '16px 22px' }}>
           <div>
             <h2 id={titleId}>{title}</h2>
           </div>
@@ -100,10 +106,9 @@ export function SupportTicketModal({ open, kind, onClose, onSubmitted }: Props) 
             Close
           </button>
         </div>
-        <div className="stack" style={{ padding: '16px 22px 18px' }}>
+        <div className="stack modalBodyScroll" style={{ padding: '16px 22px 18px' }}>
           <p style={{ margin: 0, lineHeight: 1.45, color: 'var(--muted)' }}>
-            Your message is e-mailed to Canary support. Include enough detail for us to reproduce the issue or
-            answer your question.
+            Your message will be emailed to {provider} ({action.recipient}). Include enough detail to explain your request.
           </p>
           <label className="field">
             <span>Subject</span>
@@ -120,7 +125,7 @@ export function SupportTicketModal({ open, kind, onClose, onSubmitted }: Props) 
             <legend style={{ padding: 0, marginBottom: 6, font: 'inherit' }}>
               Urgency <span style={{ color: 'var(--muted)', fontWeight: 400 }}>(1 = slight problem, 5 = urgent)</span>
             </legend>
-            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }} role="radiogroup" aria-label="Urgency">
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="radiogroup" aria-label="Urgency">
               {URGENCY_OPTIONS.map((opt) => {
                 const selected = urgency === opt.value
                 return (
@@ -181,7 +186,9 @@ export function SupportTicketModal({ open, kind, onClose, onSubmitted }: Props) 
               style={{ width: '100%', resize: 'vertical' }}
             />
           </label>
-          {err ? <div className="error">{err}</div> : null}
+        </div>
+        <div className="stack" style={{ padding: '12px 22px', flexShrink: 0 }}>
+          {err ? <div className="error" role="alert">{err}</div> : null}
           <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
             <button type="button" className="btn" onClick={onClose} disabled={busy}>
               Cancel

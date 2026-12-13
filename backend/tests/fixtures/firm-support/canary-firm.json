@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "package_id": "example-firm",
+  "package_version": "1.0.0",
+  "requires_canary": ">=2.0.0 <3.0.0",
+  "support": {
+    "version": 1,
+    "provider": "Example Partner",
+    "contact": {
+      "email": "help@example.com",
+      "url": "https://help.example.com"
+    },
+    "actions": [
+      {
+        "id": "ticket",
+        "label": "Ask for help",
+        "type": "email",
+        "recipient": "help@example.com"
+      },
+      {
+        "id": "bug",
+        "label": "Report a bug",
+        "type": "email",
+        "category": "bug",
+        "recipient": "bugs@example.com"
+      },
+      {
+        "id": "portal",
+        "label": "Helpdesk",
+        "type": "link",
+        "url": "https://help.example.com/tickets"
+      }
+    ]
+  },
+  "label": "Synthetic Support fixture",
+  "modules": [],
+  "mounts": {}
+}

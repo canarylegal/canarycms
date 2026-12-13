@@ -22,7 +22,7 @@ def test_defaults_are_canary_product(monkeypatch) -> None:
 
     assert bc.product_name() == "Canary"
     assert "canarylegalsoftware.co.uk" in bc.vendor_url()
-    assert bc.env_support_inbox() == "colin@canarylegalsoftware.co.uk"
+    assert bc.env_support_inbox() == ""
     assert bc.totp_issuer() == "Canary"
     assert bc.webauthn_rp_name() == "Canary"
 

@@ -103,6 +103,8 @@ class FirmSettings(Base):
     portal_background_on_signed_in: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     # Install brand overrides (Phase 2). Null/empty = use CANARY_BRAND_* / built-in defaults.
     brand_support_inbox: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    # Contact-only fallback; never stores executable actions, recipients or ticket bodies.
+    support_contact_cache_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     default_signature_file_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("file.id", ondelete="SET NULL"), nullable=True
     )
