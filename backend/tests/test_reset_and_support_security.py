@@ -8,6 +8,7 @@ from app.models import User,FirmSettings,WebAuthnChallenge
 from app.routers.webauthn import _store_challenge
 from app.mail_plugin_auth_service import create_plugin_auth_code
 from tests.test_permission_boundaries_postgres import sample
+from tests.test_firm_support import package
 
 @pytest.mark.parametrize('mandate',[False,True])
 def test_admin_factor_reset_revokes_sessions_approvals_and_challenges(sample,monkeypatch,mandate):
@@ -32,13 +33,14 @@ def test_admin_factor_reset_revokes_sessions_approvals_and_challenges(sample,mon
         assert result.status_code==401,result.text
 
 @pytest.mark.parametrize('error',[RuntimeError,ValueError])
-def test_support_failure_hides_exception_and_logs_details(sample,monkeypatch,caplog,error):
+def test_support_failure_hides_exception_and_logs_details(sample,monkeypatch,caplog,error,package):
     from app.routers import support
     marker='SYNTHETIC-INTERNAL-TRANSPORT-DETAIL'
     def fail(*args,**kwargs):raise error(marker)
     monkeypatch.setattr(support,'send_firm_email',fail)
     with TestClient(app) as client:
-        response=client.post('/support/ticket',json={'kind':'bug','subject':'Synthetic','message':'Synthetic failure','urgency':1},headers=sample['headers'])
+        revision=client.get('/support/config',headers=sample['headers']).json()['revision']
+        response=client.post('/support/ticket',json={'action_id':'bug','revision':revision,'subject':'Synthetic','message':'Synthetic failure','urgency':1},headers=sample['headers'])
     assert response.status_code==503
     assert marker not in response.text
     assert response.json()['detail']=='Could not send the ticket e-mail. Please try again later.'
@@ -71,3 +73,13 @@ def test_concurrent_admin_resets_do_not_lose_revocation_versions(sample):
             return client.post('/admin/users/'+s['staff']+'/disable-2fa',headers=s['admin_headers']).status_code
     with ThreadPoolExecutor(max_workers=2) as pool:assert list(pool.map(reset,range(2)))==[204,204]
     with SessionLocal() as db:assert db.get(User,uuid.UUID(s['staff'])).auth_token_version==before+2
+
+
+def test_support_requires_authenticated_staff(sample,package):
+    with TestClient(app) as client:
+        assert client.get('/support/config').status_code == 401
+        assert client.post('/support/ticket',json={'action_id':'bug','revision':'a'*64,'subject':'Test','message':'Test','urgency':1}).status_code == 401
+        config=client.get('/support/config',headers=sample['headers'])
+        assert config.status_code == 200
+        assert config.headers['cache-control'] == 'private, no-store'
+        assert config.json()['state'] == 'available'

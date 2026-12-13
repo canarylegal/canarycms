@@ -213,6 +213,7 @@ def _clear_branding(db: Session, cleared: dict[str, int]) -> None:
     firm.portal_background_color = None
     firm.portal_font_color = None
     firm.brand_support_inbox = None
+    firm.support_contact_cache_json = None
     firm.updated_at = datetime.now(timezone.utc)
     db.add(firm)
     db.flush()

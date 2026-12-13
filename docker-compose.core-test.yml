@@ -56,7 +56,9 @@ services:
       ONLYOFFICE_APP_URL_INTERNAL: http://backend:8000
       ONLYOFFICE_CALLBACK_REQUIRE_JWT: "1"
     command: ["sh", "-ec", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
-    volumes: ["files:/data/files"]
+    volumes:
+      - files:/data/files
+      - ./backend/tests/fixtures/firm-support:/firm:ro
     depends_on:
       db: {condition: service_healthy}
     healthcheck:
