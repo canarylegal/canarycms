@@ -6,14 +6,20 @@ test('real expired session keeps selected upload and resumes after sign-in in an
   await login(page)
   const id = await caseId(page.request)
   await page.getByRole('row').filter({ hasText: '900001' }).dblclick()
-  // Expire the real server session, not a mocked 401 response.
-  expect((await page.request.post('/api/auth/logout')).ok()).toBe(true)
   let navigations = 0
   page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigations++ })
   const name = `session-${Date.now()}.docx`
-  const chooser = page.waitForEvent('filechooser')
-  await page.getByRole('button', { name: 'Import', exact: true }).click()
-  await (await chooser).setFiles({ name, mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: await readFile('e2e/fixtures/workflow.docx') })
+  // Open the picker while authenticated so matter loading can finish. Logging
+  // out immediately after dblclick can reject that load before Import exists.
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: 'Import', exact: true }).click(),
+  ])
+  // Expire the real server session before selecting/uploading the file, not a
+  // mocked 401 response. The retained selection must still survive recovery.
+  expect((await page.request.post('/api/auth/logout')).ok()).toBe(true)
+  expect((await page.request.get('/api/auth/me')).status()).toBe(401)
+  await chooser.setFiles({ name, mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: await readFile('e2e/fixtures/workflow.docx') })
   await expect(page.getByText('Upload interrupted', { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Sign in in another tab' })).toBeVisible()
   const popup = context.waitForEvent('page')
