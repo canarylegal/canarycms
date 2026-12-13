@@ -55,7 +55,7 @@ services:
       ONLYOFFICE_DS_INTERNAL_URL: http://onlyoffice
       ONLYOFFICE_APP_URL_INTERNAL: http://backend:8000
       ONLYOFFICE_CALLBACK_REQUIRE_JWT: "1"
-    command: ["sh", "-ec", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    command: ["sh", "/app/app/migrate-and-start.sh", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     volumes:
       - files:/data/files
       - ./backend/tests/fixtures/firm-support:/firm:ro

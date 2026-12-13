@@ -341,6 +341,8 @@ def merge_compose_quote_docx_bytes(
             {"[FEE_EARNER_SIGNATURE]": sig_path},
             width_inches={"[FEE_EARNER_SIGNATURE]": sig_width},
         )
+    else:
+        docx_bytes = inject_merge_code_images(docx_bytes, {"[FEE_EARNER_SIGNATURE]": None})
     docx_bytes = strip_empty_quote_table_rows(docx_bytes)
     docx_bytes = apply_quote_table_presentation(docx_bytes, computed)
     docx_bytes, qlh_bytes = apply_quote_digital_letterhead_from_settings(db, firm_row=firm_row, src_bytes=docx_bytes)

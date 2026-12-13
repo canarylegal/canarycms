@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "module_id": "startup_regression",
+  "storage": {"schema": "startup_commercial"}
+}
