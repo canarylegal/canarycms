@@ -121,10 +121,11 @@ it('reports a fetch failure as an error rather than as an unfinished preview', a
   render(<PortalQuotePdfViewer fetchUrl="/quote/pdf" portalToken="portal-token" onPreviewStateChange={report} />)
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the quote preview.')
   expect(screen.queryByRole('status')).not.toBeInTheDocument()
-  expect(report.mock.calls).toEqual([
+  // The alert renders before the effect reports the error to its parent.
+  await waitFor(() => expect(report.mock.calls).toEqual([
     [{ loading: true, error: null }],
     [{ loading: false, error: 'Could not load the quote preview.' }],
-  ])
+  ]))
 })
 
 it('aborts stale fetches and cancels in-progress rendering when a quote changes', async () => {
