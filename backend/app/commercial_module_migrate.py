@@ -1,6 +1,6 @@
 """Apply commercial-package SQL migrations from ``COMMERCIAL_MODULE_DIR/migrations``.
 
-Run before core Alembic. Bookkeeping lives in the commercial storage schema.
+Run after core Alembic: commercial revisions may extend its historical tables. Bookkeeping lives in the commercial storage schema.
 """
 
 from __future__ import annotations
