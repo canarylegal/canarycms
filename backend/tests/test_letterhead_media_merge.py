@@ -47,6 +47,8 @@ def test_letterhead_merge_content_types_includes_png() -> None:
     with zipfile.ZipFile(io.BytesIO(merged)) as z:
         ct = z.read("[Content_Types].xml").decode()
         assert 'Extension="png"' in ct
+        assert '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"' in ct
+        assert '<ns0:Types' not in ct
 
 
 def _letterhead_with_body_image() -> bytes:
@@ -257,3 +259,18 @@ def test_letterhead_merge_keeps_precedent_paragraph_spacing() -> None:
     assert 'line="276"' in defaults
     # Letterhead run language applied (en-GB from helper), not the precedent's en-US alone.
     assert 'w:val="en-GB"' in defaults or 'val="en-GB"' in defaults
+
+
+def test_media_content_types_preserves_existing_entries_and_default_namespace():
+    from lxml import etree
+    from app.docx_util.letterhead import _merge_content_types_for_media
+
+    ns = 'http://schemas.openxmlformats.org/package/2006/content-types'
+    source = f'<Types xmlns="{ns}"><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+    letterhead = f'<Types xmlns="{ns}"><Default Extension="PNG" ContentType="image/other"/><Default Extension="jpeg" ContentType="image/jpeg"/></Types>'
+    result = etree.fromstring(_merge_content_types_for_media(source.encode(), letterhead.encode()))
+    assert result.nsmap[None] == ns
+    assert result.prefix is None
+    defaults = result.findall(f'{{{ns}}}Default')
+    assert [(entry.get('Extension'), entry.get('ContentType')) for entry in defaults] == [('png', 'image/png'), ('jpeg', 'image/jpeg')]
+    assert result.find(f'{{{ns}}}Override').get('PartName') == '/word/document.xml'
