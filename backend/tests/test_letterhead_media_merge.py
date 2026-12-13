@@ -257,3 +257,57 @@ def test_letterhead_merge_keeps_precedent_paragraph_spacing() -> None:
     assert 'line="276"' in defaults
     # Letterhead run language applied (en-GB from helper), not the precedent's en-US alone.
     assert 'w:val="en-GB"' in defaults or 'val="en-GB"' in defaults
+
+
+def test_letterhead_custom_styles_survive_without_replacing_body_styles():
+    from docx.enum.style import WD_STYLE_TYPE
+    from docx.shared import Pt, RGBColor
+    lh = Document()
+    style = lh.styles.add_style('Firm white masthead', WD_STYLE_TYPE.PARAGRAPH)
+    style.font.color.rgb = RGBColor.from_string('FFFFFF')
+    style.font.size = Pt(28)
+    lh.sections[0].header.paragraphs[0].style = style
+    lh.sections[0].header.paragraphs[0].text = 'A&F'
+    buf = io.BytesIO(); lh.save(buf)
+    source = Document(io.BytesIO(_blank_precedent()))
+    source.styles['Normal'].font.name = 'Times New Roman'
+    src = io.BytesIO(); source.save(src)
+    merged = apply_digital_letterhead_headers_footers(src.getvalue(), buf.getvalue())
+    doc = Document(io.BytesIO(merged))
+    assert doc.sections[0].header.paragraphs[0].style.name == 'Firm white masthead'
+    assert doc.styles['Firm white masthead'].font.size.pt == 28
+    assert str(doc.styles['Firm white masthead'].font.color.rgb) == 'FFFFFF'
+    assert doc.styles['Normal'].font.name == 'Times New Roman'
+
+
+def test_letterhead_copies_style_dependencies_and_preserves_conflicting_definitions():
+    from docx.enum.style import WD_STYLE_TYPE
+    from docx.shared import Pt
+
+    letterhead = Document()
+    base = letterhead.styles.add_style('Firm base', WD_STYLE_TYPE.PARAGRAPH)
+    base.font.size = Pt(24)
+    heading = letterhead.styles.add_style('Firm heading', WD_STYLE_TYPE.PARAGRAPH)
+    heading.base_style = base
+    accent = letterhead.styles.add_style('Firm accent', WD_STYLE_TYPE.CHARACTER)
+    accent.font.italic = True
+    footer = letterhead.sections[0].footer.paragraphs[0]
+    footer.style = heading
+    footer.add_run('Firm footer', style=accent)
+    letterhead.styles.add_style('Shared body', WD_STYLE_TYPE.PARAGRAPH).font.size = Pt(30)
+    source = Document(io.BytesIO(_blank_precedent()))
+    source.styles.add_style('Shared body', WD_STYLE_TYPE.PARAGRAPH).font.size = Pt(11)
+    source.add_paragraph('Body stays unchanged', style='Shared body')
+    src, lh = io.BytesIO(), io.BytesIO()
+    source.save(src)
+    letterhead.save(lh)
+    result = Document(io.BytesIO(apply_digital_letterhead_headers_footers(src.getvalue(), lh.getvalue())))
+    footer = result.sections[0].footer.paragraphs[0]
+    assert footer.style.name == 'Firm heading'
+    assert footer.style.base_style.name == 'Firm base'
+    assert footer.style.base_style.font.size.pt == 24
+    assert footer.runs[0].style.name == 'Firm accent'
+    assert footer.runs[0].style.font.italic is True
+    assert result.styles['Shared body'].font.size.pt == 11
+    assert result.paragraphs[-1].style.name == 'Shared body'
+    assert len([s for s in result.styles if s.name == 'Shared body']) == 1
