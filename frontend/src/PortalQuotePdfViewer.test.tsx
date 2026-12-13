@@ -50,6 +50,11 @@ it('fits, zooms and redraws with high DPI without refetching or restarting for a
   const fetch = vi.fn(successfulFetch)
   vi.stubGlobal('fetch', fetch)
   const page = makePage()
+  let finishFirstRender!: () => void
+  page.render.mockReturnValueOnce({
+    cancel: vi.fn(),
+    promise: new Promise<void>((resolve) => { finishFirstRender = resolve }),
+  })
   const { destroy } = loadPages(page)
   const firstCallback = vi.fn()
   const nextCallback = vi.fn()
@@ -61,9 +66,13 @@ it('fits, zooms and redraws with high DPI without refetching or restarting for a
   expect(screen.getByRole('status')).toHaveTextContent('Loading quote preview…')
   // Change props while the fetch/render is still in flight, as a parent rerender would.
   rerender(<PortalQuotePdfViewer {...props} onPreviewStateChange={nextCallback} />)
-  const zoomIn = await screen.findByRole('button', { name: 'Zoom in' })
+  await waitFor(() => expect(page.render).toHaveBeenCalledOnce())
   expect(firstCallback).toHaveBeenCalledExactlyOnceWith({ loading: true, error: null })
-  expect(nextCallback).toHaveBeenCalledExactlyOnceWith({ loading: false, error: null })
+  expect(nextCallback).not.toHaveBeenCalled()
+  await act(async () => finishFirstRender())
+  // Visible controls do not guarantee that the completion effect has run yet.
+  await waitFor(() => expect(nextCallback).toHaveBeenCalledExactlyOnceWith({ loading: false, error: null }))
+  const zoomIn = screen.getByRole('button', { name: 'Zoom in' })
   expect(canvas()).toHaveStyle({ width: '360px' })
   expect(canvas()?.width).toBe(720)
   const zoomOut = screen.getByRole('button', { name: 'Zoom out' })
