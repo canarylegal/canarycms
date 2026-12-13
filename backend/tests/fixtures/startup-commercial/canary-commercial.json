@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "package_id": "startup_regression",
+  "package_version": "1.0.0",
+  "requires_canary": ">=2.0.0 <3.0.0",
+  "mounts": ["module"],
+  "products": []
+}

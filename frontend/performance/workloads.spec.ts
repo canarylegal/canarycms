@@ -55,6 +55,7 @@ test('large matter and document lists retain interactions within generous UI bud
   await devtools.detach()
   const report={renderer_heap_bytes:heap,matters:5002,documents:1200,initial_load_ms:loaded,fee_earner_sort_ms:sorted,search_ms:searched,open_matter_ms:opened,matter_list_requests:requests.length}
   await info.attach('browser-metrics.json',{body:JSON.stringify(report,null,2),contentType:'application/json'})
+  await info.attach('matter-list-requests.json', {body: JSON.stringify(requests, null, 2), contentType: 'application/json'})
   console.log(JSON.stringify(report))
   expect(loaded).toBeLessThan(15000)
   expect(sorted).toBeLessThan(5000)

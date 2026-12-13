@@ -104,3 +104,23 @@ it.each(['query', 'token', 'revision', 'disabled'])('rejects a stale continuatio
   expect(fetch).toHaveBeenCalledTimes(changed === 'disabled' ? 1 : 2)
   expect(fetch.mock.calls.every(([path]) => !String(path).includes('cursor='))).toBe(true)
 })
+
+it.each([null, 'next-page'])('ignores queued callbacks for a consumed cursor (next cursor: %s)', async nextCursor => {
+  fetch.mockResolvedValueOnce(page(['a'], 'first-page'))
+    .mockResolvedValueOnce(page(['b'], nextCursor))
+    .mockResolvedValueOnce(page(['c']))
+  const {result} = renderHook(() => useMatterPages('session', 'q=', 0, true))
+  await tick()
+  // Keyboard pagination and an already queued observer can share this callback.
+  const queuedLoadMore = result.current.loadMore
+  await act(async () => queuedLoadMore())
+  await act(async () => queuedLoadMore())
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(result.current.rows.map(row => row.id)).toEqual(['a', 'b'])
+  if (nextCursor) {
+    await act(async () => result.current.loadMore())
+    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(fetch.mock.calls[2][0]).toContain('cursor=next-page')
+    expect(result.current.rows.map(row => row.id)).toEqual(['a', 'b', 'c'])
+  }
+})

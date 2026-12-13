@@ -1,0 +1,31 @@
+# Disposable PostgreSQL regression: no live .env, ports, data mounts or private packages.
+services:
+  db:
+    image: postgres:16.6@sha256:557fea37a744d5f4c8faab304b0a90858b53ab119735a88c131fd19dab802f36
+    environment:
+      POSTGRES_USER: canary
+      POSTGRES_PASSWORD: isolated-migration-password
+      POSTGRES_DB: startup_harness
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U canary -d startup_harness]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  tests:
+    build:
+      context: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://canary:isolated-migration-password@db/startup_harness
+      STARTUP_MIGRATION_TEST: "1"
+      PYTHONPATH: /app
+      PYTHONDONTWRITEBYTECODE: "1"
+      CANARY_PRODUCT_VERSION: "2.0.0"
+    command: [python, -m, unittest, discover, -s, tests, -p, test_startup_migrations_postgres.py, -v]
+    volumes: [./backend/tests:/app/tests:ro]
+    depends_on:
+      db:
+        condition: service_healthy
+networks:
+  default:
+    internal: true
