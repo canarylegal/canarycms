@@ -269,7 +269,9 @@ describe('Portal form submission and attachments', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Submit form' }))
     const heading = await screen.findByRole('heading', { name: 'Form submitted' })
-    expect(heading).toHaveFocus()
+    // The receipt can render before its focus effect runs. Wait for the
+    // accessibility behaviour itself, not just the heading's presence.
+    await waitFor(() => expect(heading).toHaveFocus())
     expect(screen.getByLabelText(/^Your name/)).toHaveValue('Canonical server answer')
     expect(screen.getByLabelText(/^Your name/)).toBeDisabled()
     expect(screen.getByText('document.pdf')).toBeVisible()
@@ -287,7 +289,8 @@ describe('Portal form submission and attachments', () => {
 
     writePortalFormDraft(identity, fields, { name: 'Stale after another submission' })
     render(<PortalFormFillPanel {...panelProps} />)
-    expect(await screen.findByRole('heading', { name: 'Form submitted' })).toBeVisible()
+    const restoredHeading = await screen.findByRole('heading', { name: 'Form submitted' })
+    await waitFor(() => expect(restoredHeading).toHaveFocus())
     expect(screen.getByLabelText(/^Your name/)).toHaveValue('Canonical server answer')
     expect(readPortalFormDraft(identity, fields)).toBeNull()
   })
