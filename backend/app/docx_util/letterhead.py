@@ -556,7 +556,9 @@ def _media_paths_from_hf_rels(rels_bytes: bytes | None) -> list[str]:
 
 def _merge_content_types_for_media(content_types_bytes: bytes, lh_content_types_bytes: bytes) -> bytes:
     """Copy missing ``Default`` entries (e.g. png) from the letterhead package."""
-    import xml.etree.ElementTree as ET
+    # Preserve the package's default namespace. ElementTree rewrites it to an
+    # ns0 prefix, which makes LibreOffice reject otherwise valid composed DOCX.
+    from lxml import etree as ET
 
     root = ET.fromstring(content_types_bytes)
     lh_root = ET.fromstring(lh_content_types_bytes)
