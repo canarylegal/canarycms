@@ -675,6 +675,24 @@ def _merge_letterhead_style_doc_defaults(prec_parts: dict[str, bytes], lh_parts:
         prec_text = prec_parts[prec_path].decode("utf-8")
     except UnicodeDecodeError:
         return
+    # Copied header/footer paragraphs may reference custom styles. Keep the
+    # precedent's existing definitions (and body typography), but carry across
+    # missing styles and their dependencies so those references remain valid.
+    from copy import deepcopy
+    from lxml import etree
+
+    prec_root = etree.fromstring(prec_parts[prec_path])
+    lh_root = etree.fromstring(lh_styles)
+    style_tag = f"{{{_W_NS}}}style"
+    id_attr = f"{{{_W_NS}}}styleId"
+    existing = {style.get(id_attr) for style in prec_root.findall(style_tag)}
+    for style in lh_root.findall(style_tag):
+        style_id = style.get(id_attr)
+        if style_id and style_id not in existing:
+            prec_root.append(deepcopy(style))
+            existing.add(style_id)
+    prec_text = etree.tostring(prec_root, encoding="unicode")
+    prec_parts[prec_path] = prec_text.encode("utf-8")
     lh_match = _DOC_DEFAULTS_BLOCK_RE.search(lh_text)
     if not lh_match:
         return
