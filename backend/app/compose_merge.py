@@ -547,6 +547,8 @@ def merge_compose_docx_bytes(
                         {"[FEE_EARNER_SIGNATURE]": sig_path},
                         width_inches={"[FEE_EARNER_SIGNATURE]": sig_width},
                     )
+                else:
+                    src_bytes = inject_merge_code_images(src_bytes, {"[FEE_EARNER_SIGNATURE]": None})
             except Exception as exc:
                 if is_invalid_ooxml_merge_exception(exc):
                     log.warning("merge_precedent_codes: invalid or unreadable .docx: %s", exc)

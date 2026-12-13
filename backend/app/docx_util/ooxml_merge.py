@@ -1113,11 +1113,11 @@ def _normalized_merge_paragraph_text(text: str | None) -> str:
 
 def inject_merge_code_images(
     src_bytes: bytes,
-    images: dict[str, Path],
+    images: dict[str, Path | None],
     *,
     width_inches: Mapping[str, float] | None = None,
 ) -> bytes:
-    """Replace image merge-code paragraphs with inline pictures (paragraph must contain only the code)."""
+    """Replace standalone image-code paragraphs; None clears an absent optional image."""
     if not images:
         return src_bytes
     import io
@@ -1133,7 +1133,15 @@ def inject_merge_code_images(
         nonlocal changed
         text = _normalized_merge_paragraph_text(para.text)
         for code, img_path in images.items():
-            if text != code or not img_path.is_file():
+            if text != code:
+                continue
+            if img_path is None:
+                # Keep required empty cell paragraphs valid; no placeholder should
+                # be printed just because a fee earner has no saved signature.
+                para.clear()
+                changed = True
+                return
+            if not img_path.is_file():
                 continue
             para.clear()
             run = para.add_run()
