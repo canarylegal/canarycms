@@ -63,7 +63,11 @@ docker compose \
 
 Sets `COMMERCIAL_PACKAGE_DIR=/commercial` and `COMMERCIAL_MODULE_DIR=/commercial/module`.
 
-Boot order: `commercial_module_migrate` → `firm_module_migrate` → `alembic upgrade head` → API.
+Boot order (shared `backend/app/migrate-and-start.sh`): `firm_module_migrate` → `alembic upgrade head` → `commercial_module_migrate` → API.
+
+Firm migrations must run first to preserve legacy firm data before Core removes its old table. Commercial migrations run after Core because they may extend historical vendor tables that Core creates on an empty database. A failed migration stops startup before the API is launched. Production and development Compose use the same sequence.
+
+Regression check: `./scripts/test-startup-migrations.sh` creates a disposable PostgreSQL stack with synthetic package fixtures, tests a fresh database with and without Commercial, and verifies repeat startup preserves data. It needs no private repositories or credentials.
 
 ## Status / UI
 
@@ -96,7 +100,7 @@ export COMMERCIAL_PACKAGE_DIR=/path/to/canary-commercial
 Proves Core alone (no connector routes; `/commercial-modules/active` disabled; UI 404) vs
 attached (connector routes; active slots + exports; IIFE served).
 
-Actions: `.github/workflows/commercial-contract.yml` (secret `CANARY_COMMERCIAL_TOKEN`).
+Actions: `.github/workflows/commercial-contract.yml`. Add a dedicated **read-only deploy key** to `canarylegal/canary-commercial` and store its private key as the `CANARY_COMMERCIAL_SSH_KEY` Actions secret on the Core repository. Checkout removes the credentials before the contract tests run. No personal access token is required.
 
 ## Optional hosted-service foundation
 

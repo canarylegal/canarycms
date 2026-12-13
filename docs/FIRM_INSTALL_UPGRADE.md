@@ -32,7 +32,10 @@ Startup order (backend):
 
 1. `python -m app.firm_module_migrate` — firm module SQL (skipped if package incompatible)  
 2. `alembic upgrade head` — core schema (includes catalogue schema ``firm``)  
-3. API process (boot-merge firm package seeds into ``firm`` when attached)
+3. `python -m app.commercial_module_migrate` — optional commercial SQL, after Core creates its prerequisite tables
+4. API process (boot-merge firm package seeds into ``firm`` when attached)
+
+Production and development Compose share this sequence through `backend/app/migrate-and-start.sh`. Any migration failure prevents API startup.
 
 **Detach** the firm layer (does not happen on unmount alone): see [`FIRM_PACKAGE.md`](./FIRM_PACKAGE.md) — preflight / force via `/firm-package/detach` or `python -m app.firm_detach`.  
 

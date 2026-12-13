@@ -1,7 +1,7 @@
 name: Commercial contract
 
 # Attach private canary-commercial and prove Core alone vs Core+commercial route split.
-# Requires repo secret CANARY_COMMERCIAL_TOKEN (contents:read on canarylegal/canary-commercial).
+# Requires CANARY_COMMERCIAL_SSH_KEY: a read-only deploy key for canary-commercial.
 
 on:
   workflow_dispatch:
@@ -43,20 +43,22 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - name: Check commercial checkout secret
+      - name: Check commercial checkout key
         id: secret
         working-directory: .
+        env:
+          COMMERCIAL_CHECKOUT_KEY: ${{ secrets.CANARY_COMMERCIAL_SSH_KEY }}
         run: |
-          if [ -z "${{ secrets.CANARY_COMMERCIAL_TOKEN }}" ]; then
+          if [ -z "$COMMERCIAL_CHECKOUT_KEY" ]; then
             echo "present=false" >> "$GITHUB_OUTPUT"
             {
               echo "## Commercial contract skipped"
               echo ""
-              echo "Create a fine-scoped GitHub PAT with \`contents:read\` on"
-              echo "\`canarylegal/canary-commercial\` and store it as the repo secret"
-              echo "\`CANARY_COMMERCIAL_TOKEN\`."
+              echo "Create a read-only deploy key on"
+              echo "\`canarylegal/canary-commercial\` and store its private key as the repo secret"
+              echo "\`CANARY_COMMERCIAL_SSH_KEY\`."
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "::notice::CANARY_COMMERCIAL_TOKEN not set — commercial contract smoke skipped"
+            echo "::notice::CANARY_COMMERCIAL_SSH_KEY not set — commercial contract smoke skipped"
           else
             echo "present=true" >> "$GITHUB_OUTPUT"
           fi
@@ -67,7 +69,8 @@ jobs:
         with:
           repository: canarylegal/canary-commercial
           ref: a60b7ddbf4dc5668af09826b54822fa2e454a5d7 # paired staff outbox package
-          token: ${{ secrets.CANARY_COMMERCIAL_TOKEN }}
+          ssh-key: ${{ secrets.CANARY_COMMERCIAL_SSH_KEY }}
+          persist-credentials: false
           path: canary-commercial
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
