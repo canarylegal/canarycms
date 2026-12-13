@@ -39,6 +39,7 @@ from app.alert_templates import (
     portal_quote_sent,
     portal_staff_upload,
 )
+from app.firm_portal_email import CLIENT_KINDS, load_portal_email_branding, plain_text_extras
 from app.audit import log_event
 from app.canary_public_url import canary_public_url
 from app.firm_email_service import FirmEmailMessage, resolve_alert_transport, try_send_firm_email
@@ -132,7 +133,8 @@ def render_alert(
 
     firm = _firm_name(db)
     body_html: str | None = None
-    with email_branding(logo_url=_firm_portal_logo_url(db)):
+    branding = load_portal_email_branding() if kind.value in CLIENT_KINDS else None
+    with email_branding(logo_url=_firm_portal_logo_url(db), branding=branding, kind=kind.value):
         if kind == AlertKind.calendar_event_reminder:
             subject, body = calendar_event_reminder(
                 title=str(context.get("title") or ""),
@@ -365,6 +367,8 @@ def render_alert(
             log.warning("alert_dispatch: unknown kind %s", kind)
             return None
 
+    if branding is not None:
+        body = plain_text_extras(body, branding, kind.value)
     return FirmEmailMessage(
         to_email=addr, subject=subject, body_text=body, body_html=body_html
     )
