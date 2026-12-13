@@ -100,7 +100,7 @@ export COMMERCIAL_PACKAGE_DIR=/path/to/canary-commercial
 Proves Core alone (no connector routes; `/commercial-modules/active` disabled; UI 404) vs
 attached (connector routes; active slots + exports; IIFE served).
 
-Actions: `.github/workflows/commercial-contract.yml` (secret `CANARY_COMMERCIAL_TOKEN`).
+Actions: `.github/workflows/commercial-contract.yml`. Add a dedicated **read-only deploy key** to `canarylegal/canary-commercial` and store its private key as the `CANARY_COMMERCIAL_SSH_KEY` Actions secret on the Core repository. Checkout removes the credentials before the contract tests run. No personal access token is required.
 
 ## Optional hosted-service foundation
 
