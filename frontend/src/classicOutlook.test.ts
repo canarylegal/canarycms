@@ -14,10 +14,10 @@ it.each(['http://demo.example.test/file', 'file:///C:/mail.eml', 'https://user:p
 it('launches the native helper without a browser download or Thunderbird queue', async () => {
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
   vi.mocked(apiFetch).mockResolvedValue({ token: 'scoped.file.token' })
-  let clicked: HTMLAnchorElement | undefined
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { clicked = this })
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
   await openSavedEmailInClassicOutlook('case', 'file', 'session')
   expect(apiFetch).toHaveBeenCalledExactlyOnceWith('/cases/case/files/file/eml-open-token', { method: 'POST', token: 'session' })
+  const clicked = click.mock.contexts[0] as HTMLAnchorElement
   expect(clicked?.href).toBe(classicOutlookUri('https://demo.example.test/api/cases/case/files/file/eml-open?token=scoped.file.token'))
   expect(clicked?.hasAttribute('download')).toBe(false)
   expect(clicked?.isConnected).toBe(false)
