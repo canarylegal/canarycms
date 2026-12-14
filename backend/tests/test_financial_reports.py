@@ -66,9 +66,10 @@ def test_later_full_payment_does_not_erase_earlier_debt_and_ignores_cache():
     db.close()
 
 
-def test_balances_include_closed_matters_and_agree_with_ledger_and_reconciliation():
+@pytest.mark.parametrize('case_status', [CaseStatus.open, CaseStatus.closed, CaseStatus.archived])
+def test_balances_include_all_matter_statuses_and_agree_with_ledger_and_reconciliation(case_status):
     db, user, case, _ = history()
-    case.status = CaseStatus.closed; db.commit()
+    case.status = case_status; db.commit()
     for day, expected in [(3,0),(4,10000)]:
         end = date(2026,1,day)
         rows, totals = report_client_office_balances([user.id], db, as_of=end)
