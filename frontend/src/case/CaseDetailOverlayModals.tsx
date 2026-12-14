@@ -68,8 +68,8 @@ export type CaseDetailOverlayModalsProps = {
   setEmlPreviewFile: (v: FileSummary | null) => void
   setEmlPreviewData: (v: EmlPreviewData | null) => void
   setEmlPreviewErr: (v: string | null) => void
-  /** Open filed .eml in Thunderbird via the Canary add-on. */
-  openEmlWithMailApp: (f: FileSummary) => void | Promise<void>
+  /** Open/download the saved e-mail using the configured client; return feedback for the preview. */
+  openEmlWithMailApp: (f: FileSummary) => string | void | Promise<string | void>
   downloadEmlFile: (f: FileSummary) => void | Promise<void>
 
   taskCreateOpen: boolean
@@ -237,11 +237,12 @@ export function CaseDetailOverlayModals(props: CaseDetailOverlayModalsProps) {
           file={props.emlPreviewFile}
           data={props.emlPreviewData}
           loading={props.emlPreviewBusy}
+          currentUser={props.currentUser}
           error={props.emlPreviewErr}
           onClose={() => clearEmlPreview(props)}
           onOpenExternal={() => {
             const f = props.emlPreviewFile
-            if (f) void props.openEmlWithMailApp(f)
+            if (f) return props.openEmlWithMailApp(f)
           }}
           onDownload={() => {
             const f = props.emlPreviewFile

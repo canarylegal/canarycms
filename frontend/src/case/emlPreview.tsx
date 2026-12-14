@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import DOMPurify from 'dompurify'
-import type { FileSummary } from '../types'
+import type { FileSummary, UserPublic } from '../types'
+import { storedEmailClient } from '../emailLauncher'
 
 /**
  * Square dialog size in px from the real window (not CSS vmin alone - avoids cascade / iframe quirks).
@@ -563,7 +564,8 @@ type EmlPreviewModalProps = {
   loading: boolean
   error: string | null
   onClose: () => void
-  onOpenExternal: () => void
+  currentUser?: UserPublic | null
+  onOpenExternal: () => string | void | Promise<string | void>
   onDownload?: () => void
 }
 
@@ -574,10 +576,31 @@ export function EmlPreviewModal({
   error,
   onClose,
   onOpenExternal,
+  currentUser,
   onDownload,
 }: EmlPreviewModalProps) {
   const [sidePx, setSidePx] = useState(() => computeEmlPreviewSidePx())
   const [allowRemoteContent, setAllowRemoteContent] = useState(false)
+  const [externalBusy, setExternalBusy] = useState(false)
+  const [externalMessage, setExternalMessage] = useState<string | null>(null)
+  const client = storedEmailClient(currentUser)
+  const externalLabel = client === 'outlook_web' ? 'Open in Outlook' : client === 'outlook_desktop' ? 'Download for Outlook' : 'Open in Thunderbird'
+  const externalTitle = client === 'outlook_web' ? 'Open the original message in Outlook on the web' : client === 'outlook_desktop' ? 'Download the saved .eml file to open in Outlook desktop' : 'Open in Thunderbird (Canary add-on must be installed and signed in)'
+
+  useEffect(() => { setExternalMessage(null) }, [file.id, client])
+
+  async function openExternal() {
+    if (externalBusy) return
+    setExternalBusy(true)
+    setExternalMessage(null)
+    try {
+      setExternalMessage((await onOpenExternal()) || null)
+    } catch {
+      setExternalMessage('Could not open the saved e-mail. Try again or download the .eml file.')
+    } finally {
+      setExternalBusy(false)
+    }
+  }
 
   useEffect(() => {
     setAllowRemoteContent(false)
@@ -695,6 +718,7 @@ export function EmlPreviewModal({
           </div>
         ) : null}
 
+        {externalMessage ? <div className="emlPreviewModalPad" role="status">{externalMessage}</div> : null}
         <div className="emlPreviewModalFooter">
           {iframeDoc && !allowRemoteContent ? (
             <button
@@ -710,11 +734,11 @@ export function EmlPreviewModal({
           <button
             type="button"
             className="btn primary"
-            onClick={onOpenExternal}
-            disabled={loading}
-            title="Open in Thunderbird (Canary add-on must be installed and signed in)"
+            onClick={() => void openExternal()}
+            disabled={loading || externalBusy}
+            title={externalTitle}
           >
-            Open in Thunderbird
+            {externalBusy ? 'Opening…' : externalLabel}
           </button>
           {onDownload ? (
             <button type="button" className="btn" onClick={onDownload} disabled={loading} title="Save the .eml file">

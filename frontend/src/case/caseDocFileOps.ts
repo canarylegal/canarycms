@@ -2,8 +2,6 @@ import { apiFetch, apiUrl, browserAbsoluteApiUrl } from '../api'
 import {
   appendOutlookWebAuthHintsForNav,
   OWA_MESSAGE_WINDOW_FEATURES,
-  openOutlookWebAppFromGraphWebLink,
-  OWA_MAIL_WINDOW_NAME,
 } from '../emailClient'
 import {
   buildOutlookWebReadItemUrl,
@@ -279,7 +277,7 @@ export async function downloadEmlViaToken(
   a.remove()
 }
 
-/** Resolve Outlook web read URL for a filed .eml and open it; returns whether OWA opened. */
+/** Reserve the Outlook window during the click, before asynchronously resolving the original message. */
 export async function tryOpenEmlInOutlookWeb(args: {
   caseId: string
   file: FileSummary
@@ -287,48 +285,50 @@ export async function tryOpenEmlInOutlookWeb(args: {
   owaBase: string | null
   userEmail: string | null
   onPopupBlocked: () => void
-}): Promise<'opened' | 'no_link'> {
+}): Promise<'opened' | 'no_link' | 'blocked'> {
   const { caseId, file, token, owaBase, userEmail, onPopupBlocked } = args
-  const owaBaseQ = owaBase ? `?owa_base=${encodeURIComponent(owaBase)}` : ''
-  let hints: {
-    outlook_graph_message_id: string | null
-    outlook_web_link: string | null
-    owa_read_url?: string | null
-    open_in_owa_supported?: boolean
-  } | null = null
+  const popup = window.open('about:blank', '_blank', OWA_MESSAGE_WINDOW_FEATURES)
+  if (!popup) {
+    onPopupBlocked()
+    return 'blocked'
+  }
+  popup.opener = null
   try {
-    hints = await apiFetch<{
+    const owaBaseQ = owaBase ? `?owa_base=${encodeURIComponent(owaBase)}` : ''
+    const hints = await apiFetch<{
       outlook_graph_message_id: string | null
       outlook_web_link: string | null
       owa_read_url?: string | null
       open_in_owa_supported?: boolean
     }>(`/cases/${caseId}/files/${file.id}/outlook-open-hints${owaBaseQ}`, { token })
-  } catch {
-    hints = null
+    const gid = (
+      (hints?.outlook_graph_message_id ?? file.source_outlook_item_id ?? file.outlook_graph_message_id) ||
+      ''
+    ).trim()
+    const webLink = (hints?.outlook_web_link ?? file.outlook_web_link ?? '').trim()
+    let readUrl = (hints?.owa_read_url || '').trim()
+    if (!readUrl && isUsableOutlookMessageWebLink(webLink)) {
+      readUrl = webLink
+    }
+    if (!readUrl && webLink) {
+      readUrl = normalizeOutlookWebReadLink(webLink, owaBase) || ''
+    }
+    if (!readUrl && gid && isLikelyExchangeRestItemId(gid)) {
+      readUrl = buildOutlookWebReadItemUrl(owaBase, gid, webLink || null)
+    }
+    if (!readUrl) {
+      popup.close()
+      return 'no_link'
+    }
+    const absoluteUrl = browserAbsoluteApiUrl(readUrl)
+    // A personal mailbox need not use the same email address as the Canary staff account.
+    const loginHint = new URL(absoluteUrl).hostname === 'outlook.live.com' ? null : userEmail
+    popup.location.replace(appendOutlookWebAuthHintsForNav(absoluteUrl, loginHint))
+    return 'opened'
+  } catch (error) {
+    popup.close()
+    throw error
   }
-  const gid = (
-    (hints?.outlook_graph_message_id ?? file.source_outlook_item_id ?? file.outlook_graph_message_id) ||
-    ''
-  ).trim()
-  const webLink = (hints?.outlook_web_link ?? file.outlook_web_link ?? '').trim()
-  let readUrl = (hints?.owa_read_url || '').trim()
-  if (!readUrl && isUsableOutlookMessageWebLink(webLink)) {
-    readUrl = webLink
-  }
-  if (!readUrl && webLink) {
-    readUrl = normalizeOutlookWebReadLink(webLink, owaBase) || ''
-  }
-  if (!readUrl && gid && isLikelyExchangeRestItemId(gid)) {
-    readUrl = buildOutlookWebReadItemUrl(owaBase, gid, webLink || null)
-  }
-  if (!readUrl) return 'no_link'
-  const abs = appendOutlookWebAuthHintsForNav(browserAbsoluteApiUrl(readUrl), userEmail)
-  const ok = openOutlookWebAppFromGraphWebLink(abs, {
-    windowFeatures: OWA_MESSAGE_WINDOW_FEATURES,
-    windowName: OWA_MAIL_WINDOW_NAME,
-  })
-  if (!ok) onPopupBlocked()
-  return 'opened'
 }
 
 export function formatFileOpError(e: unknown, fallback: string): string {
