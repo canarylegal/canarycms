@@ -584,8 +584,8 @@ export function EmlPreviewModal({
   const [externalBusy, setExternalBusy] = useState(false)
   const [externalMessage, setExternalMessage] = useState<string | null>(null)
   const client = storedEmailClient(currentUser)
-  const externalLabel = client === 'outlook_web' ? 'Open in Outlook' : client === 'outlook_desktop' ? 'Download for Outlook' : 'Open in Thunderbird'
-  const externalTitle = client === 'outlook_web' ? 'Open the original message in Outlook on the web' : client === 'outlook_desktop' ? 'Download the saved .eml file to open in Outlook desktop' : 'Open in Thunderbird (Canary add-on must be installed and signed in)'
+  const externalLabel = client === 'outlook_web' ? 'Open in Outlook' : client === 'outlook_desktop' ? 'Open in Outlook' : 'Open in Thunderbird'
+  const externalTitle = client === 'outlook_web' ? 'Open the original message in Outlook on the web' : client === 'outlook_desktop' ? 'Open the saved email in classic Outlook for Windows (Canary Outlook helper required)' : 'Open in Thunderbird (Canary add-on must be installed and signed in)'
 
   useEffect(() => { setExternalMessage(null) }, [file.id, client])
 

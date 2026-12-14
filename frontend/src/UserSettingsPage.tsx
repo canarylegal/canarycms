@@ -589,7 +589,7 @@ export function UserSettingsPage({
                   <SingleSelectDropdown
                     label="Mail program"
                     options={[
-                      { value: 'outlook', label: 'Outlook (Microsoft 365)' },
+                      { value: 'outlook', label: 'Outlook' },
                       { value: 'other', label: 'Thunderbird or other' },
                     ]}
                     value={emailDesktopClient}
@@ -606,7 +606,7 @@ export function UserSettingsPage({
                       {emailDesktopClient === 'outlook' ? (
                         <>
                           With Microsoft 365 configured, <strong>Send by e-mail</strong> creates an Exchange draft and
-                          opens compose via the Canary Outlook add-in (Drafts is the fallback).
+                          opens compose via the Canary Outlook add-in (Drafts is the fallback). Opening a saved email directly in classic Outlook for Windows also requires the Canary Outlook helper installed on this computer.
                         </>
                       ) : (
                         <>

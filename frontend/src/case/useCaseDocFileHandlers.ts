@@ -2,6 +2,7 @@ import { uploadScanLabel, uploadIsUnavailable } from '../uploadScanStatus'
 import { useCallback, useRef, useEffect, type Dispatch, type SetStateAction } from 'react'
 import { apiFetch } from '../api'
 import { storedEmailClient } from '../emailLauncher'
+import { openSavedEmailInClassicOutlook } from '../classicOutlook'
 import { openOnlyOfficeCaseEditor } from '../onlyofficeEditorWindow'
 import { promptForLockedDocument } from './documentLockPrompt'
 import type { ConfirmChoice } from '../DialogProvider'
@@ -300,8 +301,8 @@ export function useCaseDocFileHandlers({
           return
         }
         if (client === 'outlook_desktop') {
-          await downloadEmlViaToken(caseId, f.id, token, { filename: f.original_filename })
-          return 'The .eml download has started. Open the downloaded file in Outlook to view this saved copy.'
+          await openSavedEmailInClassicOutlook(caseId, f.id, token)
+          return 'Opening request sent to the Canary Outlook helper. Allow your browser to open it if prompted. If nothing opens, install the helper on this Windows computer first.'
         }
         const how = await openEmlViaDesktopToken(caseId, f.id, token, {
           filename: f.original_filename,

@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { FileSummary, UserPublic } from '../types'
+import { openSavedEmailInClassicOutlook } from '../classicOutlook'
+vi.mock('../classicOutlook', () => ({ openSavedEmailInClassicOutlook: vi.fn() }))
 import { EmlPreviewModal } from './emlPreview'
 import { useCaseDocFileHandlers, type UseCaseDocFileHandlersArgs } from './useCaseDocFileHandlers'
 import { downloadEmlViaToken, openEmlViaDesktopToken, tryOpenEmlInOutlookWeb } from './caseDocFileOps'
@@ -23,7 +25,7 @@ beforeEach(()=>vi.clearAllMocks())
 afterEach(cleanup)
 it.each([
   ['outlook_web','outlook','Open in Outlook'],
-  ['desktop','outlook','Download for Outlook'],
+  ['desktop','outlook','Open in Outlook'],
   ['desktop','other','Open in Thunderbird'],
 ] as const)('uses the configured %s/%s action in the preview', (pref,desktop,label)=>{
   render(<EmlPreviewModal file={file} data={data} loading={false} error={null} currentUser={user(pref,desktop)} onOpenExternal={vi.fn()} onClose={vi.fn()}/>)
@@ -42,10 +44,11 @@ it('routes an Outlook-web preview click through Outlook and keeps missing-link f
   expect(openEmlViaDesktopToken).not.toHaveBeenCalled()
   expect(downloadEmlViaToken).not.toHaveBeenCalled()
 })
-it('downloads the saved copy for desktop Outlook without a Thunderbird handoff',async()=>{
+it('hands the saved copy to classic Outlook without downloading or using Thunderbird',async()=>{
   const {result}=renderHook(()=>useCaseDocFileHandlers(args(user('desktop'))))
-  await act(async()=>{expect(await result.current.openEmlWithMailApp(file)).toContain('Open the downloaded file in Outlook')})
-  expect(downloadEmlViaToken).toHaveBeenCalledWith('matter','file','token',{filename:'message.eml'})
+  await act(async()=>{expect(await result.current.openEmlWithMailApp(file)).toContain('Opening request sent')})
+  expect(openSavedEmailInClassicOutlook).toHaveBeenCalledWith('matter','file','token')
+  expect(downloadEmlViaToken).not.toHaveBeenCalled()
   expect(openEmlViaDesktopToken).not.toHaveBeenCalled()
   expect(tryOpenEmlInOutlookWeb).not.toHaveBeenCalled()
 })
