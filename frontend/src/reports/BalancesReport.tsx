@@ -49,7 +49,7 @@ export function BalancesReportBody({
   const body = shared.feeEarnerPayload
   return (
     <section className={`reportsSection${preview?.rows ? ' reportsSection--fill' : ''}`}>
-      <p className="muted reportsSectionStatic">Excludes matters with status Closed or Archived. Balances use approved ledger entries only.</p>
+      <p className="muted reportsSectionStatic">Includes matters with status Closed or Archived. Balances use approved ledger entries only; anticipated entries are excluded.</p>
       <div className="row reportsSectionStatic" style={{ gap: 8, marginTop: 10 }}>
         <button
           type="button"
