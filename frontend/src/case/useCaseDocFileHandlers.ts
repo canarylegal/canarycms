@@ -1,6 +1,8 @@
 import { uploadScanLabel, uploadIsUnavailable } from '../uploadScanStatus'
 import { useCallback, useRef, useEffect, type Dispatch, type SetStateAction } from 'react'
 import { apiFetch } from '../api'
+import { storedEmailClient } from '../emailLauncher'
+import { openSavedEmailInClassicOutlook } from '../classicOutlook'
 import { openOnlyOfficeCaseEditor } from '../onlyofficeEditorWindow'
 import { promptForLockedDocument } from './documentLockPrompt'
 import type { ConfirmChoice } from '../DialogProvider'
@@ -285,27 +287,38 @@ export function useCaseDocFileHandlers({
       setBusy(true)
       setActionErr(null)
       try {
+        const client = storedEmailClient(currentUser)
+        if (client === 'outlook_web') {
+          let blocked = false
+          const outcome = await tryOpenEmlInOutlookWeb({
+            caseId, file: f, token,
+            owaBase: currentUser?.email_outlook_web_url ?? null,
+            userEmail: currentUser?.email?.trim() || null,
+            onPopupBlocked: () => { blocked = true },
+          })
+          if (blocked) return 'Your browser blocked the Outlook window. Allow pop-ups for this site, then try again.'
+          if (outcome === 'no_link') return 'This saved copy has no link to the original Outlook message. You can read it here, download the .eml, or find the original in Outlook.'
+          return
+        }
+        if (client === 'outlook_desktop') {
+          await openSavedEmailInClassicOutlook(caseId, f.id, token)
+          return 'Opening request sent to the Canary Outlook helper. Allow your browser to open it if prompted. If nothing opens, install the helper on this Windows computer first.'
+        }
         const how = await openEmlViaDesktopToken(caseId, f.id, token, {
           filename: f.original_filename,
         })
-        // Success is silent - the message window is the feedback.
         if (how === 'needs_addon') {
-          pushNotification(
-            'Thunderbird did not pick up the e-mail. Confirm “Open Link” / canary-eml if prompted, or open Thunderbird and sign in via the Canary toolbar, then try again.',
-          )
-        } else if (how === 'launching') {
-          pushNotification(
-            'Starting Thunderbird - confirm “Open Link” if your browser prompts for canary-eml.',
-          )
+          return 'Thunderbird did not pick up the e-mail. Confirm “Open Link” / canary-eml if prompted, or open Thunderbird and sign in via the Canary toolbar, then try again.'
         }
+        if (how === 'launching') return 'Starting Thunderbird - confirm “Open Link” if your browser prompts for canary-eml.'
       } catch (e: unknown) {
-        setActionErr(formatFileOpError(e, 'Could not open e-mail in Thunderbird'))
+        return formatFileOpError(e, 'Could not open the saved e-mail')
       } finally {
         if (openEmlInFlightRef.current === f.id) openEmlInFlightRef.current = null
         setBusy(false)
       }
     },
-    [caseId, setBusy, setActionErr, token, pushNotification],
+    [caseId, currentUser, setBusy, setActionErr, token],
   )
 
   const downloadEmlFile = useCallback(
@@ -391,7 +404,7 @@ export function useCaseDocFileHandlers({
                   'Your browser blocked the Outlook window. Allow pop-ups for this site, then try again.',
                 ),
             })
-            if (result === 'opened') return
+            if (result !== 'no_link') return
             await previewEmlFile(file)
             pushNotification(
               'Showing the Canary copy in preview. This filing has no live Outlook message link - file from Outlook read mode, or open the original from your Sent or Inbox.',

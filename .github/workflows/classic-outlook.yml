@@ -1,0 +1,22 @@
+name: Classic Outlook helper
+on:
+  push:
+    paths: ['deploy/classic-outlook/**', '.github/workflows/classic-outlook.yml']
+  pull_request:
+    paths: ['deploy/classic-outlook/**', '.github/workflows/classic-outlook.yml']
+permissions:
+  contents: read
+jobs:
+  windows-helper:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Compile and test the Windows helper
+        shell: powershell
+        run: ./deploy/classic-outlook/build.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: classic-outlook-helper
+          path: deploy/classic-outlook/build/CanaryClassicOutlook.zip
+          if-no-files-found: error

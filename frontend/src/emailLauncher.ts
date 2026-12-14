@@ -17,6 +17,12 @@ export function userEmailDesktopClient(user: UserPublic | null | undefined): Ema
   return user?.email_desktop_client === 'other' ? 'other' : 'outlook'
 }
 
+/** Choose the stored-message action independently of optional Graph configuration. */
+export function storedEmailClient(user: UserPublic | null | undefined): 'outlook_web' | 'outlook_desktop' | 'thunderbird' {
+  if (user?.email_launch_preference === 'outlook_web') return 'outlook_web'
+  return userEmailDesktopClient(user) === 'outlook' ? 'outlook_desktop' : 'thunderbird'
+}
+
 /**
  * Use Microsoft Graph draft + OWA / Outlook handoff for matter e-mail (e.g. quote send with attachments).
  * Thunderbird/other desktop users stay on ``mailto:`` even when Graph is configured.
