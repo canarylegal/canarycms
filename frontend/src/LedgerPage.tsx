@@ -50,7 +50,7 @@ interface Props {
 
 function pence(p: number): string {
   const abs = Math.abs(p)
-  return `£${(abs / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  return `${p < 0 ? '-' : ''}£${(abs / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 function balanceLabel(p: number): string {
