@@ -13,7 +13,7 @@ public static class Tests
     static int count;
     static void Check(bool ok, string name) { if (!ok) throw new Exception(name); count++; }
     static string Link(string url) { return "canary-outlook://open/?url=" + Uri.EscapeDataString(url); }
-    static void Reject(string uri) { try { Handoff.DownloadUri(uri, Site); } catch (InvalidOperationException) { count++; return; } throw new Exception("Accepted an invalid link"); }
+    static void Reject(string uri) { try { Handoff.DownloadUri(uri, Site); } catch (HelperException) { count++; return; } throw new Exception("Accepted an invalid link"); }
     sealed class ResponseHandler : HttpMessageHandler
     {
         readonly HttpResponseMessage response;
@@ -37,6 +37,9 @@ public static class Tests
             using (var client = new HttpClient(new ResponseHandler(Response(HttpStatusCode.OK, "message/rfc822", original))))
                 await Handoff.Download(client, new Uri(Site + PathPart), file);
             Check(Convert.ToBase64String(File.ReadAllBytes(file)) == Convert.ToBase64String(original), "Preserve MIME bytes exactly");
+            Handoff.MarkInternetFile(file);
+            Check(File.ReadAllText(Handoff.InternetZonePath(file)) == "[ZoneTransfer]\r\nZoneId=3\r\n", "Downloaded email retains the Internet security zone on Windows NTFS");
+            Check(Convert.ToBase64String(File.ReadAllBytes(file)) == Convert.ToBase64String(original), "Security zone stream does not alter the original email");
             File.Delete(file);
             foreach (var r in new[] {
                 Response(HttpStatusCode.Unauthorized, "message/rfc822", original),
@@ -47,7 +50,7 @@ public static class Tests
             {
                 bool rejected = false;
                 using (var client = new HttpClient(new ResponseHandler(r)))
-                    try { await Handoff.Download(client, new Uri(Site + PathPart), file); } catch (InvalidOperationException) { rejected = true; }
+                    try { await Handoff.Download(client, new Uri(Site + PathPart), file); } catch (HelperException) { rejected = true; }
                 Check(rejected && !File.Exists(file), "Reject unavailable or invalid response without retaining a file");
             }
             var large = Response(HttpStatusCode.OK, "message/rfc822", original);
@@ -55,7 +58,7 @@ public static class Tests
             using (var client = new HttpClient(new ResponseHandler(large)))
             {
                 bool rejected = false;
-                try { await Handoff.Download(client, new Uri(Site + PathPart), file); } catch (InvalidOperationException) { rejected = true; }
+                try { await Handoff.Download(client, new Uri(Site + PathPart), file); } catch (HelperException) { rejected = true; }
                 Check(rejected && !File.Exists(file), "Reject excessive advertised size");
             }
         }
@@ -83,8 +86,17 @@ public static class Tests
         var launch = Handoff.LaunchInfo(@"C:\Program Files\Microsoft Office\root\Office16\OUTLOOK.EXE", @"C:\Users\Test User\AppData\Local\Canary\Cache\0123.eml");
         Check(!launch.UseShellExecute && launch.Arguments == "/eml \"C:\\Users\\Test User\\AppData\\Local\\Canary\\Cache\\0123.eml\"", "Launch classic Outlook with a single quoted EML argument, without shell execution");
         bool blocked = false;
-        try { Handoff.LaunchInfo(@"C:\Windows\System32\cmd.exe", @"C:\mail.eml"); } catch (InvalidOperationException) { blocked = true; }
+        try { Handoff.LaunchInfo(@"C:\Windows\System32\cmd.exe", @"C:\mail.eml"); } catch (HelperException) { blocked = true; }
         Check(blocked, "Reject alternate executable");
+        var sensitive = new HttpRequestException("secret URL token and email body", new WebException("secret token", WebExceptionStatus.SecureChannelFailure));
+        string diagnostic = Failure.Describe("download", sensitive);
+        Check(diagnostic.Contains("download") && diagnostic.Contains("SecureChannelFailure") && !diagnostic.Contains("secret"), "Network diagnostic is actionable and does not disclose exception messages");
+        diagnostic = Failure.Describe("Outlook launch", new System.ComponentModel.Win32Exception(740));
+        Check(diagnostic.Contains("email downloaded") && diagnostic.Contains("Windows 740"), "Outlook launch error reports Windows code separately from download");
+        Check(Failure.Describe("email protection", new UnauthorizedAccessException("secret")).Contains("Outlook has not been started"), "Zone marking failures do not claim Outlook launch");
+        Check(Failure.Describe("download", new TaskCanceledException()).Contains("timed out"), "Timeout diagnostic");
+        Check(Failure.Describe("setup", new IOException("secret path")).Contains("cache") && !Failure.Describe("setup", new IOException("secret path")).Contains("secret"), "Local file diagnostic does not disclose paths");
+        Check(Failure.Describe("download", new HelperException("Known safe explanation")) == "Known safe explanation", "Retain deliberate safe user-facing errors");
         DownloadChecks().GetAwaiter().GetResult();
         Console.WriteLine(count + " classic Outlook helper checks passed. Outlook itself is not installed on the test runner.");
         return 0;

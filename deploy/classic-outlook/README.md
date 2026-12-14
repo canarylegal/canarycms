@@ -17,7 +17,9 @@ The build is currently unsigned. Follow your organisation's normal software appr
 
 Use a disposable, non-confidential email with a known sender, timestamp, body, inline image and attachment. Check opening when Outlook is already running and when it is closed, and when the original email has been removed from the mailbox. Verify the email opens for reading, preserves its content and attachments, and does not create a mailbox item or send anything. Repeat with a saved sent email. Reject the browser prompt once and verify the preview remains usable. Test an expired link, a revoked case permission, and a wrong configured origin. Confirm the separate Download .eml button still works.
 
-The web page cannot prove an external program opened successfully; it reports only that it dispatched the request. The helper displays local errors without including tokens or URLs.
+The web page cannot prove an external program opened successfully; it reports only that it dispatched the request. The helper displays the failed step (download, Internet-zone marking or Outlook launch) and safe Windows/network error codes without including tokens, URLs, paths or email contents. Download errors include the HTTP status when available.
+
+To update the helper, close any error dialog, extract the new build into a separate folder and run it. Choose **Install helper** again; this replaces the installed executable and keeps the Canary site address. The helper targets .NET Framework 4.8 and uses Windows device-path syntax to retain the Internet-zone marker without legacy path parsing rejecting the NTFS stream.
 
 ## Boundaries and retention
 
@@ -29,4 +31,4 @@ Run the installed `CanaryOutlook.exe --uninstall` to remove its protocol registr
 
 ## Build
 
-On Windows with .NET Framework 4.x, run `./deploy/classic-outlook/build.ps1`. This uses the OS framework compiler, without package downloads. The same command runs in `.github/workflows/classic-outlook.yml`.
+On Windows with .NET Framework 4.8 or later, run `./deploy/classic-outlook/build.ps1`. This uses the OS framework compiler, without package downloads. The same command runs in `.github/workflows/classic-outlook.yml`.
