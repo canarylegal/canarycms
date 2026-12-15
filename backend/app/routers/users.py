@@ -530,6 +530,8 @@ async def upload_my_signature(
     )
     db.add(row)
     _delete_user_signature_file(db, user)
+    # First uploads have no old asset to retire, so the new file may still be pending.
+    db.flush()
     user.signature_file_id = file_id
     user.updated_at = datetime.now(timezone.utc)
     db.add(user)
