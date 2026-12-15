@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+import io
 import uuid
 from datetime import datetime
 
 import pytest
+from fastapi import UploadFile
 from sqlalchemy import JSON, create_engine
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import sessionmaker
@@ -35,7 +38,13 @@ def sig_db(tmp_path, monkeypatch):
                 patched.append((column, column.type))
                 column.type = JSON()
 
-    for table in (User.__table__, File.__table__, FirmSettings.__table__):
+    for table in (
+        Base.metadata.tables["case"],
+        Base.metadata.tables["user_permission_category"],
+        User.__table__,
+        File.__table__,
+        FirmSettings.__table__,
+    ):
         table.create(engine)
 
     for column, original in patched:
@@ -91,6 +100,30 @@ def _add_signature_file(db, owner_id: uuid.UUID, *, rel_path: str) -> File:
     db.commit()
     db.refresh(row)
     return row
+
+
+def test_first_signature_upload_links_saved_file(sig_db, tmp_path, monkeypatch) -> None:
+    from app import file_storage
+    from app.routers import users
+
+    # Match PostgreSQL's immediate constraint checks on user.signature_file_id.
+    sig_db.connection().exec_driver_sql("PRAGMA foreign_keys=ON")
+    assert sig_db.connection().exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
+    user = _add_user(sig_db)
+    user_id = user.id
+    monkeypatch.setattr(file_storage, "FILES_ROOT", tmp_path)
+    monkeypatch.setattr("app.document_durability.sync_path", lambda *args: None)
+    monkeypatch.setattr(users, "build_user_public", lambda user, db: user)
+    upload = UploadFile(io.BytesIO(_TINY_PNG), filename="signature.png")
+    asyncio.run(users.upload_my_signature(upload=upload, user=user, db=sig_db))
+
+    sig_db.expunge_all()
+    saved = sig_db.get(User, user_id)
+    assert saved.signature_file_id is not None
+    signature = sig_db.get(File, saved.signature_file_id)
+    assert signature.owner_id == user_id
+    assert signature.category == FileCategory.user_signature
+    assert (tmp_path / signature.storage_path).is_file()
 
 
 def test_fee_earner_signature_falls_back_to_firm_default(sig_db) -> None:
