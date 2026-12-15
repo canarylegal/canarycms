@@ -1038,6 +1038,99 @@ def _merge_letterhead_package_assets(precedent_bytes: bytes, letterhead_bytes: b
     return _write_docx_zip_parts(prec_parts)
 
 
+def _isolate_letterhead_styles(precedent_bytes: bytes, letterhead_bytes: bytes) -> bytes:
+    """Give conflicting letterhead styles private IDs before copying any content.
+
+    A style with an unchanged definition can still depend on a conflicting base,
+    linked or next style. Remap that dependency closure as well, keeping both the
+    precedent's typography and the letterhead's style graph intact.
+    """
+    from lxml import etree
+
+    prec_parts = _read_docx_zip_parts(precedent_bytes)
+    lh_parts = _read_docx_zip_parts(letterhead_bytes)
+    if "word/styles.xml" not in prec_parts or "word/styles.xml" not in lh_parts:
+        return letterhead_bytes
+    def qn(name: str) -> str:
+        return f"{{{_W_NS}}}{name}"
+
+    prec_root = etree.fromstring(prec_parts["word/styles.xml"])
+    lh_root = etree.fromstring(lh_parts["word/styles.xml"])
+    prec_styles = {el.get(qn("styleId")): el for el in prec_root.findall(qn("style"))}
+    lh_styles = {el.get(qn("styleId")): el for el in lh_root.findall(qn("style"))}
+    reference_tags = {qn(tag) for tag in (
+        "pStyle", "rStyle", "tblStyle", "basedOn", "next", "link", "styleLink", "numStyleLink",
+    )}
+    conflicting = {
+        sid for sid, el in lh_styles.items() if sid and sid in prec_styles
+        and etree.tostring(el, method="c14n") != etree.tostring(prec_styles[sid], method="c14n")
+    }
+    while True:
+        dependent = {
+            sid for sid, el in lh_styles.items() if sid and sid in prec_styles
+            and any(node.tag in reference_tags and node.get(qn("val")) in conflicting for node in el.iter())
+        }
+        if dependent <= conflicting:
+            break
+        conflicting |= dependent
+    if not conflicting:
+        return letterhead_bytes
+    used_ids = set(prec_styles) | set(lh_styles)
+    used_names = {
+        el.get(qn("val")) for root in (prec_root, lh_root)
+        for el in root.iter(qn("name"))
+    }
+    mapping = {}
+    for sid in sorted(conflicting):
+        candidate = f"CanaryLetterhead_{sid}"
+        suffix = 0
+        while candidate in used_ids:
+            suffix += 1
+            candidate = f"CanaryLetterhead_{sid}_{suffix}"
+        mapping[sid] = candidate
+        used_ids.add(candidate)
+    default_paragraph = next((sid for sid, el in lh_styles.items()
+                              if el.get(qn("type")) == "paragraph"
+                              and el.get(qn("default")) in {"1", "true"}), None)
+    for sid, new_id in mapping.items():
+        el = lh_styles[sid]
+        el.set(qn("styleId"), new_id)
+        # The precedent must retain the package's default style definitions.
+        el.attrib.pop(qn("default"), None)
+        name = el.find(qn("name"))
+        if name is not None:
+            original = name.get(qn("val"), sid)
+            candidate = f"{original} (letterhead)"
+            suffix = 0
+            while candidate in used_names:
+                suffix += 1
+                candidate = f"{original} (letterhead {suffix})"
+            name.set(qn("val"), candidate)
+            used_names.add(candidate)
+    lh_parts["word/styles.xml"] = etree.tostring(lh_root)
+    for path, data in list(lh_parts.items()):
+        if not path.startswith("word/") or not path.endswith(".xml"):
+            continue
+        root = etree.fromstring(data)
+        # Preserve implicit Normal-style paragraphs when that default conflicts.
+        if default_paragraph in mapping and (path == "word/document.xml" or _HF_PART_RE.match(path)):
+            for paragraph in root.iter(qn("p")):
+                props = paragraph.find(qn("pPr"))
+                if props is None:
+                    props = etree.Element(qn("pPr"))
+                    paragraph.insert(0, props)
+                if props.find(qn("pStyle")) is None:
+                    style = etree.Element(qn("pStyle"))
+                    style.set(qn("val"), default_paragraph)
+                    props.insert(0, style)
+        for node in root.iter():
+            old_id = node.get(qn("val"))
+            if node.tag in reference_tags and old_id in mapping:
+                node.set(qn("val"), mapping[old_id])
+        lh_parts[path] = etree.tostring(root, encoding="utf-8", xml_declaration=True)
+    return _write_docx_zip_parts(lh_parts)
+
+
 def apply_digital_letterhead_headers_footers(precedent_bytes: bytes, letterhead_bytes: bytes) -> bytes:
     """Copy header and footer XML from the letterhead .docx onto every section of the precedent .docx.
 
@@ -1055,6 +1148,7 @@ def apply_digital_letterhead_headers_footers(precedent_bytes: bytes, letterhead_
 
     from docx import Document
 
+    letterhead_bytes = _isolate_letterhead_styles(precedent_bytes, letterhead_bytes)
     lh = Document(io.BytesIO(letterhead_bytes))
     prec = Document(io.BytesIO(precedent_bytes))
 
