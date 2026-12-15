@@ -121,3 +121,39 @@ describe('eml HTML sanitization', () => {
     expect(doc).toMatch(/img-src[^;]*https:/)
   })
 })
+
+describe('email sanitizer upgrade compatibility', () => {
+  it.each([false, true])('removes executable markup with remote content allowed=%s', (allowRemote) => {
+    const out = sanitizeEmlHtml(`
+      <p><strong>Client’s fee: €100</strong></p>
+      <script>window.emailScriptRan = true</script>
+      <img src="https://tracker.example/pixel.png" onerror="window.emailScriptRan = true">
+      <a href="javascript:alert(1)">unsafe</a>
+      <iframe srcdoc="<script>alert(1)</script>"></iframe>
+      <object data="data:text/html,unsafe"></object>
+      <svg onload="window.emailScriptRan = true"></svg>
+    `, allowRemote)
+    const doc = new DOMParser().parseFromString(out, 'text/html')
+    expect(doc.querySelector('strong')?.textContent).toBe('Client’s fee: €100')
+    expect(doc.querySelector('script, iframe, object')).toBeNull()
+    expect(doc.querySelector('[onerror], [onload]')).toBeNull()
+    expect(doc.querySelector('a')?.hasAttribute('href')).toBe(false)
+  })
+
+  it('keeps safe links and email layout while isolating opened links', () => {
+    const out = sanitizeEmlHtml('<table><tbody><tr><td><a href="https://example.com/matter">Matter</a></td></tr></tbody></table>', false)
+    const doc = new DOMParser().parseFromString(out, 'text/html')
+    expect(doc.querySelector('table td')?.textContent).toBe('Matter')
+    const link = doc.querySelector('a')!
+    expect(link.getAttribute('href')).toBe('https://example.com/matter')
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.rel.split(' ')).toEqual(expect.arrayContaining(['noopener', 'noreferrer']))
+  })
+
+  it('does not carry remote-content permission into the next message', () => {
+    const html = '<p>Message</p><img src="https://tracker.example/pixel.png">'
+    expect(sanitizeEmlHtml(html, true)).toContain('https://tracker.example/pixel.png')
+    expect(sanitizeEmlHtml(html, false)).not.toContain('https://tracker.example/pixel.png')
+    expect(sanitizeEmlHtml(html, true)).toContain('https://tracker.example/pixel.png')
+  })
+})
