@@ -328,3 +328,74 @@ def test_letterhead_copies_style_dependencies_and_preserves_conflicting_definiti
     assert result.styles['Shared body'].font.size.pt == 11
     assert result.paragraphs[-1].style.name == 'Shared body'
     assert len([s for s in result.styles if s.name == 'Shared body']) == 1
+
+
+def test_conflicting_header_style_preserves_letterhead_and_precedent_typography():
+    from docx.shared import Pt
+    from app.docx_util.letterhead import reapply_letterhead_layout_package_bytes
+    source, letterhead = Document(), Document()
+    source.styles['Header'].font.size = Pt(11)
+    source.add_paragraph('Precedent body', style='Header')
+    letterhead.styles['Header'].font.size = Pt(24)
+    letterhead.styles['Header'].font.name = 'Georgia'
+    letterhead.sections[0].header.paragraphs[0].text = 'Firm masthead'
+    src, lh = io.BytesIO(), io.BytesIO()
+    source.save(src); letterhead.save(lh)
+    merged = apply_digital_letterhead_headers_footers(src.getvalue(), lh.getvalue())
+    # Composition reapplies layout after proofing; this must not undo the remapping.
+    merged = reapply_letterhead_layout_package_bytes(merged, lh.getvalue())
+    result = Document(io.BytesIO(merged))
+    header = result.sections[0].header.paragraphs[0]
+    assert header.text == 'Firm masthead'
+    assert header.style.font.size.pt == 24
+    assert header.style.font.name == 'Georgia'
+    assert result.paragraphs[0].style.font.size.pt == 11
+    assert result.paragraphs[0].style.style_id != header.style.style_id
+
+
+def test_letterhead_style_collision_remaps_inherited_and_character_styles():
+    from docx.enum.style import WD_STYLE_TYPE
+    from docx.shared import Pt
+    source, letterhead = Document(), Document()
+    for doc, size in [(source, 11), (letterhead, 24)]:
+        base = doc.styles.add_style('Shared base', WD_STYLE_TYPE.PARAGRAPH)
+        base.font.size = Pt(size)
+        heading = doc.styles.add_style('Shared heading', WD_STYLE_TYPE.PARAGRAPH)
+        heading.base_style = base
+        accent = doc.styles.add_style('Shared accent', WD_STYLE_TYPE.CHARACTER)
+        accent.font.bold = size == 24
+    source.add_paragraph('Body', style='Shared heading').add_run(' body accent', style='Shared accent')
+    footer = letterhead.sections[0].footer.paragraphs[0]
+    footer.style = 'Shared heading'
+    footer.add_run('Firm footer', style='Shared accent')
+    src, lh = io.BytesIO(), io.BytesIO()
+    source.save(src); letterhead.save(lh)
+    result = Document(io.BytesIO(apply_digital_letterhead_headers_footers(src.getvalue(), lh.getvalue())))
+    footer = result.sections[0].footer.paragraphs[0]
+    assert footer.style.base_style.font.size.pt == 24
+    assert footer.runs[0].style.font.bold is True
+    assert result.paragraphs[0].style.base_style.font.size.pt == 11
+    assert result.paragraphs[0].runs[-1].style.font.bold is False
+
+
+def test_implicit_letterhead_normal_style_keeps_formatting_without_replacing_body_default():
+    from docx.enum.style import WD_STYLE_TYPE
+    from docx.oxml.ns import qn
+    from docx.shared import Pt
+    source, letterhead = Document(), Document()
+    source.styles['Normal'].font.size = Pt(11)
+    source.styles.add_style('CanaryLetterhead_Normal', WD_STYLE_TYPE.PARAGRAPH).font.size = Pt(7)
+    source.add_paragraph('Body uses default Normal')
+    letterhead.styles['Normal'].font.size = Pt(24)
+    header = letterhead.sections[0].header.paragraphs[0]
+    header.style = 'Normal'
+    header.text = 'Implicit Normal masthead'
+    src, lh = io.BytesIO(), io.BytesIO()
+    source.save(src); letterhead.save(lh)
+    result = Document(io.BytesIO(apply_digital_letterhead_headers_footers(src.getvalue(), lh.getvalue())))
+    assert result.sections[0].header.paragraphs[0].style.font.size.pt == 24
+    assert result.paragraphs[0].style.font.size.pt == 11
+    assert result.styles['CanaryLetterhead_Normal'].font.size.pt == 7
+    defaults = [style for style in result.styles.element
+                if style.get(qn('w:type')) == 'paragraph' and style.get(qn('w:default')) == '1']
+    assert len(defaults) == 1

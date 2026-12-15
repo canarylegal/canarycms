@@ -34,20 +34,32 @@ export function fetchTimedOutMessage(e: unknown): string | null {
   return err?.name === 'AbortError' ? 'Request timed out - try again or use Download.' : null
 }
 
-/** Preview only: read up to this cap (octets preserved via ISO-8859-1) so we never wait on multi‑GB .eml bodies. */
+/** Preview only: cap the raw MIME bytes so large messages cannot freeze the preview. */
 export const EML_PREVIEW_STREAM_CAP = 768 * 1024
+
+/** A binary string for the MIME parser, not decoded text. WHATWG's ISO-8859-1
+ * decoder maps some bytes through Windows-1252 and cannot round-trip MIME bytes.
+ */
+function emlByteString(bytes: Uint8Array): string {
+  let raw = ''
+  for (let offset = 0; offset < bytes.length; offset += 8192) {
+    raw += String.fromCharCode(...bytes.subarray(offset, offset + 8192))
+  }
+  return raw
+}
 
 export async function fetchEmlTextForPreview(caseId: string, fileId: string, token: string): Promise<string> {
   return documentRequest(`/cases/${caseId}/files/${fileId}`, token, async (res) => {
-    if (!res.body) return await res.text()
+    if (!res.body) {
+      return emlByteString(new Uint8Array(await res.arrayBuffer()).subarray(0, EML_PREVIEW_STREAM_CAP))
+    }
     const reader = res.body.getReader()
-    const decoder = new TextDecoder('iso-8859-1', { fatal: false })
     let out = ''
     try {
       while (out.length < EML_PREVIEW_STREAM_CAP) {
         const { done, value } = await reader.read()
         if (done) break
-        if (value) out += decoder.decode(value, { stream: true })
+        if (value) out += emlByteString(value.subarray(0, EML_PREVIEW_STREAM_CAP - out.length))
       }
       return out
     } finally {
