@@ -165,14 +165,13 @@ export function useCaseDocFileHandlers({
         })
         openOnlyOfficeCaseEditor(caseId, res.id)
         onRefresh()
-        pushNotification(`Created ${originalFilename}`)
       } catch (e: any) {
         setActionErr(e?.message ?? 'Could not create document')
       } finally {
         setBusy(false)
       }
     },
-    [caseId, setBusy, setActionErr, token, docFolder, onRefresh, pushNotification],
+    [caseId, setBusy, setActionErr, token, docFolder, onRefresh],
   )
 
   const composeEmailMailto = useCallback(
