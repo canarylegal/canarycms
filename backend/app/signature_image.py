@@ -42,31 +42,22 @@ def validate_and_reencode_signature_image(data: bytes) -> tuple[bytes, str]:
     if len(data) > MAX_SIGNATURE_BYTES:
         raise SignatureImageError("Signature image must be 2 MB or smaller.")
     try:
-        img = Image.open(io.BytesIO(data))
-        img.load()
-    except UnidentifiedImageError as exc:
+        # Restrict decoder selection and dimensions before loading pixel data.
+        with Image.open(io.BytesIO(data), formats=sorted(ALLOWED_SIGNATURE_FORMATS)) as img:
+            width, height = img.size
+            if width < 1 or height < 1 or width > MAX_SIGNATURE_PIXELS or height > MAX_SIGNATURE_PIXELS:
+                raise SignatureImageError(
+                    f"Signature image dimensions must be between 1 and {MAX_SIGNATURE_PIXELS} pixels."
+                )
+            img.load()
+            mode = "RGBA" if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info) else "RGB"
+            with img.convert(mode) as converted:
+                out = io.BytesIO()
+                converted.save(out, format="PNG", optimize=True)
+                png = out.getvalue()
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise SignatureImageError("Signature must be a valid PNG, JPEG, GIF, or WebP image.") from exc
-    except OSError as exc:
-        raise SignatureImageError("Signature must be a valid PNG, JPEG, GIF, or WebP image.") from exc
 
-    fmt = (img.format or "").upper()
-    if fmt not in ALLOWED_SIGNATURE_FORMATS:
-        raise SignatureImageError("Signature must be a PNG, JPEG, GIF, or WebP image.")
-
-    width, height = img.size
-    if width < 1 or height < 1 or width > MAX_SIGNATURE_PIXELS or height > MAX_SIGNATURE_PIXELS:
-        raise SignatureImageError(
-            f"Signature image dimensions must be between 1 and {MAX_SIGNATURE_PIXELS} pixels."
-        )
-
-    if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
-        converted = img.convert("RGBA")
-    else:
-        converted = img.convert("RGB")
-
-    out = io.BytesIO()
-    converted.save(out, format="PNG", optimize=True)
-    png = out.getvalue()
     if len(png) > MAX_SIGNATURE_BYTES:
         raise SignatureImageError("Signature image must be 2 MB or smaller after processing.")
     return png, "image/png"

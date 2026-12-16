@@ -54,3 +54,37 @@ def test_storage_filename_forces_png() -> None:
 def test_rejects_wrong_extension() -> None:
     with pytest.raises(SignatureImageError):
         assert_signature_filename_and_mime("note.html", "text/html")
+
+@pytest.mark.parametrize("image_format", ["BMP", "TIFF"])
+def test_rejects_disguised_format_without_invoking_its_decoder(monkeypatch, image_format):
+    from PIL import BmpImagePlugin, TiffImagePlugin
+    raw = io.BytesIO()
+    Image.new("RGB", (2, 2)).save(raw, format=image_format)
+    decoder = BmpImagePlugin.BmpImageFile if image_format == "BMP" else TiffImagePlugin.TiffImageFile
+    def forbidden(*args, **kwargs):
+        pytest.fail("Unsupported image decoder was invoked")
+    monkeypatch.setattr(decoder, "_open", forbidden)
+    assert_signature_filename_and_mime("signature.png", "image/png")
+    with pytest.raises(SignatureImageError):
+        validate_and_reencode_signature_image(raw.getvalue())
+
+
+def test_dimension_limit_is_enforced_before_pixel_decode(monkeypatch):
+    from PIL import PngImagePlugin
+    raw = _png_bytes(size=(5000, 10))
+    def forbidden(*args, **kwargs):
+        pytest.fail("Oversized image pixels were decoded")
+    monkeypatch.setattr(PngImagePlugin.PngImageFile, "load", forbidden)
+    with pytest.raises(SignatureImageError, match="dimensions"):
+        validate_and_reencode_signature_image(raw)
+
+
+@pytest.mark.parametrize("image_format", ["PNG", "JPEG", "GIF", "WEBP"])
+def test_supported_formats_remain_supported(image_format):
+    raw = io.BytesIO()
+    Image.new("RGB", (2, 2), color="white").save(raw, format=image_format)
+    out, mime = validate_and_reencode_signature_image(raw.getvalue())
+    assert mime == "image/png"
+    with Image.open(io.BytesIO(out)) as image:
+        assert image.format == "PNG"
+        assert image.size == (2, 2)

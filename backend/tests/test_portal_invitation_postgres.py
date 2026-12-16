@@ -155,9 +155,9 @@ def test_invalid_link_rejected(links,kind):
 
 @pytest.mark.parametrize('kind',['read','submit'])
 def test_expired_client_session_blocks_form_and_preserves_data(links,kind):
-    from jose import jwt
+    import jwt
     from app.security import JWT_SECRET,JWT_ALG
-    claims=jwt.get_unverified_claims(links['token']);claims['exp']=1
+    claims=jwt.decode(links['token'], options={'verify_signature': False});claims['exp']=1
     token=jwt.encode(claims,JWT_SECRET,algorithm=JWT_ALG)
     path=f"/portal/forms/{links['sub']}"
     h={'Authorization':'Bearer '+token}
@@ -169,9 +169,9 @@ def test_expired_client_session_blocks_form_and_preserves_data(links,kind):
 
 
 def test_expired_preview_exchange_rejected(preview):
-    from jose import jwt
+    import jwt
     from app.security import JWT_SECRET,JWT_ALG
-    claims=jwt.get_unverified_claims(preview['preview_link']);claims['exp']=1
+    claims=jwt.decode(preview['preview_link'], options={'verify_signature': False});claims['exp']=1
     preview['preview_link']=jwt.encode(claims,JWT_SECRET,algorithm=JWT_ALG)
     assert preview_exchange(preview).status_code==401
 

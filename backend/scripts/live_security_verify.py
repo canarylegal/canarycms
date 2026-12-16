@@ -26,7 +26,7 @@ os.environ.setdefault("FILES_ROOT", "/data/files")
 
 import httpx
 from fastapi import HTTPException
-from jose import jwt
+import jwt
 from sqlalchemy import select, text
 
 from app.audit import _safe_meta_json, log_event

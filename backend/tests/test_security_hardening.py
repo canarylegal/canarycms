@@ -7,7 +7,7 @@ import os
 
 import pytest
 from fastapi import HTTPException
-from jose import jwt
+import jwt
 
 from app.audit import _safe_meta_json, log_event
 from app.feature_flags import onlyoffice_callback_require_jwt
@@ -164,3 +164,38 @@ def test_totp_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
     assert decrypt_totp_secret(enc) == plain
     # Legacy plaintext still accepted
     assert decrypt_totp_secret(plain) == plain
+
+
+def _legacy_hs256_token(claims, secret, algorithm="HS256"):
+    """Produce the existing wire format without relying on the replacement JWT library."""
+    import base64
+    import hashlib
+    import hmac
+    def b64(value):
+        return base64.urlsafe_b64encode(value).rstrip(b"=")
+    header = b64(json.dumps({"alg": algorithm, "typ": "JWT"}).encode())
+    payload = b64(json.dumps(claims).encode())
+    message = header + b"." + payload
+    return (message + b"." + b64(hmac.new(secret.encode(), message, hashlib.sha256).digest())).decode()
+
+
+def test_pre_upgrade_access_tokens_remain_valid():
+    import time
+    from app.security import JWT_SECRET, decode_access_token
+    token = _legacy_hs256_token({"sub": "legacy-user", "role": "admin", "mfa": True,
+                               "pwd": True, "iat": int(time.time()) - 10,
+                               "exp": int(time.time()) + 600}, JWT_SECRET)
+    assert decode_access_token(token).user_id == "legacy-user"
+
+
+@pytest.mark.parametrize("variant", ["expired", "wrong-key", "wrong-algorithm"])
+def test_legacy_token_validation_stays_strict(variant):
+    import time
+    from app.security import JWT_SECRET, decode_access_token
+    claims = {"sub": "legacy-user", "role": "admin", "exp": int(time.time()) + 600}
+    if variant == "expired":
+        claims["exp"] = 1
+    token = _legacy_hs256_token(claims, "wrong-key" if variant == "wrong-key" else JWT_SECRET,
+                               "HS512" if variant == "wrong-algorithm" else "HS256")
+    with pytest.raises(ValueError):
+        decode_access_token(token)

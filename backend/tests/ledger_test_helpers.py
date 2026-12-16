@@ -209,9 +209,10 @@ def add_invoice_approver_category(db: Session) -> UserPermissionCategory:
 
 
 def add_case(db: Session, *, fee_earner_user_id: uuid.UUID, status: CaseStatus = CaseStatus.open) -> Case:
+    case_id = uuid.uuid4()
     row = Case(
-        id=uuid.uuid4(),
-        case_number=f"TST/{uuid.uuid4().hex[:6]}",
+        id=case_id,
+        case_number=f"TST/{case_id.hex}",
         title="Ledger test matter",
         fee_earner_user_id=fee_earner_user_id,
         created_by=fee_earner_user_id,
