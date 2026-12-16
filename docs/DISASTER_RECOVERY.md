@@ -8,7 +8,7 @@ Required inputs:
 
 - The release directory containing `database.dump`, `files.tar`, `checksums.json` and `previous.json`. The latter contains the original encryption key and must remain private.
 - Backend/frontend images compatible with the backup schema. Normally use the previous image IDs recorded with that backup. An explicitly tested candidate is also possible when its schema is compatible; this drill does not run migrations automatically.
-- The matching commercial/firm package snapshot if the installation used one. The current tool supports the commercial package mounted at `/commercial` and its module below that path. Other optional mounts need a reviewed recovery configuration.
+- The matching commercial/firm package snapshot if the installation used one. The tool supports Commercial at `/commercial` and Firm at `/firm`, with package paths below those roots. Other optional mounts need a reviewed recovery configuration.
 - Docker, Compose, Python 3.12+ on the operator host, sufficient free disk space, and the pinned PostgreSQL/ONLYOFFICE images available locally.
 
 A database dump, file archive and decryption key must be preserved together. The updater captures the pair while application entry points are stopped; its checksums prove byte integrity, not business completeness. Scheduled operations backups also capture `/radicale-data`, `/commercial` and `/firm` when mounted on the backend; older deployment backups do not. External mail/Graph state, external databases and external file stores remain outside the restore scope. See [scheduled operations](OPERATIONS.md).
@@ -27,6 +27,8 @@ python3 scripts/recovery_drill.py \
 ```
 
 Omit `--commercial-source` for backups without that package or with a captured `commercial.tar`. The supplied directory is **copied** into private drill storage. Its original `/commercial/module` path is retained; the original directory is never mounted into recovery containers.
+
+Firm installations require a checksummed `firm.tar` in the backup. Recovery extracts it into private drill storage, preserves the captured `FIRM_*_DIR` settings below `/firm`, and mounts the copy read-only. `--verify` checks the active Firm module and its UI bundle. Older backups that configured Firm but omitted its snapshot are rejected.
 
 The tool refuses existing state directories, unsafe tar entries, checksum mismatches, and an existing target volume. It generates a new `canaryrestore-*` project with new database/file volumes, no published ports, no host/container namespace sharing and an `internal: true` network. The data-encryption key and a decryption-only `DATA_LEGACY_JWT_SECRET` are carried over from the original environment; the latter preserves old ciphertext without accepting old sessions. Database, JWT, recovery-master and document-server secrets are regenerated. Live SMTP/Graph/tunnel settings are not inherited. Background jobs and update checks are disabled in the clone.
 
