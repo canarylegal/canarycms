@@ -11,7 +11,7 @@ Required inputs:
 - The matching commercial/firm package snapshot if the installation used one. The current tool supports the commercial package mounted at `/commercial` and its module below that path. Other optional mounts need a reviewed recovery configuration.
 - Docker, Compose, Python 3.12+ on the operator host, sufficient free disk space, and the pinned PostgreSQL/ONLYOFFICE images available locally.
 
-A database dump, file archive and decryption key must be preserved together. The updater captures the pair while application entry points are stopped; its checksums prove byte integrity, not business completeness. Scheduled operations backups also capture `/radicale-data` and `/commercial` when mounted on the backend; older deployment backups do not. External mail/Graph state, external databases and external file stores remain outside the restore scope. See [scheduled operations](OPERATIONS.md).
+A database dump, file archive and decryption key must be preserved together. The updater captures the pair while application entry points are stopped; its checksums prove byte integrity, not business completeness. Scheduled operations backups also capture `/radicale-data`, `/commercial` and `/firm` when mounted on the backend; older deployment backups do not. External mail/Graph state, external databases and external file stores remain outside the restore scope. See [scheduled operations](OPERATIONS.md).
 
 ## 1. Prepare without touching live services
 

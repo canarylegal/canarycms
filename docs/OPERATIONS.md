@@ -88,7 +88,7 @@ is installed or enabled.
 
 The retired `backup-canary.sh` and `restore-canary.sh` now exit without touching anything. Use the paired operations workflow; never overwrite a live database or overlay a live file tree.
 
-A complete bundle contains database, documents (including hidden history), original private configuration and encryption material, inventory, mounted calendars and optional package, all four runtime images, and a checksummed versioned recovery manifest. Unsupported external mail/provider state remains outside the bundle. The encrypted export includes every one of these artifacts. A secret stored only on the failed host cannot unlock its export: escrow the export passphrase separately, and rehearse retrieving it.
+A complete bundle contains database, documents (including hidden history), original private configuration and encryption material, inventory, mounted calendars and Commercial/Firm packages, all four runtime images, and a checksummed versioned recovery manifest. Unsupported external mail/provider state remains outside the bundle. The encrypted export includes every one of these artifacts. A secret stored only on the failed host cannot unlock its export: escrow the export passphrase separately, and rehearse retrieving it.
 
 Before activating any schedule, the operator must choose and record: maximum acceptable data loss (RPO), time to recovered service (RTO), backup frequency/maintenance window, retention on independent storage, recovery-key custodian, and restore-test frequency. Defaults are starting points, not guarantees. Destination markers do not prove independent storage. Verify the destination and key retrieval independently. Schedules and integrations remain opt-in and disabled until explicitly authorized.
 
