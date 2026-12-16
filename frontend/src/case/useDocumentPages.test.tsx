@@ -1,3 +1,4 @@
+import {useLayoutEffect} from 'react'
 import {act, cleanup, renderHook} from '@testing-library/react'
 import {afterEach, beforeEach, expect, it, vi} from 'vitest'
 import {apiFetch} from '../api'
@@ -74,4 +75,37 @@ it('session expiry stops requests until explicit refresh after sign-in',async()=
  await tick();expect(result.current.error).toBe('Sign in required')
  await act(async()=>result.current.loadMore());expect(pages).toHaveBeenCalledTimes(1)
  rerender({revision:1});await tick();expect(result.current.rows[0].id).toBe('a')
+})
+
+it('does not reuse a previous query cursor before reset effects run',async()=>{
+ pages.mockResolvedValueOnce(page(['old'],'old-cursor')).mockResolvedValue(page(['match']))
+ const {result,rerender}=renderHook(({q,load})=>{
+   const documents=useDocumentPages('token','case',q,0)
+   useLayoutEffect(()=>{if(load)documents.loadMore()},[load,documents.loadMore])
+   return documents
+ },{initialProps:{q:'q=old',load:false}})
+ await tick()
+ rerender({q:'q=new',load:true})
+ await tick()
+ expect(pages.mock.calls.map(([path])=>path)).toEqual([
+   '/cases/case/files/browse?q=old',
+   '/cases/case/files/browse?q=new',
+ ])
+ expect(result.current.rows.map(row=>row.id)).toEqual(['match'])
+ expect(result.current.error).toBeNull()
+})
+
+it('ignores an obsolete load-more callback after a query reset',async()=>{
+ pages.mockResolvedValueOnce(page(['old'],'old-cursor')).mockResolvedValue(page(['match']))
+ const {result,rerender}=renderHook(({q})=>useDocumentPages('token','case',q,0),{initialProps:{q:'q=old'}})
+ await tick()
+ const staleLoadMore=result.current.loadMore
+ rerender({q:'q=new'})
+ await act(async()=>staleLoadMore())
+ await tick()
+ expect(pages.mock.calls.map(([path])=>path)).toEqual([
+   '/cases/case/files/browse?q=old',
+   '/cases/case/files/browse?q=new',
+ ])
+ expect(result.current.rows.map(row=>row.id)).toEqual(['match'])
 })
