@@ -20,7 +20,7 @@ test('lost upload acknowledgement retries the same receipt and resumes only pend
   if(keys.length===2&&!intercepted){
    intercepted=true
    // The real server commits, but the browser never receives its acknowledgement.
-   expect((await route.fetch()).status()).toBe(201)
+   expect((await page.request.post(route.request().url(), {headers: {'Idempotency-Key': keys[1]}, multipart: {upload: {name: names[1], mimeType: 'text/plain', buffer: Buffer.from(names[1])}}})).status()).toBe(201)
    return route.abort('failed')
   }
   return route.continue()
@@ -30,6 +30,11 @@ test('lost upload acknowledgement retries the same receipt and resumes only pend
  await page.getByRole('button',{name:'Retry',exact:true}).click()
  await expect(page.getByText(names[2].replace(/\.txt$/, ''),{exact:true})).toBeVisible()
  const files=await(await page.request.get(`/api/cases/${id}/files`)).json()
+ for (const name of names) {
+  const file = files.find((f: {original_filename:string}) => f.original_filename === name)
+  expect(file).toBeTruthy()
+  expect(await (await page.request.get(`/api/cases/${id}/files/${file.id}`)).body()).toEqual(Buffer.from(name))
+ }
  expect(files.filter((f:{original_filename:string})=>f.original_filename.startsWith(prefix)).map((f:{original_filename:string})=>f.original_filename).sort()).toEqual([...names].sort())
  expect(keys).toHaveLength(4);expect(keys[1]).toBe(keys[2]);expect(keys[0]).not.toBe(keys[1])
 })
@@ -89,7 +94,7 @@ test('a 32-file import retains every file across a mid-batch connection failure'
  let requests=0
  await page.route(`**/api/cases/${id}/files`,async route=>{
   if(route.request().method()!=='POST')return route.continue()
-  if(++requests===17){expect((await route.fetch()).status()).toBe(201);return route.abort('failed')}
+  if(++requests===17){expect((await page.request.post(route.request().url(), {headers: {'Idempotency-Key': route.request().headers()['idempotency-key']}, multipart: {upload: {name: names[16], mimeType: 'text/plain', buffer: Buffer.from(names[16])}}})).status()).toBe(201);return route.abort('failed')}
   return route.continue()
  })
  const start=Date.now()
@@ -98,6 +103,11 @@ test('a 32-file import retains every file across a mid-batch connection failure'
  await page.getByRole('button',{name:'Retry',exact:true}).click()
  await expect(page.getByText(names[31].replace(/\.txt$/, ''),{exact:true})).toBeVisible()
  const files=await(await page.request.get(`/api/cases/${id}/files`)).json()
+ for (const name of names) {
+  const file = files.find((f: {original_filename:string}) => f.original_filename === name)
+  expect(file).toBeTruthy()
+  expect(await (await page.request.get(`/api/cases/${id}/files/${file.id}`)).body()).toEqual(Buffer.from(name))
+ }
  expect(files.filter((f:{original_filename:string})=>f.original_filename.startsWith(prefix))).toHaveLength(32)
  expect(requests).toBe(33)
  console.log(JSON.stringify({batch_files:32,requests,elapsed_ms:Date.now()-start}))

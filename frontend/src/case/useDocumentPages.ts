@@ -23,7 +23,7 @@ export function useDocumentPages(token: string, caseId: string | null, query: st
   const folders = folderState.scope === folderScope ? folderState.data : EMPTY_FOLDERS
   const folderError = folderState.scope === folderScope ? folderState.error : null
   const [rows, setRows] = useState<DocumentRow[]>([])
-  const [cursor, setCursor] = useState<string | null>(null)
+  const [cursor, setCursor] = useState<{value: string; scope: string; version: number} | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [retry, setRetry] = useState(0)
@@ -31,8 +31,9 @@ export function useDocumentPages(token: string, caseId: string | null, query: st
   const pending = useRef(false)
   const controller = useRef<AbortController | null>(null)
   const queryRef = useRef(query)
+  const requestScope = JSON.stringify([token, caseId, query, revision, retry])
   const fetchPage = useCallback(async (next: string | null, version: number) => {
-    if (pending.current) return
+    if (generation.current !== version || pending.current) return
     pending.current = true
     const abort = new AbortController()
     controller.current = abort
@@ -46,7 +47,7 @@ export function useDocumentPages(token: string, caseId: string | null, query: st
         const ids = new Set(previous.map(row => row.id))
         return [...previous, ...data.items.filter(row => !ids.has(row.id))]
       })
-      setCursor(data.next_cursor)
+      setCursor(data.next_cursor ? {value: data.next_cursor, scope: requestScope, version} : null)
     } catch (error) {
       if (generation.current === version && !abort.signal.aborted) {
         setError((error as { message?: string }).message ?? 'Failed to load documents. Use Refresh to retry.')
@@ -57,7 +58,7 @@ export function useDocumentPages(token: string, caseId: string | null, query: st
         setBusy(false)
       }
     }
-  }, [query, token, caseId])
+  }, [query, token, caseId, requestScope])
 
   useEffect(() => {
     const version = ++generation.current
@@ -76,8 +77,10 @@ export function useDocumentPages(token: string, caseId: string | null, query: st
   }, [fetchPage, query, revision, caseId, retry])
 
   const loadMore = useCallback(() => {
-    if (cursor && !pending.current && !error) void fetchPage(cursor, generation.current)
-  }, [cursor, error, fetchPage])
+    // Observers may run before reset effects, or retain an old callback after them.
+    // A cursor belongs to both its original query and its request generation.
+    if (cursor?.scope === requestScope && !pending.current && !error) void fetchPage(cursor.value, cursor.version)
+  }, [cursor, error, fetchPage, requestScope])
   const refresh = useCallback(() => setRetry(value => value + 1), [])
-  return { rows, folders, busy, error: error ?? folderError, hasMore: cursor !== null, loadMore, refresh }
+  return { rows, folders, busy, error: error ?? folderError, hasMore: cursor?.scope === requestScope, loadMore, refresh }
 }

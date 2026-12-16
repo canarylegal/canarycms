@@ -164,7 +164,12 @@ it('saves a contact email preference immediately and leaves task emails unchange
     return json({ detail: `Unexpected request ${path}` }, 500)
   })
   fireEvent.click(files)
-  expect(await screen.findByRole('checkbox', { name: 'Email me when files are added to a shared folder' })).not.toBeChecked()
+  // The existing checkbox is present while PATCH is pending; wait for saved state.
+  await waitFor(() => {
+    const saved = screen.getByRole('checkbox', { name: 'Email me when files are added to a shared folder' })
+    expect(saved).not.toBeChecked()
+    expect(saved).toBeEnabled()
+  })
   expect(location.search).toBe('?settings=1')
 })
 

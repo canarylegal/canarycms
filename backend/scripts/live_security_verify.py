@@ -35,7 +35,7 @@ from app.deps import require_portal_client_write
 from app.feature_flags import onlyoffice_callback_require_jwt
 from app.file_storage import FILES_ROOT, assert_under_files_root, path_is_under_files_root
 from app.ledger_service import post_transaction
-from app.models import Case, Contact, ContactPortalAccess, User
+from app.models import Case, Contact, ContactPortalAccess, User, UserRole
 from app.portal_service import portal_session_version, staff_portal_access_code
 from app.routers.onlyoffice import _decode_callback_payload
 from app.schemas import LedgerPostCreate
@@ -189,7 +189,7 @@ def main() -> int:
     db = SessionLocal()
     try:
         case = _case(db)
-        admin = db.execute(select(User).where(User.is_active.is_(True))).scalars().first()
+        admin = db.execute(select(User).where(User.is_active.is_(True), User.role == UserRole.admin)).scalars().first()
         if case is None or admin is None:
             report.add("ledger deficit rejected on live DB", False, "missing case/user")
         else:
@@ -198,8 +198,11 @@ def main() -> int:
                     case.id,
                     LedgerPostCreate(
                         description="live security deficit probe",
-                        amount_pence=10**12,
+                        # Stay within the API amount limit so this probes the ledger
+                        # deficit guard, not Pydantic input validation.
+                        amount_pence=2_147_483_647,
                         client_direction="debit",
+                        payment_method="faster_payments",
                     ),
                     admin,
                     db,
@@ -208,7 +211,9 @@ def main() -> int:
                 report.add("ledger deficit rejected on live DB", False, "post accepted")
             except HTTPException as exc:
                 db.rollback()
-                report.add("ledger deficit rejected on live DB", exc.status_code == 422, f"status={exc.status_code}")
+                report.add("ledger deficit rejected on live DB",
+                           exc.status_code == 422 and "would go into deficit" in str(exc.detail),
+                           f"status={exc.status_code}; deficit_guard={'would go into deficit' in str(exc.detail)}")
 
         # session_version column present
         cols = db.execute(
