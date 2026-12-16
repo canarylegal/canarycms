@@ -82,10 +82,20 @@ try:
         for row in balances:
             if row['case_id'] == case_id:
                 assert ledger[row['account_type']]['balance_pence'] == row['balance_pence']
+    firm_check = {'configured': bool(os.getenv('FIRM_MODULE_DIR'))}
+    if firm_check['configured']:
+        with request('/firm-modules/active') as response:
+            manifest = json.load(response)
+        assert manifest['enabled'] and manifest['module_id']
+        firm_check.update(enabled=True, module_id=manifest['module_id'])
+        if manifest.get('ui'):
+            with request(manifest['ui']['bundle_url']) as response:
+                assert response.status == 200 and response.read(1)
+            firm_check['ui_served'] = True
     with request('/auth/logout', {}) as response:
         assert response.status in (200, 204)
     print(json.dumps({'status': 'verified', 'login': True, 'matter_checked': bool(cases),
-                      'documents_checked': len(files), 'ledger_accounts_checked': len(balances), 'logout': True, 'original_integrity': original_integrity}))
+                      'documents_checked': len(files), 'ledger_accounts_checked': len(balances), 'logout': True, 'original_integrity': original_integrity, 'firm': firm_check}))
 finally:
     with SessionLocal() as db:
         user = db.get(User, user_id)

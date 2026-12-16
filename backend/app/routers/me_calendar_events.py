@@ -61,7 +61,10 @@ def _require_caldav(user: User) -> None:
 
 def _parse_range_param(value: str) -> datetime:
     s = value.strip().replace("Z", "+00:00")
-    dt = datetime.fromisoformat(s)
+    try:
+        dt = datetime.fromisoformat(s)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid calendar range date") from exc
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt
@@ -75,7 +78,10 @@ def _parse_calendar_ids(raw: str | None) -> list[uuid.UUID] | None:
         p = part.strip()
         if not p:
             continue
-        out.append(uuid.UUID(p))
+        try:
+            out.append(uuid.UUID(p))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="Invalid calendar ID") from exc
     return out or None
 
 
@@ -103,6 +109,8 @@ def get_calendar_events(
     _require_caldav(user)
     rs = _parse_range_param(start)
     re = _parse_range_param(end)
+    if re <= rs:
+        raise HTTPException(status_code=422, detail="Calendar range end must be after start")
     ids = _parse_calendar_ids(calendar_ids)
     raw = list_merged_events(
         db,

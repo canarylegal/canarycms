@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import hashlib
 import shutil
 import uuid
 from datetime import datetime, timezone
@@ -185,10 +186,12 @@ def _import_precedent_from_seed(
     file_id = uuid.uuid4()
     original_filename = (payload.get("original_filename") or Path(fname).name).strip() or "precedent.bin"
     mime_type = (payload.get("mime_type") or "application/octet-stream").strip()
-    size_bytes = int(payload.get("size_bytes") or src.stat().st_size)
+    size_bytes = src.stat().st_size
 
     paths = precedent_file_paths(precedent_id=prec_id, file_id=file_id, original_filename=original_filename)
     shutil.copy2(src, paths.abs_path)
+    with paths.abs_path.open("rb") as stream:
+        checksum = hashlib.file_digest(stream, "sha256").hexdigest()
 
     now = datetime.now(timezone.utc)
     db.add(
@@ -204,7 +207,7 @@ def _import_precedent_from_seed(
             mime_type=mime_type,
             size_bytes=size_bytes,
             version=1,
-            checksum=None,
+            checksum=checksum,
             parent_file_id=None,
             oo_compose_pending=False,
             created_at=now,

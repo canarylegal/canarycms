@@ -66,6 +66,16 @@ def office_probe():
     return {'status': 'ok' if healthy else 'failed', 'code': 'onlyoffice_healthcheck'}
 
 
+def calendar_probe():
+    url = os.getenv('RADICALE_INTERNAL_URL', '').strip().rstrip('/')
+    if not url:
+        return {'status': 'not_configured'}
+    # Root GET checks the configured DAV service without user credentials.
+    with urlopen(url + '/', timeout=3) as response:
+        healthy = response.status == 200
+    return {'status': 'ok' if healthy else 'failed', 'code': 'calendar_healthcheck'}
+
+
 def probe(name, function):
     try:
         return function()
@@ -78,6 +88,7 @@ def health_snapshot(include_office=True):
     ready = all(item['status'] == 'ok' for item in checks.values())
     if include_office:
         checks['onlyoffice'] = probe('onlyoffice', office_probe)
+        checks['calendar'] = probe('calendar', calendar_probe)
     degraded = any(item['status'] == 'failed' for item in checks.values())
     return {'status': 'ready' if not degraded else 'degraded', 'ready': ready, 'checks': checks}
 

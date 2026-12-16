@@ -151,3 +151,25 @@ class CompleteBundleTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class FirmRecoveryTests(CompleteBundleTests):
+    def test_complete_bundle_requires_firm_snapshot(self):
+        import json
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);expected,roles=self.fixture(root)
+            previous=json.loads((root/'previous.json').read_text())
+            previous['services']['backend']['environment']['FIRM_MODULE_DIR']='/firm/module'
+            (root/'previous.json').write_text(json.dumps(previous))
+            with self.assertRaisesRegex(RuntimeError,'missing mounted'): recovery.validate_bundle(root,expected)
+            with tarfile.open(root/'firm.tar','w'): pass
+            expected['firm.tar']='hash'
+            self.assertEqual(recovery.validate_bundle(root,expected),roles)
+
+    def test_firm_restore_preserves_paths_and_rejects_external_paths(self):
+        config=recovery.build_config('canaryrestore-test',{'backend':'b','frontend':'f'},'key',None)
+        recovery.restore_firm_config(config,Path('/private/firm'),{'FIRM_MODULE_DIR':'/firm/module','FIRM_PACKAGE_DIR':'/firm','FIRM_ASSETS_SEED_DIR':'/firm/assets','CANARY_BACKGROUND_JOBS_ENABLED':'1'})
+        env=config['services']['backend']['environment']
+        self.assertEqual(env['FIRM_MODULE_DIR'],'/firm/module')
+        self.assertEqual(env['CANARY_BACKGROUND_JOBS_ENABLED'],'0')
+        self.assertEqual(config['services']['backend']['volumes'][-1]['target'],'/firm')
+        with self.assertRaises(RuntimeError): recovery.restore_firm_config(config,Path('/private/firm'),{'FIRM_MODULE_DIR':'/firm/../live'})

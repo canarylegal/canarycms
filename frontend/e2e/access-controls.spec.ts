@@ -47,8 +47,11 @@ test('cross-user document routes deny access, preserve data and record denials',
     expect(JSON.stringify(events)).not.toContain('never-log-this-secret')
     expect(JSON.stringify(events)).not.toContain(secret)
     expect(events.some((e: { meta: { method: string; file_id: string } }) => e.meta.method === 'DELETE' && e.meta.file_id === file.id)).toBe(true)
-    const reads = await (await admin.get(`/api/admin/audit-events?action=case.file.read&entity_id=${file.id}`)).json()
-    expect(reads.length).toBeGreaterThan(0)
+    // Read audits commit in request dependency teardown, after a streamed response.
+    await expect.poll(async () => {
+      const reads = await (await admin.get(`/api/admin/audit-events?action=case.file.read&entity_id=${file.id}`)).json()
+      return reads.length
+    }, {timeout: 5000}).toBeGreaterThan(0)
   } finally { await owner.dispose(); await denied.dispose(); await admin.dispose() }
 })
 

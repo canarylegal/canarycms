@@ -193,6 +193,13 @@ def prune_backups(root, keep):
         shutil.rmtree(path)
 
 
+def preflight_backup_compose(config_path):
+    help_text = subprocess.check_output(deploy.compose(config_path, 'start', '--help'),
+                                        text=True, stderr=subprocess.DEVNULL, timeout=30)
+    if '--wait' not in help_text or '--wait-timeout' not in help_text:
+        raise RuntimeError('Backup requires Docker Compose start --wait and --wait-timeout support; upgrade Compose before retrying.')
+
+
 def backup_job(settings):
     root = private_directory(settings['backup_dir'])
     state = private_directory(settings['state_dir'])
@@ -208,6 +215,7 @@ def backup_job(settings):
         try:
             active = inspect_running(settings['deployment_config'], config['services'])
             validate_backup_destination(root, config, active)
+            preflight_backup_compose(settings['deployment_config'])
             record_running_services(config, active)
             atomic_json(stage / 'previous.json', config)
             targets = [name for name in deploy.dependents(config['services'], ['backend', 'frontend', 'radicale'] + (['upload-scanner'] if 'upload-scanner' in active else [])) if name in active]
@@ -226,10 +234,12 @@ def backup_job(settings):
                         raise RuntimeError('Database content or credential integrity failed.')
                     atomic_json(stage / 'inventory.json', inventory)
                     for mount in active['backend']['Mounts']:
-                        if mount['Destination'] in ('/radicale-data', '/commercial'):
-                            filename = 'calendars.tar' if mount['Destination'] == '/radicale-data' else 'commercial.tar'
+                        if mount['Destination'] in ('/radicale-data', '/commercial', '/firm'):
+                            filename = {'/radicale-data': 'calendars.tar', '/commercial': 'commercial.tar', '/firm': 'firm.tar'}[mount['Destination']]
                             archive_volume(stage, config, active['backend']['Id'], active['backend']['Image'], mount['Destination'], filename, log)
                     env = config['services']['backend'].get('environment', {})
+                    if any(k.startswith('FIRM_') and k.endswith('_DIR') and v for k, v in env.items()) and not (stage / 'firm.tar').exists():
+                        raise RuntimeError('Firm package is configured but not captured at /firm.')
                     if (env.get('COMMERCIAL_MODULE_DIR') or env.get('COMMERCIAL_PACKAGE_DIR')) and not (stage / 'commercial.tar').exists():
                         raise RuntimeError('Optional package is configured but not captured at /commercial.')
                 finally:
@@ -245,7 +255,7 @@ def backup_job(settings):
                         execute(['docker', 'image', 'save', *sorted(set(images.values()))], stdout=stream, stderr=log, timeout=3600)
                     atomic_json(stage / 'recovery-bundle.json', {'version': 1, 'images': images})
                 checksums = {p.name: digest(p) for p in stage.iterdir() if p.name in (
-                    'database.dump', 'files.tar', 'previous.json', 'inventory.json', 'quarantine.tar', 'calendars.tar', 'commercial.tar', 'images.tar', 'recovery-bundle.json')}
+                    'database.dump', 'files.tar', 'previous.json', 'inventory.json', 'quarantine.tar', 'calendars.tar', 'commercial.tar', 'firm.tar', 'images.tar', 'recovery-bundle.json')}
                 atomic_json(stage / 'checksums.json', checksums)
                 record = {'status': 'verified', 'created_at': now(), 'project': config['name'],
                           'schema_fingerprint': manifest['schema_before'], 'files_included': True}
@@ -325,7 +335,7 @@ def recovery_input(backup, settings, state):
             for member in archive:
                 if Path(member.name).name != member.name or member.name not in (
                     'database.dump', 'files.tar', 'previous.json', 'inventory.json', 'checksums.json',
-                    'backup.json', 'quarantine.tar', 'calendars.tar', 'commercial.tar', 'images.tar', 'recovery-bundle.json'):
+                    'backup.json', 'quarantine.tar', 'calendars.tar', 'commercial.tar', 'firm.tar', 'images.tar', 'recovery-bundle.json'):
                     raise RuntimeError('Unexpected encrypted bundle member.')
             archive.extractall(restored, filter='data')
         bundle.unlink()
