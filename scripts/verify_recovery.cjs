@@ -32,6 +32,8 @@ const { execFileSync } = require('child_process');
     const original = await context.request.get(`/api/cases/${user.case_id}/files/${user.file_id}`);
     expect(original.ok()).toBe(true);
     expect(crypto.createHash('sha256').update(await original.body()).digest('hex')).toBe(user.original_hash);
+    // The temporary recovery user is not assigned to the restored matter.
+    await page.getByRole('button', { name: 'All matters', exact: true }).click();
     await page.getByRole('textbox', { name: 'Search cases', exact: true }).fill(user.case_number);
     const row = page.getByRole('row').filter({ hasText: user.case_number });
     await expect(row).toBeVisible(); await row.dblclick();
