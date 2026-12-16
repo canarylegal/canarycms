@@ -2,6 +2,10 @@
 
 import io
 import zipfile
+from pathlib import Path
+
+import pytest
+from docx import Document
 
 from app.docx_util import write_quote_template_docx_bytes
 def test_builtin_quote_template_has_fee_table_slots() -> None:
@@ -186,3 +190,17 @@ def test_apply_quote_table_presentation_preserves_table_widths() -> None:
         after_fee["gridCol"][0],
         str(int(after_fee["gridCol"][1]) + int(after_fee["gridCol"][2])),
     ]
+
+
+@pytest.mark.parametrize("source", ["builtin", "bundled"])
+@pytest.mark.parametrize("salutation", ["Dear Ms O’Connor,", "Dear Sir or Madam,", "Dear Alexandra and Benoît,"])
+def test_quote_salutation_is_merged_exactly_once(source, salutation):
+    from app.docx_util import merge_precedent_codes
+
+    raw = (write_quote_template_docx_bytes() if source == "builtin" else
+           (Path(__file__).parents[1] / "precedents_seed/bundle/g3_quote_template.docx").read_bytes())
+    merged = merge_precedent_codes(raw, {"[CONTACT_LETTER_DEAR]": salutation})
+    paragraphs = [p.text for p in Document(io.BytesIO(merged)).paragraphs]
+    assert salutation in paragraphs
+    assert sum(p.count("Dear ") for p in paragraphs) == 1
+    assert not any("Dear Dear" in p for p in paragraphs)
