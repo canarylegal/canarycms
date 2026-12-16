@@ -73,7 +73,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: canarylegal/canary-commercial
-          ref: a60b7ddbf4dc5668af09826b54822fa2e454a5d7 # paired staff outbox package
+          ref: d6c422ceb65153465c4833150be88b052c1dc6c7 # Commercial 0.2.0: v2 and v3 compatibility
           ssh-key: ${{ secrets.CANARY_COMMERCIAL_SSH_KEY }}
           persist-credentials: false
           path: canary-commercial
