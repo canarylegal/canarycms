@@ -76,9 +76,9 @@ def completion_line_merge_fields(
 
     balance = total_cr - total_dr
     if balance > 0:
-        balance_label = "BALANCE DUE FROM CLIENT"
-    elif balance < 0:
         balance_label = "BALANCE DUE TO CLIENT"
+    elif balance < 0:
+        balance_label = "BALANCE DUE FROM CLIENT"
     else:
         balance_label = "BALANCE"
 
@@ -301,7 +301,7 @@ def write_completion_statement_docx(
     bal_row = table.add_row()
     bal_row.cells[0].merge(bal_row.cells[1])
     bal_label = bal_row.cells[0]
-    bal_label.text = "BALANCE DUE FROM CLIENT" if balance > 0 else "BALANCE DUE TO CLIENT" if balance < 0 else "BALANCE"
+    bal_label.text = "BALANCE DUE TO CLIENT" if balance > 0 else "BALANCE DUE FROM CLIENT" if balance < 0 else "BALANCE"
     bal_run = bal_label.paragraphs[0].runs[0] if bal_label.paragraphs[0].runs else bal_label.paragraphs[0].add_run(bal_label.text)
     bal_run.bold = True
     bal_run.font.size = Pt(10)

@@ -735,7 +735,7 @@ def write_quote_template_docx(path: Path, *, slots: int = QUOTE_MERGE_SLOT_COUNT
     doc.add_paragraph("")
     doc.add_paragraph("Re: [MATTER_DESCRIPTION] - [CASE_REF]")
     doc.add_paragraph("")
-    doc.add_paragraph("Dear [CONTACT_LETTER_DEAR]")
+    doc.add_paragraph("[CONTACT_LETTER_DEAR]")
     doc.add_paragraph("")
     doc.add_paragraph(
         # No space before the merge code: compose inserts a leading NBSP with the amount so
