@@ -3,7 +3,8 @@ import time
 from dataclasses import dataclass
 
 import pyotp
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError as JWTError
 from passlib.context import CryptContext
 
 

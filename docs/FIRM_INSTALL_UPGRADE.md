@@ -2,7 +2,7 @@
 
 Customer shape:
 
-1. **Pinned Canary** images / release tag (CMS **2.0** line)  
+1. **Pinned Canary** images / release tag (CMS **3.0** line)
 2. **Firm package** private repo (with `canary-firm.json`)  
 3. **Compose overlay** mounting the package read-only  
 
@@ -14,14 +14,27 @@ Do **not** edit Canary source for firm customisation.
 - Firm package path containing `canary-firm.json`  
 - `.env` with secrets (see `.env.example`)  
 
+## Coordinating the v3 upgrade
+
+Before starting Core v3, stage Canary Commercial **0.2.0** and the example firm
+package **1.1.0**, or tested firm-specific equivalents whose `requires_canary`
+includes `3.0.0`. Earlier manifests restricted to `<3.0.0` are correctly rejected.
+The updated example packages retain v2 compatibility, so they can be staged
+before the Core cutover. Pin all three revisions and retain the previous package
+snapshots with the database/files backup for coordinated rollback.
+
+Core and Compose now default to `CANARY_PRODUCT_VERSION=3.0.0`; check existing
+explicit environment overrides. Run both v2/v3 package contracts before release.
+Do not widen a proprietary package compatibility range without testing it.
+
 ## Install (first time)
 
 ```bash
 export FIRM_PACKAGE_DIR=/path/to/your-firm-package
 cd /path/to/canarycms
-git checkout v2.0.0   # or your pinned CMS tag
+git checkout v3.0.0   # or your pinned CMS tag
 GIT_COMMIT=$(git rev-parse HEAD) \
-CANARY_PRODUCT_VERSION=2.0.0 \
+CANARY_PRODUCT_VERSION=3.0.0 \
   docker compose \
     -f docker-compose.yml \
     -f docker-compose.firm.example.yml \
@@ -46,8 +59,8 @@ Production and development Compose share this sequence through `backend/app/migr
 | Field | Example |
 |-------|---------|
 | `package_id` | `example_firm_pilot` |
-| `package_version` | `1.0.0` (semver; also tag the git repo) |
-| `requires_canary` | `>=2.0.0 <3.0.0` |
+| `package_version` | `1.1.0` (semver; also tag the git repo) |
+| `requires_canary` | `>=2.0.0 <4.0.0` |
 
 `CANARY_PRODUCT_VERSION` on the Canary install must satisfy that range.
 

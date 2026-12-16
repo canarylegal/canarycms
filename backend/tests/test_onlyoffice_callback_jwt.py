@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from fastapi import HTTPException
-from jose import jwt
+import jwt
 
 from app.routers.onlyoffice import _decode_callback_payload
 

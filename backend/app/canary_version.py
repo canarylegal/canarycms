@@ -5,8 +5,8 @@ from __future__ import annotations
 import os
 import re
 
-# Default aligns with CMS 2.0 line (frontend package.json / release tags).
-_DEFAULT = "2.0.0"
+# Default aligns with CMS 3.0 line (frontend package.json / release tags).
+_DEFAULT = "3.0.0"
 _VER_RE = re.compile(
     r"^v?(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)(?P<pre>[-+][0-9A-Za-z.-]+)?$"
 )
@@ -15,7 +15,7 @@ _VER_RE = re.compile(
 def canary_product_version() -> str:
     """Running Canary product version string (no leading ``v``).
 
-    Set ``CANARY_PRODUCT_VERSION`` at image build / deploy (e.g. ``2.0.0``).
+    Set ``CANARY_PRODUCT_VERSION`` at image build / deploy (e.g. ``3.0.0``).
     """
     raw = (os.getenv("CANARY_PRODUCT_VERSION") or "").strip()
     if not raw:
@@ -35,7 +35,7 @@ def _cmp(a: tuple[int, int, int], b: tuple[int, int, int]) -> int:
 
 
 def version_satisfies(version: str, spec: str) -> bool:
-    """Return True if ``version`` satisfies a simple range like ``>=2.0.0 <3.0.0``.
+    """Return True if ``version`` satisfies a simple range like ``>=3.0.0 <4.0.0``.
 
     Supports space-separated clauses with operators ``>=``, ``>``, ``<=``, ``<``, ``==``, ``=``.
     """

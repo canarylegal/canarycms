@@ -2,7 +2,7 @@
   "version": 1,
   "package_id": "example-firm",
   "package_version": "1.0.0",
-  "requires_canary": ">=2.0.0 <3.0.0",
+  "requires_canary": ">=2.0.0 <4.0.0",
   "support": {
     "version": 1,
     "provider": "Example Partner",

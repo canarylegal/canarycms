@@ -5,7 +5,8 @@ import time
 import uuid
 from datetime import timezone
 from fastapi import HTTPException
-from jose import jwt, JWTError
+import jwt
+from jwt import PyJWTError as JWTError
 from sqlalchemy import select
 from app.models import ContactPortalAccess, PortalFormSubmission, QuotePortalDelivery, CanarySignRecipient, CanarySignRequest, PortalMatterBlock
 from app.security import JWT_SECRET, JWT_ALG, PORTAL_QUOTE_EXCHANGE_TTL_SECONDS
