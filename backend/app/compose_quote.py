@@ -356,6 +356,9 @@ def merge_compose_quote_docx_bytes(
             merge_all_clients=body.precedent_merge_all_clients,
         )
     docx_bytes = finalize_digital_letterhead_docx(docx_bytes, qlh_bytes)
+    if qlh_bytes is not None and not computed:
+        # Legacy letterheads can introduce their own empty fee table after merge.
+        docx_bytes = strip_empty_quote_table_rows(docx_bytes)
     if body.property_value_pence is None:
         docx_bytes = omit_empty_property_value_clause(docx_bytes)
     return docx_bytes, mime
