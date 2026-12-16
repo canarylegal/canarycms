@@ -70,7 +70,7 @@ class OperationsTests(unittest.TestCase):
             root=Path(folder); config={'name':'test','services':{'backend':{},'frontend':{},'db':{}}}
             active={key:{'Id':key,'Image':'image','Mounts':[],'Config':{'Env':[]}} for key in config['services']}
             settings={'backup_dir':str(root/'backups'),'state_dir':str(root/'state'),'deployment_config':'config'}
-            with patch.object(ops,'resolved',return_value=config), patch.object(ops,'inspect_running',return_value=active), patch.object(ops,'validate_backup_destination'), patch.object(ops,'execute') as execute, patch.object(deploy,'backup',side_effect=OSError('sensitive disk failure')), patch.object(ops,'prune_backups') as prune:
+            with patch.object(ops,'resolved',return_value=config), patch.object(ops,'inspect_running',return_value=active), patch.object(ops,'validate_backup_destination'), patch.object(ops,'preflight_backup_compose'), patch.object(ops,'execute') as execute, patch.object(deploy,'backup',side_effect=OSError('sensitive disk failure')), patch.object(ops,'prune_backups') as prune:
                 with self.assertRaises(OSError): ops.backup_job(settings)
                 self.assertIn('stop',execute.call_args_list[0].args[0])
                 self.assertIn('start',execute.call_args_list[-1].args[0])
@@ -84,7 +84,7 @@ class OperationsTests(unittest.TestCase):
             root=Path(folder); config={'name':'test','services':{'backend':{},'frontend':{},'db':{}}}
             active={key:{'Id':key,'Image':'image','Mounts':[],'Config':{'Env':[]}} for key in config['services']}
             settings={'backup_dir':str(root/'backups'),'state_dir':str(root/'state'),'deployment_config':'config'}
-            with patch.object(ops,'resolved',return_value=config), patch.object(ops,'inspect_running',return_value=active), patch.object(ops,'validate_backup_destination'), patch.object(ops,'execute',side_effect=[OSError('stop'),None]) as execute:
+            with patch.object(ops,'resolved',return_value=config), patch.object(ops,'inspect_running',return_value=active), patch.object(ops,'validate_backup_destination'), patch.object(ops,'preflight_backup_compose'), patch.object(ops,'execute',side_effect=[OSError('stop'),None]) as execute:
                 with self.assertRaises(OSError): ops.backup_job(settings)
                 self.assertIn('start',execute.call_args_list[-1].args[0])
 
@@ -169,7 +169,7 @@ class OperationsTests(unittest.TestCase):
                 for name in ['database.dump','files.tar']:
                     shutil.copyfile(fixture/name,stage/name)
                 manifest['schema_before'] = 'schema'
-            with patch.object(ops,'resolved',return_value=config), patch.object(ops,'inspect_running',return_value=active), patch.object(ops,'validate_backup_destination'), patch.object(ops,'execute'), patch.object(deploy,'backup',side_effect=snapshot), patch.object(ops.subprocess,'check_output',return_value=b'{"missing_file_ids":[]}'), patch.object(ops,'encrypted_export',side_effect=OSError('remote unavailable')), patch.object(ops,'prune_backups') as prune:
+            with patch.object(ops,'resolved',return_value=config), patch.object(ops,'inspect_running',return_value=active), patch.object(ops,'validate_backup_destination'), patch.object(ops,'preflight_backup_compose'), patch.object(ops,'execute'), patch.object(deploy,'backup',side_effect=snapshot), patch.object(ops.subprocess,'check_output',return_value=b'{"missing_file_ids":[]}'), patch.object(ops,'encrypted_export',side_effect=OSError('remote unavailable')), patch.object(ops,'prune_backups') as prune:
                 with self.assertRaises(OSError): ops.backup_job(settings)
                 prune.assert_not_called()
             status = ops.read_json(state/'backup-status.json')
@@ -186,3 +186,16 @@ class OperationsTests(unittest.TestCase):
 
 
 if __name__=='__main__': unittest.main()
+
+class ComposePreflightTests(unittest.TestCase):
+    def test_unsupported_compose_fails_before_any_stop(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder); config={'name':'test','services':{}}
+            settings={'backup_dir':str(root/'backups'),'state_dir':str(root/'state'),'deployment_config':'config'}
+            with patch.object(ops,'resolved',return_value=config), patch.object(ops,'inspect_running',return_value={}), patch.object(ops,'validate_backup_destination'), patch.object(ops.subprocess,'check_output',return_value='Usage: start'), patch.object(ops,'execute') as execute:
+                with self.assertRaisesRegex(RuntimeError,'upgrade Compose'): ops.backup_job(settings)
+                execute.assert_not_called()
+
+    def test_supported_compose_passes_capability_check(self):
+        with patch.object(ops.subprocess,'check_output',return_value='--wait --wait-timeout'):
+            ops.preflight_backup_compose('config')

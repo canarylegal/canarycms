@@ -386,6 +386,22 @@ def _apply_categories_to_vevent(vevent: ICalEvent, category_name: str | None) ->
         vevent.add("categories", name)
 
 
+def _event_interval(start: datetime | date, end: datetime | date, all_day: bool):
+    """Normalize before serialization; datetime is also a subclass of date."""
+    if all_day:
+        start = start.date() if isinstance(start, datetime) else start
+        end = end.date() if isinstance(end, datetime) else end
+    else:
+        def utc(value):
+            if not isinstance(value, datetime):
+                value = datetime.combine(value, datetime.min.time())
+            return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+        start, end = utc(start), utc(end)
+    if end <= start:
+        raise HTTPException(status_code=422, detail="Event end must be after start")
+    return start, end
+
+
 def create_event_on_calendar(
     dav_user: User,
     slug: str,
@@ -414,26 +430,9 @@ def create_event_on_calendar(
         if matter_sub_type_event_template_id is not None:
             ve.add("X-CANARY-TEMPLATE-ID", str(matter_sub_type_event_template_id))
         _apply_categories_to_vevent(ve, category_name)
-        if all_day:
-            sd = start if isinstance(start, date) else start.date()
-            ed = end if isinstance(end, date) else end.date()
-            if ed <= sd:
-                ed = sd + timedelta(days=1)
-            ve.add("dtstart", sd)
-            ve.add("dtend", ed)
-        else:
-            s = start
-            e = end
-            if isinstance(s, date) and not isinstance(s, datetime):
-                s = datetime.combine(s, datetime.min.time(), tzinfo=timezone.utc)
-            if isinstance(e, date) and not isinstance(e, datetime):
-                e = datetime.combine(e, datetime.min.time(), tzinfo=timezone.utc)
-            if s.tzinfo is None:
-                s = s.replace(tzinfo=timezone.utc)
-            if e.tzinfo is None:
-                e = e.replace(tzinfo=timezone.utc)
-            ve.add("dtstart", s)
-            ve.add("dtend", e)
+        start, end = _event_interval(start, end, all_day)
+        ve.add("dtstart", start)
+        ve.add("dtend", end)
         ical.add_component(ve)
         raw = ical.to_ical()
         payload = raw.decode("utf-8") if isinstance(raw, bytes) else raw
@@ -509,27 +508,10 @@ def update_event_on_principal(
             de = vevent.decoded("DTEND") if vevent.get("dtend") else None
             ns = start if start is not None else ds
             ne = end if end is not None else (de if de is not None else ds)
+            ns, ne = _event_interval(ns, ne, use_all)
             _pop_dt_components(vevent)
-            if use_all:
-                sd = ns if isinstance(ns, date) else ns.date()
-                ed = ne if isinstance(ne, date) else ne.date()
-                if ed <= sd:
-                    ed = sd + timedelta(days=1)
-                vevent.add("dtstart", sd)
-                vevent.add("dtend", ed)
-            else:
-                s = ns
-                e = ne
-                if isinstance(s, date) and not isinstance(s, datetime):
-                    s = datetime.combine(s, datetime.min.time(), tzinfo=timezone.utc)
-                if isinstance(e, date) and not isinstance(e, datetime):
-                    e = datetime.combine(e, datetime.min.time(), tzinfo=timezone.utc)
-                if isinstance(s, datetime) and s.tzinfo is None:
-                    s = s.replace(tzinfo=timezone.utc)
-                if isinstance(e, datetime) and e.tzinfo is None:
-                    e = e.replace(tzinfo=timezone.utc)
-                vevent.add("dtstart", s)
-                vevent.add("dtend", e)
+            vevent.add("dtstart", ns)
+            vevent.add("dtend", ne)
 
         raw_out = ical.to_ical()
         ev.data = raw_out.decode("utf-8") if isinstance(raw_out, bytes) else raw_out

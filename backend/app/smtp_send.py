@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import smtplib
 import ssl
 from email.message import EmailMessage
@@ -20,9 +21,12 @@ def send_smtp_message(
     body: str,
     body_html: str | None = None,
     notification_id: str | None = None,
-    timeout_seconds: float | None = None,
+    timeout_seconds: float | None = 10.0,
 ) -> None:
     """Send a plain-text message using org SMTP settings."""
+    timeout_seconds = 10.0 if timeout_seconds is None else float(timeout_seconds)
+    if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
+        raise ValueError("SMTP timeout must be positive and finite")
     row = get_smtp_notification_settings(db)
     if not row.enabled:
         raise RuntimeError("SMTP notifications are disabled (Admin → E-mail).")

@@ -98,6 +98,18 @@ def build_config(project, images, encryption_key, commercial, module_path="/comm
     return config
 
 
+def restore_firm_config(config, firm, captured_env):
+    """Restore package paths only; never copy production runtime/service switches."""
+    env = config['services']['backend']['environment']
+    for key, value in captured_env.items():
+        if key.startswith('FIRM_') and key.endswith('_DIR') and value:
+            if not (value == '/firm' or value.startswith('/firm/')) or '..' in PurePosixPath(value).parts:
+                raise RuntimeError('Firm paths must be within the bundled /firm package.')
+            env[key] = value
+    config['services']['backend']['volumes'].append(
+        {'type': 'bind', 'source': str(firm), 'target': '/firm', 'read_only': True})
+
+
 def assert_isolated(config, project):
     if not project.startswith('canaryrestore-') or not config['networks']['default'].get('internal'):
         raise RuntimeError('Recovery must use a new canaryrestore project and an internal network.')
@@ -131,10 +143,12 @@ def validate_bundle(release, expected):
     if '/radicale-data' in targets: required_optional.add('calendars.tar')
     if '/commercial' in targets or env.get('COMMERCIAL_MODULE_DIR') or env.get('COMMERCIAL_PACKAGE_DIR'):
         required_optional.add('commercial.tar')
+    if '/firm' in targets or any(k.startswith('FIRM_') and k.endswith('_DIR') and v for k, v in env.items()):
+        required_optional.add('firm.tar')
     if not required_optional.issubset(expected):
         raise RuntimeError('Complete recovery bundle is missing mounted data.')
     # Validate data archives before importing executable images or starting services.
-    for name in ('files.tar', 'quarantine.tar', 'calendars.tar', 'commercial.tar'):
+    for name in ('files.tar', 'quarantine.tar', 'calendars.tar', 'commercial.tar', 'firm.tar'):
         if name in expected: archive_manifest(release / name)
     for role, image in images.items():
         if previous['services'][role]['image'] != image:
@@ -239,6 +253,8 @@ def main():
     encryption_key, legacy_jwt_secret = recovery_keys(env)
     if (env.get('COMMERCIAL_MODULE_DIR') or env.get('COMMERCIAL_PACKAGE_DIR')) and not args.commercial_source and not (release / 'commercial.tar').exists():
         raise RuntimeError('This backup used an optional package. Supply its matching source snapshot.')
+    if any(k.startswith('FIRM_') and k.endswith('_DIR') and v for k, v in env.items()) and 'firm.tar' not in expected:
+        raise RuntimeError('This backup used a Firm package but does not include its snapshot.')
     state = args.state.resolve()
     if state.exists() or state == release or state in release.parents or release in state.parents:
         raise RuntimeError('State must be a new directory, separate from the backup.')
@@ -279,6 +295,16 @@ def main():
         with tarfile.open(release / 'commercial.tar') as archive:
             archive.extractall(commercial, filter='data')
     config = build_config(project, images, encryption_key, commercial, env.get('COMMERCIAL_MODULE_DIR') or '/commercial/module', legacy_jwt_secret)
+    if 'firm.tar' in expected:
+        archive_manifest(release / 'firm.tar')
+        firm = state / 'firm'
+        firm.mkdir(mode=0o700)
+        with tarfile.open(release / 'firm.tar') as archive:
+            archive.extractall(firm, filter='data')
+        restore_firm_config(config, firm, env)
+        restored = {str(f.relative_to(firm)): digest(f) for f in firm.rglob('*') if f.is_file()}
+        if restored != archive_manifest(release / 'firm.tar'):
+            raise RuntimeError('Restored Firm package differs from backup.')
     if (release / 'calendars.tar').exists():
         archive_manifest(release / 'calendars.tar')
         config['volumes']['calendars'] = {'name': project + '-calendars'}

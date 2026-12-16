@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import smtplib
+
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -163,6 +165,8 @@ def post_smtp_test(
             subject="Canary SMTP test",
             body="This message confirms outbound SMTP from Canary is working.",
         )
+    except (smtplib.SMTPException, OSError) as e:
+        raise HTTPException(status_code=503, detail="SMTP delivery failed. Check server availability, credentials and recipient settings.") from e
     except RuntimeError as e:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e)) from e
     db.commit()
@@ -184,6 +188,8 @@ def post_alerts_test(
                 body_text="This message confirms automated alert e-mail from Canary is working.",
             ),
         )
+    except (smtplib.SMTPException, OSError) as e:
+        raise HTTPException(status_code=503, detail="SMTP delivery failed. Check server availability, credentials and recipient settings.") from e
     except RuntimeError as e:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e)) from e
     db.commit()
