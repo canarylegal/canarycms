@@ -125,7 +125,8 @@ export type CaseDetailOverlayModalsProps = {
   contactPickModal: {
     precedentId: string | null
     precedentName: string | null
-    composeKind: 'letter' | 'email'
+    composeKind: 'letter' | 'email' | 'document'
+    documentFilename?: string
     attachmentFileIds?: string[]
   } | null
   contactPickErr: string | null
@@ -152,7 +153,8 @@ export type CaseDetailOverlayModalsProps = {
     v: {
       precedentId: string | null
       precedentName: string | null
-      composeKind: 'letter' | 'email'
+      composeKind: 'letter' | 'email' | 'document'
+      documentFilename?: string
       attachmentFileIds?: string[]
     } | null,
   ) => void

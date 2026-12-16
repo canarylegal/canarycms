@@ -76,7 +76,7 @@ export function CaseContactPickModal({
           <div className="paneHead">
             <div>
               <h2 style={{ margin: 0, fontSize: 18 }}>
-                {contactPickModal.composeKind === 'email' ? 'E-mail recipient' : 'Letter recipient'}
+                {contactPickModal.composeKind === 'email' ? 'E-mail recipient' : contactPickModal.composeKind === 'document' ? 'Document contact' : 'Letter recipient'}
               </h2>
               <div className="muted">
                 {contactPickModal.composeKind === 'email' ? (

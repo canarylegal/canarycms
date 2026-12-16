@@ -480,15 +480,15 @@ def merge_compose_docx_bytes(
                 if idx0 is not None and idx0 < 4:
                     selected_slot = idx0 + 1
 
-        # E-mail compose must always substitute matter/fee-earner fields even when no
-        # recipient contact is selected - otherwise Thunderbird/Outlook get literal
-        # ``[FEE_EARNER]`` / ``[CASE_REF]`` tokens. Contact-only codes stay empty.
+        # Letters and e-mails must substitute matter/fee-earner fields even when no
+        # recipient is selected, including the reserved blank-letter scaffold.
+        # Contact-only codes stay empty rather than selecting an implicit recipient.
         should_merge = (
             merge_all
             or body.case_contact_id is not None
             or body.global_contact_id is not None
             or prec.reference in SYSTEM_DOCUMENT_TEMPLATE_REFERENCES
-            or prec.kind == PrecedentKind.email
+            or prec.kind in (PrecedentKind.letter, PrecedentKind.email)
         )
         if should_merge:
             statement_date = date.today()
