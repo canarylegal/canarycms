@@ -56,3 +56,18 @@ def test_compose_quote_applies_digital_letterhead_when_configured(db, document_c
     assert "[CASE_REF]" not in text
     if case.case_number:
         assert str(case.case_number) in text
+
+
+def test_no_fee_scale_quote_keeps_digital_letterhead_without_empty_fee_table(db, document_compose_fixture):
+    from docx import Document
+
+    body = ComposeQuoteIn(original_filename="Letterhead only.docx", quote_lines=[])
+    out, _mime = merge_compose_quote_docx_bytes(db, document_compose_fixture.case.id, body)
+    doc = Document(io.BytesIO(out))
+    assert _has_header_media(out)
+    assert "Synthetic letterhead" in doc.sections[0].header.paragraphs[0].text
+    assert not any(
+        [c.text.strip() for c in table.rows[0].cells] in
+        (["Description", "Amount"], ["Description", "Amount", "VAT"])
+        for table in doc.tables if table.rows
+    )

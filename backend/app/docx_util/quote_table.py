@@ -611,7 +611,7 @@ def apply_quote_table_presentation(doc_bytes: bytes, lines: list[Any]) -> bytes:
 
 
 def strip_empty_quote_table_rows(doc_bytes: bytes) -> bytes:
-    """Remove fee-table rows with no merged content (empty cells or leftover slot placeholders)."""
+    """Remove unused quote rows and fee tables left with only their column headings."""
     import io
 
     from docx import Document
@@ -644,6 +644,13 @@ def strip_empty_quote_table_rows(doc_bytes: bytes) -> bytes:
         for ri in reversed(remove_indices):
             table._tbl.remove(table.rows[ri]._tr)
             changed = True
+        # A letterhead-only quote has no fee rows after merge. Do not leave an
+        # orphaned fee heading, or remove unrelated layout/contact tables.
+        if len(table.rows) == 1:
+            headings = [(cell.text or "").strip().casefold() for cell in table.rows[0].cells]
+            if headings in (["description", "amount"], ["description", "amount", "vat"]):
+                table._tbl.getparent().remove(table._tbl)
+                changed = True
 
     for table in doc.tables:
         _process_table(table)
