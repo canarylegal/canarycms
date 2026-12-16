@@ -29,7 +29,7 @@ export FILES_ROOT="${FILES_ROOT:-/tmp/canary-commercial-contract-files}"
 export MASTER_ADMIN_LOGIN="${MASTER_ADMIN_LOGIN:-ci-master-pytest-admin}"
 export MASTER_ADMIN_PASSWORD="${MASTER_ADMIN_PASSWORD:-ci-master-pytest-password}"
 export MASTER_ADMIN_REQUIRE_2FA=false
-export CANARY_PRODUCT_VERSION="${CANARY_PRODUCT_VERSION:-2.0.0}"
+export CANARY_PRODUCT_VERSION="${CANARY_PRODUCT_VERSION:-3.0.0}"
 mkdir -p "$FILES_ROOT"
 
 cd "$BACKEND"

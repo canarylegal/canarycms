@@ -59,11 +59,15 @@ on:
 
 jobs:
   firm-contract:
+    strategy:
+      matrix:
+        product-version: ["2.0.0", "3.0.0"]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # Always run a job (skipping every job marks the workflow failed). Missing
     # EXAMPLE_FIRM_PILOT_SSH_KEY → notice + success exit; secret present → full smoke.
     env:
+      CANARY_PRODUCT_VERSION: ${{ matrix.product-version }}
       COMPOSE_FILE: docker-compose.yml:docker-compose.ci.yml:docker-compose.firm.example.yml
       BACKEND_CONTAINER: canaryci-backend
       FIRM_PACKAGE_DIR: ${{ github.workspace }}/example-firm-pilot
@@ -123,7 +127,7 @@ jobs:
             echo "ONLYOFFICE_DS_PUBLIC_URL=http://127.0.0.1:8080/office-ds"
             echo "CANARY_CALDAV_PUBLIC_URL=http://127.0.0.1:8080"
             echo "CANARY_GITHUB_DEPLOY_REF=latest-release"
-            echo "CANARY_PRODUCT_VERSION=2.0.0"
+            echo "CANARY_PRODUCT_VERSION=${CANARY_PRODUCT_VERSION}"
             echo "BACKEND_PORT_PUBLISH=127.0.0.1:18000:8000"
             echo "POSTGRES_PORT_PUBLISH=127.0.0.1:15432:5432"
             echo "FRONTEND_PORT_PUBLISH=127.0.0.1:18080:80"
@@ -256,7 +260,7 @@ jobs:
             echo "ONLYOFFICE_DS_PUBLIC_URL=http://127.0.0.1:8080/office-ds"
             echo "CANARY_CALDAV_PUBLIC_URL=http://127.0.0.1:8080"
             echo "CANARY_GITHUB_DEPLOY_REF=latest-release"
-            echo "CANARY_PRODUCT_VERSION=2.0.0"
+            echo "CANARY_PRODUCT_VERSION=3.0.0"
             echo "BACKEND_PORT_PUBLISH=127.0.0.1:18000:8000"
             echo "POSTGRES_PORT_PUBLISH=127.0.0.1:15432:5432"
             echo "FRONTEND_PORT_PUBLISH=127.0.0.1:18080:80"

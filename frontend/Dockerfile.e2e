@@ -1,5 +1,9 @@
 # Keep this version aligned with @playwright/test in package-lock.json.
-FROM mcr.microsoft.com/playwright:v1.55.0-noble@sha256:b27e719ecbfef153e13fd24e8341736733bf2658b229677eb21ff57ff5d7fb29
+FROM mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+# DOCX integrity checks (including the recovery helper) inspect ZIP content with Python.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3=3.12.3-0ubuntu2.1 \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci

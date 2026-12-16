@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import pytest
 from pathlib import Path
 
 from app.firm_package import evaluate_firm_package_status, firm_package_allows_module, load_package_manifest
 
 
-def test_compatible_package(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.parametrize("version", ["2.0.0", "3.0.0"])
+def test_compatible_package(tmp_path: Path, monkeypatch, version) -> None:
     root = tmp_path / "pkg"
     root.mkdir()
     (root / "canary-firm.json").write_text(
@@ -18,7 +20,7 @@ def test_compatible_package(tmp_path: Path, monkeypatch) -> None:
                 "package_id": "example_firm_pilot",
                 "package_version": "1.0.0",
                 "label": "Pilot",
-                "requires_canary": ">=2.0.0 <3.0.0",
+                "requires_canary": ">=2.0.0 <4.0.0",
                 "mounts": ["module"],
                 "modules": ["example_pilot"],
             }
@@ -26,7 +28,7 @@ def test_compatible_package(tmp_path: Path, monkeypatch) -> None:
         encoding="utf-8",
     )
     monkeypatch.setenv("FIRM_PACKAGE_DIR", str(root))
-    monkeypatch.setenv("CANARY_PRODUCT_VERSION", "2.0.0")
+    monkeypatch.setenv("CANARY_PRODUCT_VERSION", version)
     import app.firm_package as fp
 
     fp._PACKAGE_CACHE = None

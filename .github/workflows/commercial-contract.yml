@@ -35,8 +35,13 @@ on:
 
 jobs:
   commercial-contract:
+    strategy:
+      matrix:
+        product-version: ["2.0.0", "3.0.0"]
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      CANARY_PRODUCT_VERSION: ${{ matrix.product-version }}
     defaults:
       run:
         working-directory: backend
