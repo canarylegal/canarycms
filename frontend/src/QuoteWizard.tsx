@@ -71,7 +71,7 @@ export function QuoteWizard({
   const [feeScaleId, setFeeScaleId] = useState<string | 'none'>('none')
   const [feeScaleSearch, setFeeScaleSearch] = useState('')
   const [caseContacts, setCaseContacts] = useState<CaseContactOut[]>([])
-  const [pickMatterCcId, setPickMatterCcId] = useState('none')
+  const [pickMatterCcId, setPickMatterCcId] = useState('all_clients')
   const [matterOpen, setMatterOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -116,7 +116,7 @@ export function QuoteWizard({
     wasOpenRef.current = true
     setFeeScaleId('none')
     setFeeScaleSearch('')
-    setPickMatterCcId('none')
+    setPickMatterCcId('all_clients')
     setPropertyValueStr('')
     setQuotePreview(null)
     setComposeDraft([])
