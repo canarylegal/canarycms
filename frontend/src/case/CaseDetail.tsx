@@ -438,11 +438,12 @@ export function CaseDetail({
     null | {
       precedentId: string | null
       precedentName: string | null
-      composeKind: 'letter' | 'email'
+      composeKind: 'letter' | 'email' | 'document'
+      documentFilename?: string
       attachmentFileIds?: string[]
     }
   >(null)
-  const [pickMatterCcId, setPickMatterCcId] = useState<string>('none') // 'none' | 'all_clients' | case contact id
+  const [pickMatterCcId, setPickMatterCcId] = useState<string>('all_clients') // 'none' | 'all_clients' | case contact id
   const [pickSelectedContact, setPickSelectedContact] = useState<ContactOut | null>(null)
   const [pickLinkGlobal, setPickLinkGlobal] = useState(false)
   const [pickLinkType, setPickLinkType] = useState('')
@@ -1073,7 +1074,7 @@ export function CaseDetail({
   }, [matterScopeId, docFolder, docSearch, filesRevision, setSelectedDocSet])
 
   function resetContactPickForm() {
-    setPickMatterCcId('none')
+    setPickMatterCcId('all_clients')
     setPickSelectedContact(null)
     setPickLinkGlobal(false)
     setPickLinkType('')
@@ -1095,7 +1096,8 @@ export function CaseDetail({
       const isPdf = srcName.endsWith('.pdf') || srcMime === 'application/pdf' || srcMime.endsWith('/pdf')
       const filename = isPdf ? `${stem}.pdf` : `${stem}.docx`
       setPrecedentPicker(null)
-      void composeOfficeFile(filename, pid, undefined, undefined, undefined, 'document')
+      resetContactPickForm()
+      setContactPickModal({ precedentId: pid, precedentName: chosen?.name ?? null, composeKind: 'document', documentFilename: filename })
       return
     }
     if (precedentPicker.kind === 'letter') {
@@ -1170,14 +1172,14 @@ export function CaseDetail({
 
       const safeContact = label.replace(/[/\\]/g, '_').slice(0, 120)
       const precedentStem = (contactPickModal.precedentName || 'Letter').replace(/[/\\]/g, '_').slice(0, 120)
-      const fn = `${precedentStem} - ${safeContact}.docx`
+      const fn = contactPickModal.documentFilename ?? `${precedentStem} - ${safeContact}.docx`
       await composeOfficeFile(
         fn,
         contactPickModal.precedentId,
         caseContactIdForMerge,
         globalContactIdForMerge,
         mergeAllClients,
-        'letter',
+        composeKind,
       )
       setContactPickModal(null)
       resetContactPickForm()
