@@ -1,8 +1,8 @@
-# Canary CMS 3.x — deployment guide
+# Canary v3 “Dawn” — deployment guide
 
-This guide covers the v3 release line. Canary Classic 1.x has its own [classic branch and deployment guide](https://github.com/canarylegal/canarycms/blob/classic/docs/DEPLOYMENT.md). Do not use Classic tags or assume an in-place Classic-to-v3 database upgrade; plan and rehearse that migration separately.
+This guide covers the Canary v3 “Dawn” release line. Canary Classic 1.x has its own [classic branch and deployment guide](https://github.com/canarylegal/canarycms/blob/classic/docs/DEPLOYMENT.md). Do not use Classic tags or assume an in-place Classic-to-v3 database upgrade; plan and rehearse that migration separately.
 
-Read the [v3 release and upgrade notes](releases/v3.0.0.md), including licence and backup requirements. A preparation branch is not a published release.
+Read the [Dawn release and upgrade notes](releases/v3.0.0.md), including licence and backup requirements. A preparation branch is not a published release.
 
 Use the documentation shipped with your selected release. `main` is the development line, not a production release.
 
