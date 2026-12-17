@@ -6,10 +6,10 @@ All notable releases of Canary CMS are documented here. Prefer a tagged release 
 
 No changes recorded yet.
 
-## [3.0.0]
+## [3.0.0] — Canary v3 “Dawn” — 2026-12-17
 
 ### Release notes
-- See [the v3 release guide](docs/releases/v3.0.0.md) for installation, upgrades, rollback and licensing. This entry is prepared ahead of publication; availability is determined by the official GitHub Release.
+- See [the Dawn release guide](docs/releases/v3.0.0.md) for installation, upgrades, rollback and licensing. Availability is determined by the official GitHub Release.
 - This release tree carries the existing Commercial Source Licence Version 2.0, unchanged. Application and licence version numbers are independent; Production Use requires a current commercial agreement.
 
 ### Changed
