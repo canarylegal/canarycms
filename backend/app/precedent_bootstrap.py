@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.admin_access import user_effective_admin
@@ -142,6 +142,7 @@ def _import_precedent_from_seed(
     payload: dict[str, Any],
     cat_key_to_id: dict[tuple[str, str, str], uuid.UUID],
     seed_dir: Path | None = None,
+    created_paths: list[Path] | None = None,
 ) -> bool:
     fname = (payload.get("bundle_file") or "").strip()
     if not fname:
@@ -189,6 +190,8 @@ def _import_precedent_from_seed(
     size_bytes = src.stat().st_size
 
     paths = precedent_file_paths(precedent_id=prec_id, file_id=file_id, original_filename=original_filename)
+    if created_paths is not None:
+        created_paths.append(paths.abs_path)
     shutil.copy2(src, paths.abs_path)
     with paths.abs_path.open("rb") as stream:
         checksum = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -274,12 +277,21 @@ def _build_category_map(db: Session, categories_payload: list[dict[str, Any]]) -
     return cat_key_to_id
 
 
-def sync_missing_global_precedents_from_seed(db: Session) -> int:
+def _lock_precedent_seed(db: Session) -> None:
+    # Serialize startup and account-bootstrap imports; references are not unique in legacy DBs.
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(763981255, 1)"))
+
+
+def sync_missing_global_precedents_from_seed(
+    db: Session, *, commit: bool = True, created_paths: list[Path] | None = None,
+) -> int:
     """Import bundled global precedents missing by reference. Returns count added."""
     raw = _load_seed_manifest(DEFAULT_SEED_DIR)
     if raw is None:
         return 0
 
+    _lock_precedent_seed(db)
     admin_id = _first_admin_id(db)
     if admin_id is None:
         log.warning("No admin user - cannot sync global precedents from seed.")
@@ -295,11 +307,15 @@ def sync_missing_global_precedents_from_seed(db: Session) -> int:
             if not ref or _precedent_reference_exists(db, ref):
                 continue
             if _import_precedent_from_seed(
-                db, admin_id=admin_id, payload=p, cat_key_to_id={}, seed_dir=DEFAULT_SEED_DIR
+                db, admin_id=admin_id, payload=p, cat_key_to_id={}, seed_dir=DEFAULT_SEED_DIR,
+                created_paths=created_paths,
             ):
                 inserted += 1
         if inserted:
-            db.commit()
+            if commit:
+                db.commit()
+            else:
+                db.flush()
             log.info("Precedent seed: added %s missing global precedent(s).", inserted)
     except Exception:
         db.rollback()
@@ -345,6 +361,7 @@ def sync_missing_precedents_from_firm_seed(db: Session, *, seed_dir: Path | None
 def apply_precedent_seed_if_empty(db: Session) -> bool:
     """Return True if seed was applied."""
 
+    _lock_precedent_seed(db)
     n = db.execute(select(Precedent.id).limit(1)).first()
     if n is not None:
         return False

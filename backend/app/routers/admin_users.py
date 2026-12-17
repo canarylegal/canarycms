@@ -14,6 +14,7 @@ from app.models import User, UserPermissionCategory, UserRole, WebAuthnCredentia
 from app.schemas import AdminUserCreate, AdminUserPublic, AdminUserSetPassword, AdminUserUpdate, AdminSendPasswordResetResponse
 from app.audit import log_event
 from app.security import bump_auth_token_version, hash_password
+from app.user_bootstrap import commit_user_with_global_precedents
 from app.password_reset_service import (
     create_password_reset_token,
     password_reset_email_configured,
@@ -119,7 +120,7 @@ def create_user(
         entity_id=str(user.id),
         meta={"email": user.email, "role": user.role.value, "is_active": user.is_active},
     )
-    db.commit()
+    commit_user_with_global_precedents(db, user)
     db.refresh(user)
     if operator.is_master_recovery:
         log.info("Master recovery created user %s", user.email)
@@ -200,7 +201,7 @@ def update_user(
         entity_id=str(user.id),
         meta=payload.model_dump(exclude_unset=True),
     )
-    db.commit()
+    commit_user_with_global_precedents(db, user)
     db.refresh(user)
     if operator.is_master_recovery:
         log.info("Master recovery updated user %s", user.email)
