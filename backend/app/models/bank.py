@@ -41,6 +41,8 @@ class FirmBankAccount(Base):
 
 class BankStatementImport(Base):
     __tablename__ = "bank_statement_import"
+    __table_args__ = (UniqueConstraint("firm_bank_account_id", "content_sha256", name="uq_statement_import_content"),)
+    content_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     firm_bank_account_id: Mapped[uuid.UUID] = mapped_column(

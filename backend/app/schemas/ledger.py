@@ -4,6 +4,8 @@ import uuid
 from datetime import date, datetime, time
 from typing import Literal
 
+from app.schemas.bank import PaymentMethod
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 class LedgerPermissionsOut(BaseModel):
@@ -63,6 +65,9 @@ class LedgerPostCreate(BaseModel):
 class LedgerPairUpdate(BaseModel):
     """Edit an unapproved or anticipated posting before approval."""
 
+    firm_bank_account_id: uuid.UUID | None = None
+    payment_method: PaymentMethod | None = None
+
     amount_pence: int | None = Field(default=None, gt=0, le=2147483647, strict=True)
     description: str | None = Field(default=None, min_length=1, max_length=500)
     reference: str | None = Field(default=None, max_length=200)
@@ -77,6 +82,8 @@ class LedgerPairUpdate(BaseModel):
             and self.description is None
             and self.reference is None
             and self.anticipated_for_date is None
+            and self.firm_bank_account_id is None
+            and self.payment_method is None
         ):
             raise ValueError("At least one field is required.")
         return self

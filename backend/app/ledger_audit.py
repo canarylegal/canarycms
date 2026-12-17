@@ -269,6 +269,10 @@ def log_ledger_edit(
         meta["description"] = payload.description
     if payload.reference is not None:
         meta["reference"] = payload.reference
+    if payload.firm_bank_account_id is not None:
+        meta["firm_bank_account_id"] = str(payload.firm_bank_account_id)
+    if payload.payment_method is not None:
+        meta["payment_method"] = payload.payment_method
     if payload.anticipated_for_date is not None:
         meta["anticipated_for_date"] = payload.anticipated_for_date.isoformat()
     log_event(

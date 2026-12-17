@@ -71,6 +71,7 @@ export type ClientAccountEomOut = {
 }
 
 export type UnpresentedLedgerLegOut = {
+  recognised_at?: string | null
   pair_id: string
   case_id: string
   case_number?: string | null

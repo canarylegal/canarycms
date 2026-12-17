@@ -20,6 +20,8 @@ import {
   type PendingLedgerAccountFilter,
   type PendingLedgerDirectionFilter,
 } from './ledgerApproval'
+import type { LedgerOut } from './types'
+import type { PaymentMethod } from './types/bank'
 import { AccountsBankingPanel } from './AccountsBankingPanel'
 
 type AccountsTab = 'queue' | 'exceptions' | 'activity' | 'reconcile' | 'banking'
@@ -210,6 +212,9 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile }: 
     reference: string
     isAnticipated: boolean
     anticipatedForDate: string
+    clientPosting: boolean
+    bankId: string
+    paymentMethod: PaymentMethod | ''
   } | null>(null)
   const [rejectLedger, setRejectLedger] = useState<{
     caseId: string
@@ -398,10 +403,18 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile }: 
     }
   }
 
-  function openEditLedger(row: ExceptionLedgerRow) {
+  async function openEditLedger(row: ExceptionLedgerRow) {
     const caseId = row.case_id ?? ''
     if (!caseId) return
-    setEditLedger({
+    setActionKey(`edit:${row.pair_id}`)
+    setErr(null)
+    try {
+      const ledger = await apiFetch<LedgerOut>(`/cases/${caseId}/ledger`, { token })
+      const clientLeg = ledger.entries.find((entry) => entry.pair_id === row.pair_id && entry.account_type === 'client')
+      setEditLedger({
+      clientPosting: Boolean(clientLeg),
+      bankId: clientLeg?.firm_bank_account_id ?? '',
+      paymentMethod: (clientLeg?.payment_method ?? '') as PaymentMethod | '',
       caseId,
       pairId: row.pair_id,
       amountPence: row.amount_pence,
@@ -409,7 +422,12 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile }: 
       reference: row.reference ?? '',
       isAnticipated: Boolean(row.is_anticipated),
       anticipatedForDate: row.anticipated_for_date ?? '',
-    })
+      })
+    } catch (e) {
+      setErr((e as ApiError).message ?? 'Could not load posting bank details')
+    } finally {
+      setActionKey(null)
+    }
   }
 
   async function approveInvoice(caseId: string, invoiceId: string) {
@@ -954,6 +972,9 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile }: 
           reference={editLedger.reference}
           isAnticipated={editLedger.isAnticipated}
           anticipatedForDate={editLedger.anticipatedForDate}
+          clientPosting={editLedger.clientPosting}
+          bankId={editLedger.bankId}
+          paymentMethod={editLedger.paymentMethod}
           open
           onClose={() => setEditLedger(null)}
           onSaved={() => {

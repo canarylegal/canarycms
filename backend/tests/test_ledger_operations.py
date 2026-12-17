@@ -248,7 +248,7 @@ def test_closed_period_blocks_post_approval_and_reversal():
     bank = create_bank_account(db, name='Closed period bank', account_kind='client', sort_code=None,
         account_number=None, is_default=False, is_active=True)
     original = post(db, user, first, firm_bank_account_id=bank.id, payment_method='bacs')
-    pending = post(db, user, first, amount=100, firm_bank_account_id=bank.id, anticipated=True, anticipated_for_date=date.today())
+    pending = post(db, user, first, amount=100, firm_bank_account_id=bank.id, payment_method='bacs', anticipated=True, anticipated_for_date=date.today())
     db.add(BankReconciliation(firm_bank_account_id=bank.id, period_end_date=utcnow().date(), status='approved',
         statement_balance_pence=10000, ledger_total_pence=10000, unpresented_total_pence=0,
         unmatched_statement_total_pence=0, difference_pence=0, prepared_by_user_id=user.id))

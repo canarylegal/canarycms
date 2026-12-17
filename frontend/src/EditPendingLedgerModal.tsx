@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from './api'
 import type { ApiError } from './api'
+import type { FirmBankAccountOut, PaymentMethod } from './types/bank'
+import { PAYMENT_METHOD_LABELS } from './types/bank'
 
 export type EditPendingLedgerModalProps = {
   caseId: string
@@ -11,6 +13,9 @@ export type EditPendingLedgerModalProps = {
   reference: string
   isAnticipated: boolean
   anticipatedForDate: string
+  clientPosting?: boolean
+  bankId?: string
+  paymentMethod?: PaymentMethod | ''
   open: boolean
   onClose: () => void
   onSaved: () => void
@@ -25,6 +30,9 @@ export function EditPendingLedgerModal({
   reference,
   isAnticipated,
   anticipatedForDate,
+  clientPosting = false,
+  bankId = '',
+  paymentMethod = '',
   open,
   onClose,
   onSaved,
@@ -33,6 +41,9 @@ export function EditPendingLedgerModal({
   const [desc, setDesc] = useState('')
   const [ref, setRef] = useState('')
   const [expectedDate, setExpectedDate] = useState('')
+  const [banks, setBanks] = useState<FirmBankAccountOut[]>([])
+  const [selectedBank, setSelectedBank] = useState('')
+  const [method, setMethod] = useState<PaymentMethod | ''>('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -42,8 +53,19 @@ export function EditPendingLedgerModal({
     setDesc(description)
     setRef(reference)
     setExpectedDate(anticipatedForDate)
+    setSelectedBank(bankId)
+    setMethod(paymentMethod)
     setErr(null)
-  }, [open, amountPence, description, reference, anticipatedForDate])
+  }, [open, amountPence, description, reference, anticipatedForDate, bankId, paymentMethod])
+
+  useEffect(() => {
+    if (!open || !clientPosting) return
+    let cancelled = false
+    void apiFetch<FirmBankAccountOut[]>('/accounts/banking/bank-accounts?kind=client', { token })
+      .then((rows) => { if (!cancelled) setBanks(rows) })
+      .catch((e: ApiError) => { if (!cancelled) setErr(e.message ?? 'Could not load bank accounts') })
+    return () => { cancelled = true }
+  }, [open, clientPosting, token])
 
   if (!open) return null
 
@@ -66,6 +88,11 @@ export function EditPendingLedgerModal({
       setBusy(false)
       return
     }
+    if (clientPosting && (selectedBank || method) && (!selectedBank || !method)) {
+      setErr('Select both a client bank account and payment method.')
+      setBusy(false)
+      return
+    }
     try {
       await apiFetch(`/cases/${caseId}/ledger/pairs/${pairId}`, {
         token,
@@ -74,6 +101,7 @@ export function EditPendingLedgerModal({
           amount_pence: penceVal,
           description: desc.trim(),
           reference: ref.trim() || null,
+          ...(clientPosting && selectedBank && method ? { firm_bank_account_id: selectedBank, payment_method: method } : {}),
           ...(isAnticipated ? { anticipated_for_date: expectedDate } : {}),
         },
       })
@@ -122,6 +150,25 @@ export function EditPendingLedgerModal({
                 disabled={busy}
               />
             </label>
+          ) : null}
+          {clientPosting ? (
+            <>
+              <label className="field">
+                <span>Client bank account</span>
+                <select value={selectedBank} onChange={(e) => setSelectedBank(e.target.value)} disabled={busy}>
+                  <option value="">Select before approval…</option>
+                  {selectedBank && !banks.some((b) => b.id === selectedBank) ? <option value={selectedBank}>Unavailable bank — select an active account</option> : null}
+                  {banks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+              </label>
+              <label className="field">
+                <span>Payment method</span>
+                <select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod | '')} disabled={busy}>
+                  <option value="">Select before approval…</option>
+                  {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</option>)}
+                </select>
+              </label>
+            </>
           ) : null}
           <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
             <button type="button" className="btn" disabled={busy} onClick={onClose}>
