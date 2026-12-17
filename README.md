@@ -1,100 +1,100 @@
-# Canary CMS
+<p align="center">
+  <img src="frontend/public/icons/icon512.png" width="160" alt="Canary's yellow and navy bird logo">
+</p>
 
-Case-management software for law firms — matters, documents, contacts, tasks, calendars, client and office accounts, quotes, and a client portal. Designed to run on infrastructure you control (self-hosted or via a hosting partner).
+<h1 align="center">Canary CMS</h1>
+<p align="center"><strong>Your matters. Your documents. Your infrastructure.</strong></p>
+<p align="center">Case-management software for law firms, designed for self-hosting or a hosting partner.</p>
+<p align="center">
+  <a href="https://canarylegalsoftware.co.uk">Website</a> ·
+  <a href="docs/DEPLOYMENT.md">Install</a> ·
+  <a href="docs/releases/v3.0.0.md">v3 release guide</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="https://github.com/canarylegal/canarycms/releases">Releases</a>
+</p>
 
-> **Warning — `main` is unstable and unsupported for production**
->
-> The default branch (`main`) is a **development** line. It may change without notice, break migrations or APIs, and is **not** licensed or supported for Production Use (see [LICENSE.txt](LICENSE.txt)).
->
-> **Only official GitHub Releases (version tags such as `v2.0.0`) are supported** for live deployments. Pin to a release tag — do not run floating `main` in production. See [Releases](https://github.com/canarylegal/canarycms/releases) and [CHANGELOG.md](CHANGELOG.md).
+## One place for the work around a matter
 
-**Classic 1.x:** historical deployment and maintenance documentation lives on the [classic branch](https://github.com/canarylegal/canarycms/tree/classic). This branch documents the current 2.x line.
+Canary brings matter records, correspondence, documents and accounts together with a client portal. Run it on infrastructure you control, with your own firm configuration and optional integrations.
 
-**Website:** [canarylegalsoftware.co.uk](https://canarylegalsoftware.co.uk)
+| Work | What Canary brings together |
+| --- | --- |
+| Matters and contacts | Client records, tasks, calendars and matter access controls |
+| Documents and correspondence | Precedents, merge fields, in-browser editing, letters, quotes and email previews |
+| Accounts | Client and office ledgers, invoices and completion statements |
+| Client collaboration | Shared documents, forms, quote responses and Canary Sign |
+| Firm customisation | Private firm packages for precedents, branding, forms and configuration |
+| Operations | Recorded builds, backup verification, upgrade and recovery procedures |
 
-## Quick start
+## What's new in v3
 
-Requires Docker and Docker Compose on a Linux host. Use a **release tag**, not `main`.
+- **Correspondence that starts ready to use:** all clients selected by default, with individual clients and None still available; bundled templates ready as soon as the first administrator is created.
+- **More reliable documents:** long quotes keep fee rows together, repeat table headings and keep the closing with the fee earner's name. Letterheads, email previews and completion-statement balance labels include the fixes verified during v3 QA.
+- **Deployment and recovery improvements:** pinned build inputs, recorded upgrades, schema-aware rollback safeguards and isolated backup-retrieval verification.
+- **Editor flexibility:** bundled ONLYOFFICE remains the default, with an option to connect an existing Document Server.
+
+See the [full changelog](CHANGELOG.md) and [v3 installation and upgrade notes](docs/releases/v3.0.0.md).
+
+## Choose a release
+
+This tree documents the v3 release line. **Use an officially published [GitHub Release](https://github.com/canarylegal/canarycms/releases) for production, with the applicable commercial agreement.** A release-preparation branch or local artifact is not a published release. Do not deploy floating `main` in production; it remains the development line.
+
+Canary is **source-available, not open source**. Evaluation and production rights are set out in the [licence shipped with this tree](LICENSE.txt). Classic 1.x documentation remains on the [classic branch](https://github.com/canarylegal/canarycms/tree/classic); migration from Classic requires a separate plan.
+
+## Install
+
+Requires a Linux host, Docker and Docker Compose. Follow the [deployment guide](docs/DEPLOYMENT.md) for DNS, HTTPS, secrets and first-admin setup.
 
 ```bash
 git clone https://github.com/canarylegal/canarycms.git
 cd canarycms
-git checkout v2.0.0   # pin to a release — see GitHub Releases / CHANGELOG.md
+git fetch --tags origin
+git checkout v3.0.0   # only once this release is officially published
 cp .env.example .env
 ```
 
-**Before** `docker compose up`, replace every `CHANGE_ME_*` value in `.env` with generated secrets
-(`openssl rand -hex …`, Fernet key, master admin TOTP — full commands in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) §3).
-Backend startup rejects leftover placeholders from `.env.example`.
+Before starting the stack, replace **every `CHANGE_ME_*` value** with generated secrets and configure the public HTTPS URLs. The [deployment guide](docs/DEPLOYMENT.md#3-install-canary-on-the-server) provides the commands. Startup rejects placeholder secrets.
 
 ```bash
-# Edit .env — secrets + public HTTPS URLs (CANARY_PUBLIC_URL, CORS, ONLYOFFICE, CalDAV)
 GIT_COMMIT=$(git rev-parse HEAD) docker compose --profile prod build
 docker compose --profile prod up -d
 ```
 
-Production stack: nginx frontend, FastAPI backend, PostgreSQL, ONLYOFFICE Document Server, optional Radicale (CalDAV), and optional ClamAV scanning. The normal Compose file does not start the scanner. See `.env.example` and `docker-compose.yml` for configuration.
+The production stack comprises an nginx frontend, FastAPI backend, PostgreSQL and ONLYOFFICE Document Server, with optional Radicale calendars and optional ClamAV upload scanning. ClamAV stays off unless configured.
 
-First-time firm administrators are created via the **master recovery** login (configured in `.env`) or by an existing admin under **Admin → Users**.
+Use the configured master recovery login to create the first firm administrator under **Admin → Users**, then sign in as that administrator for daily work. The six bundled global templates are created immediately; no extra restart is required.
+
+## Upgrade and recover
+
+Use the [reproducible deployment procedure](docs/REPRODUCIBLE_DEPLOYMENTS.md) for an existing installation. It records the source revision and image IDs, preserves deployment configuration, backs up the database and files, and checks the resulting deployment.
+
+Rebuild both the backend and frontend together. Backend startup applies migrations. Code rollback is permitted only while the database schema remains compatible; otherwise restore a matching database-and-files backup into an empty recovery environment. See the [disaster-recovery guide](docs/DISASTER_RECOVERY.md).
 
 ## Documentation
 
-Operational guides live under **[docs/](docs/)**:
+| Guide | Purpose |
+| --- | --- |
+| [Deployment](docs/DEPLOYMENT.md) | DNS, HTTPS, secrets, first administrator and go-live |
+| [v3 release guide](docs/releases/v3.0.0.md) | Release scope, upgrades, licensing and artifact verification |
+| [Reproducible deployments](docs/REPRODUCIBLE_DEPLOYMENTS.md) | Recorded upgrades and guarded rollback |
+| [Disaster recovery](docs/DISASTER_RECOVERY.md) | Restore and verify a separate recovery installation |
+| [Operations](docs/OPERATIONS.md) | Monitoring, scheduled backups and recovery checks |
+| [Document editing](docs/ONLYOFFICE_BROWSER_EDIT.md) | ONLYOFFICE browser editing |
+| [Shared ONLYOFFICE](docs/SHARED_ONLYOFFICE.md) | Connect an existing Document Server |
+| [Firm packages](docs/FIRM_PACKAGE.md) | Private precedents, branding, forms and assets |
+| [Upload scanning](docs/upload-scanning.md) | Optional ClamAV scanning and quarantine |
+| [Testing](docs/TESTING.md) · [Core workflows](docs/CORE_WORKFLOWS.md) | Automated checks and isolated browser workflows |
+| [Build reproducibility](docs/BUILD_REPRODUCIBILITY.md) · [Performance](docs/PERFORMANCE.md) | Pinned inputs and regression workloads |
+| [Troubleshooting](docs/TROUBLESHOOTING.md) | Common setup and connectivity problems |
 
-| Guide | Description |
-|-------|-------------|
-| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production setup: DNS, TLS, reverse proxy, WAF, bootstrap, mail add-ons, go-live |
-| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Docker dev: 502 errors, LAN access, firewall |
-| [docs/ONLYOFFICE_BROWSER_EDIT.md](docs/ONLYOFFICE_BROWSER_EDIT.md) | In-browser editing (ONLYOFFICE) |
-| [docs/TESTING.md](docs/TESTING.md) | Unit tests, portal smoke (`make smoke-portal`), CI |
-| [docs/FIRM_PACKAGE.md](docs/FIRM_PACKAGE.md) | Attach a private firm package (precedents, portal forms, assets) |
-| [docs/upload-scanning.md](docs/upload-scanning.md) | Optional ClamAV scanning and quarantine (off unless enabled) |
-| [`.env.proprietary.example`](.env.proprietary.example) | White-label / fork brand profile (`CANARY_BRAND_*`) |
+Mail add-ons: [Canary Thunderbird](https://github.com/canarylegal/canary-thunderbird) · [Canary Outlook](https://github.com/canarylegal/canary-outlook). Add-ons have their own release versions.
 
-Mail add-on detail: [Canary Thunderbird](https://github.com/canarylegal/canary-thunderbird), [Canary Outlook](https://github.com/canarylegal/canary-outlook).
+Additional references: [brand profiles](.env.proprietary.example), [progressive matter menus](docs/MATTER_PAGINATION.md), [document browsing](docs/DOCUMENT_PAGINATION.md).
 
-**Architecture (maintainers):** how Canary’s maintained core relates to optional product capabilities and proprietary firm packages is documented **internally** (not in this public repository). Firm-specific content and customisation belong beside Canary, not in public `canarycms`. See [docs/FIRM_PACKAGE.md](docs/FIRM_PACKAGE.md) for the public attach contract.
+## Licence and contact
 
-## Repeatable upgrades and core workflow checks
+This v3 release tree carries the **Canary CMS Commercial Source Licence Version 2.0**. The licence version is separate from the application version. Evaluation is permitted under its terms; Production Use requires a current commercial agreement. Third-party components retain their own licences and notices.
 
-For existing installations, use the [reproducible deployment procedure](docs/REPRODUCIBLE_DEPLOYMENTS.md) to build a recorded commit, preserve data, create backups and verify or roll back the app. Run `make test-core-workflows` before release; it uses a fully isolated PostgreSQL/ONLYOFFICE/browser stack ([details](docs/CORE_WORKFLOWS.md)).
+The development branch has separate terms. Always read the licence distributed with the exact revision you use; do not infer it from the version number or historical README wording.
 
-## Deploy checklist (after updating)
-
-Prefer a **release tag** over floating `main` (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
-
-When you update an existing installation, rebuild **both** the backend and frontend so API and UI stay in sync (stale frontend bundles can show old filters, missing buttons, or broken admin pages).
-
-```bash
-git fetch --tags origin
-git checkout vX.Y.Z   # or: git pull --ff-only on a reviewed commit
-GIT_COMMIT=$(git rev-parse HEAD) docker compose --profile prod build backend frontend
-docker compose --profile prod up -d
-docker compose --profile prod exec backend alembic upgrade head
-```
-
-- Run **database migrations** whenever the pull includes new files under `backend/alembic/versions/`.
-- If behaviour still looks wrong after rebuild, hard-refresh the browser (Ctrl+Shift+R) to clear cached JavaScript.
-- ONLYOFFICE and other services only need rebuilding when their images or config changed.
-
-## Licence
-
-The **`main`** branch (and other unreleased development lines that include this file) is under the **Canary CMS Development Source Licence** — see [LICENSE.txt](LICENSE.txt). That covers inspection, development, testing, and evaluation only. **Production Use is not permitted** from development branches.
-
-**Stable tagged releases** (for example `v2.0.0`) ship with their own licence file. From v2.0.0 that is the Canary CMS Commercial Source Licence Version 2.0: evaluation remains available; Production Use requires a commercial agreement. Older tags keep the licence distributed with that tag.
-
-Contact: [colin@canarylegalsoftware.co.uk](mailto:colin@canarylegalsoftware.co.uk).
-
-## Contact
-
-Questions about deployment, licensing, or professional hosting: [colin@canarylegalsoftware.co.uk](mailto:colin@canarylegalsoftware.co.uk)
-
-- [Pinned build inputs](docs/BUILD_REPRODUCIBILITY.md)
-- [Isolated disaster recovery](docs/DISASTER_RECOVERY.md)
-
-- [Monitoring, scheduled backups and recovery checks](docs/OPERATIONS.md)
-- [Isolated performance workloads and regression gates](docs/PERFORMANCE.md)
-
-Matter-menu pagination and compatibility: [Progressive matter menus](docs/MATTER_PAGINATION.md).
-
-Document browsing, grouping and regression checks: [Progressive matter documents](docs/DOCUMENT_PAGINATION.md).
+For deployment, licensing, hosting or private security reports: [colin@canarylegalsoftware.co.uk](mailto:colin@canarylegalsoftware.co.uk).

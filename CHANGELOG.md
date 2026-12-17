@@ -4,9 +4,17 @@ All notable releases of Canary CMS are documented here. Prefer a tagged release 
 
 ## [Unreleased]
 
+No changes recorded yet.
+
+## [3.0.0]
+
+### Release notes
+- See [the v3 release guide](docs/releases/v3.0.0.md) for installation, upgrades, rollback and licensing. This entry is prepared ahead of publication; availability is determined by the official GitHub Release.
+- This release tree carries the existing Commercial Source Licence Version 2.0, unchanged. Application and licence version numbers are independent; Production Use requires a current commercial agreement.
+
 ### Changed
 - Canary can connect to an existing OnlyOffice Document Server, with a configurable frontend proxy and optional deployment-specific document keys. Bundled OnlyOffice remains the default; see [shared-server configuration](docs/SHARED_ONLYOFFICE.md).
-- ``main`` carries the Canary CMS Development Source Licence (no Production Use). Stable tags such as ``v2.0.0`` keep the Commercial Source Licence Version 2.0 shipped with that release.
+- Development branches and stable release trees have separate licensing terms. Read the licence in the exact revision being deployed.
 - Matter and quote creation review includes portal and property choices, direct edit links, and one-click client linking with directory match suggestions. Empty lists distinguish no data from no matching results.
 - Canary Sign is available from the document menu, with keyboard field placement and per-signer email delivery status. New requests are confirmed under the Canary notifications icon. On the client side, signers can jump to fields on the PDF, zoom in, and save shared form answers before signing and handing them off.
 - Signers can cycle through unnamed typed styles, place the chosen mark on the document, undo drawing strokes, and reuse a signature on another field in the same request.
@@ -14,6 +22,12 @@ All notable releases of Canary CMS are documented here. Prefer a tagged release 
 - A client with one signature sees the document, that signature, and submit; the checklist and field list appear when there are several fields. Decline to sign is a button and asks for a reason. The client portal lists one button per matter and opens that matter's tasks from it. Outstanding tasks say "Click here to complete"; the date appears once a task is completed. Clients can turn sharing emails on or off from Notification settings. Signing, form, and quote emails stay on. After signing, Back returns a portal client to the matter with the task completed, and a signing-only session says the signature is recorded. The client can download the signed document; the receipt does not repeat the document preview or offer the completion certificate. Forms saved and closed are kept for the next sign-in, and show the downloadable receipt on submission. A completed Canary Sign request offers the signed document and completion certificate on the matter, quote review includes PDF zoom and a separate acceptance confirmation, and shared folders support keyboard navigation and upload.
 
 ### Fixed
+- Creating, promoting or reactivating the first active administrator initializes all six bundled global templates immediately. Existing edits are preserved; concurrent imports are serialized and failed imports roll back the account and copied files.
+- Letters, documents, quotes and emails default to All clients while preserving None and individual-client choices. Blank letters resolve merge fields even without a selected contact.
+- Long quotes keep fee rows together, repeat table headings and retain the closing with the fee earner's name. Quotes without a fee scale no longer show an empty fee-table header, and salutations are no longer duplicated.
+- Completion statements use the correct balance labels; letterhead style/media merging and Unicode email previews preserve their content.
+- Recovery browser verification selects All matters. Calendar, email and document-search defects found during release QA are corrected.
+- Email preview sanitization uses the updated DOMPurify dependency with regression coverage.
 - Retrying matter creation after an interrupted save no longer duplicates the matter or its client links.
 - A blank drawing no longer counts as a Canary Sign signature. Refreshing a signing session restores the request or its receipt.
 - Canary Sign marks no longer cover the underlying document with a white box, and completion certificates paginate instead of dropping signers.
@@ -24,6 +38,7 @@ All notable releases of Canary CMS are documented here. Prefer a tagged release 
 Current `.dev` line cut as the first **2.x** release. Prefer this tag over floating `main` when deploying.
 
 ### Licence
+- Historical correction: the `v2.0.0` tag currently contains the Development Source Licence. The original release-preparation commit introduced the commercial text described below, but that description does not match the tagged file. Existing tags are not changed; the licence in each exact revision remains authoritative.
 - Replaces the previous Internal Use Source-Available Licence with the **Canary CMS Commercial Source Licence Version 2.0** for this release and later tags that ship under it. Evaluation / inspection remains available; Production Use requires a commercial agreement. See `LICENSE.txt`. Older tags keep the licence file distributed with that tag.
 
 ### Highlights
