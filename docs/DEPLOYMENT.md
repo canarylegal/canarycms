@@ -1,6 +1,8 @@
-# Canary CMS 2.x — deployment guide
+# Canary CMS 3.x — deployment guide
 
-This guide covers the current 2.x line. Canary Classic 1.x has its own [classic branch and deployment guide](https://github.com/canarylegal/canarycms/blob/classic/docs/DEPLOYMENT.md). Do not use Classic tags or assume an in-place Classic-to-2.x database upgrade; plan and rehearse that migration separately.
+This guide covers the v3 release line. Canary Classic 1.x has its own [classic branch and deployment guide](https://github.com/canarylegal/canarycms/blob/classic/docs/DEPLOYMENT.md). Do not use Classic tags or assume an in-place Classic-to-v3 database upgrade; plan and rehearse that migration separately.
+
+Read the [v3 release and upgrade notes](releases/v3.0.0.md), including licence and backup requirements. A preparation branch is not a published release.
 
 Use the documentation shipped with your selected release. `main` is the development line, not a production release.
 
@@ -37,7 +39,7 @@ If using **Cloudflare** (orange cloud / “Proxied”): TLS and WAF live at Clou
 git clone https://github.com/canarylegal/canarycms.git /opt/canarycms
 cd /opt/canarycms
 # Prefer a release tag for production (see CHANGELOG.md / GitHub Releases)
-git checkout v2.0.0   # example: select the reviewed 2.x release approved for this install
+git checkout v3.0.0   # only after official publication and approval for this installation
 cp .env.example .env
 ```
 
@@ -118,10 +120,10 @@ Admin → Deploy (and the optional post-login prompt) only **notify** when GitHu
 
 The former GUI Compose updater code is **intentionally retained** in the repo (fail-closed stubs + implementation under `backend/app/local_compose_update.py` and `backend/app/compose_deploy_job.py`) so audits do not treat it as unmarked dead code and so any future re-enablement requires an explicit security review. It is not a supported production path.
 
-For an existing 2.x installation, use the [reproducible upgrade and rollback procedure](REPRODUCIBLE_DEPLOYMENTS.md). Select an approved release tag, prepare from a clean checkout, inspect the recorded backup and configuration plan, then apply and verify under the maintenance procedure. Do not update a live installation by pulling floating `main` or rebuilding a single service ad hoc.
+For an existing 2.x or 3.x installation, use the [reproducible upgrade and rollback procedure](REPRODUCIBLE_DEPLOYMENTS.md). Select an approved release tag, prepare from a clean checkout, inspect the recorded backup and configuration plan, then apply and verify under the maintenance procedure. Do not update a live installation by pulling floating `main` or rebuilding a single service ad hoc.
 
 Bake `GIT_COMMIT` so Admin → Deploy can compare correctly. With the default
-`CANARY_GITHUB_DEPLOY_REF=latest-release`, a host pinned to a 2.x release stays quiet until a newer
+`CANARY_GITHUB_DEPLOY_REF=latest-release`, a host pinned to a stable release stays quiet until a newer
 GitHub Release is published (it will **not** nag for every commit on `main`).
 
 ---
@@ -165,6 +167,8 @@ Set `MASTER_ADMIN_LOGIN`, `MASTER_ADMIN_PASSWORD`, and `MASTER_ADMIN_TOTP_SECRET
 2. You will see the **Recovery console** only (users and security policy — no case access).
 3. Create a firm administrator under **Users** (role `admin` or a permission category with **Admin**).
 4. Sign out and sign in as that firm admin for day-to-day use. Reserve the master login for recovery.
+
+Creating the first active administrator initializes the six bundled global templates immediately: blank letter, blank email, quote document, quote email, invoice and completion statement. No additional restart is needed. Existing template edits are preserved.
 
 **Break-glass recovery (server-side only):** edit `.env` and restart the backend to bypass or reset master 2FA:
 
