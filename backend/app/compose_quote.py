@@ -22,7 +22,7 @@ from app.docx_util import (
     validate_docx_package_bytes,
     write_quote_template_docx_bytes,
 )
-from app.docx_util.quote_table import omit_empty_property_value_clause
+from app.docx_util.quote_table import apply_quote_pagination, omit_empty_property_value_clause
 from app.fee_scale_calc import ComputedQuoteLine, quote_column_totals
 from app.fee_scale_service import fee_scale_matches_case, preview_quote_draft, preview_quote_lines
 from app.file_storage import FILES_ROOT, path_is_under_files_root
@@ -361,4 +361,5 @@ def merge_compose_quote_docx_bytes(
         docx_bytes = strip_empty_quote_table_rows(docx_bytes)
     if body.property_value_pence is None:
         docx_bytes = omit_empty_property_value_clause(docx_bytes)
+    docx_bytes = apply_quote_pagination(docx_bytes, fee_earner_name=fields.get("[FEE_EARNER]", ""))
     return docx_bytes, mime

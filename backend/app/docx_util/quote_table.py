@@ -610,6 +610,66 @@ def apply_quote_table_presentation(doc_bytes: bytes, lines: list[Any]) -> bytes:
     return out.getvalue()
 
 
+def apply_quote_pagination(doc_bytes: bytes, *, fee_earner_name: str) -> bytes:
+    """Keep fee rows and the closing block intact without keeping the entire table together.
+
+    Run after letterhead finalization, which can introduce or replace body content.
+    Word/OnlyOffice may still split a row that is taller than a whole page.
+    """
+    import io
+
+    from docx import Document
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.text.paragraph import Paragraph
+
+    doc = Document(io.BytesIO(doc_bytes))
+
+    def enable(properties: Any, tag: str) -> None:
+        element = properties.find(qn(tag))
+        if element is None:
+            element = OxmlElement(tag)
+            properties.append(element)
+        element.set(qn("w:val"), "1")
+
+    for table in doc.tables:
+        if not table.rows:
+            continue
+        headings = [cell.text.strip().casefold() for cell in table.rows[0].cells]
+        if headings not in (["description", "amount"], ["description", "amount", "vat"]):
+            continue
+        for row in table.rows:
+            enable(row._tr.get_or_add_trPr(), "w:cantSplit")
+        enable(table.rows[0]._tr.get_or_add_trPr(), "w:tblHeader")
+
+    # Include intervening blank/signature-image paragraphs in the keep chain.
+    # Stop at a table or section boundary rather than joining unrelated content.
+    name = " ".join(fee_earner_name.split())
+    block: list[Any] = []
+    for element in doc.element.body:
+        if element.tag != qn("w:p"):
+            block = []
+            continue
+        paragraph = Paragraph(element, doc)
+        text = " ".join(paragraph.text.split())
+        if re.fullmatch(r"yours (?:faithfully|sincerely)[,.]?", text, re.IGNORECASE):
+            block = [paragraph]
+        elif block:
+            block.append(paragraph)
+        if block and name and name in [" ".join(line.split()) for line in paragraph.text.splitlines()]:
+            for item in block:
+                item.paragraph_format.keep_together = True
+            for item in block[:-1]:
+                item.paragraph_format.keep_with_next = True
+            block = []
+        if element.find("w:pPr/w:sectPr", element.nsmap) is not None:
+            block = []
+
+    out = io.BytesIO()
+    doc.save(out)
+    return out.getvalue()
+
+
 def strip_empty_quote_table_rows(doc_bytes: bytes) -> bytes:
     """Remove unused quote rows and fee tables left with only their column headings."""
     import io
