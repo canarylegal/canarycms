@@ -38,6 +38,13 @@ def _post(
     description: str = "Test posting",
     reference: str | None = None,
 ) -> uuid.UUID:
+    from app.models import FirmBankAccount
+    from sqlalchemy import select
+    bank = db.scalar(select(FirmBankAccount).where(FirmBankAccount.account_kind == 'client'))
+    if bank is None and client_direction:
+        bank = FirmBankAccount(name='Ledger test client bank', account_kind='client', is_active=True)
+        db.add(bank)
+        db.flush()
     anticipated_for_date = date(2026, 6, 15) if anticipated else None
     return post_transaction(
         case_id,
@@ -48,6 +55,8 @@ def _post(
             office_direction=office_direction,
             anticipated=anticipated,
             anticipated_for_date=anticipated_for_date,
+            firm_bank_account_id=bank.id if client_direction else None,
+            payment_method="bacs" if client_direction else None,
             reference=reference,
         ),
         user,

@@ -1,9 +1,10 @@
 """CSV/OFX bank statement import and line-level matching."""
 from __future__ import annotations
 
-from app.reporting_cutoffs import ledger_effective_at
+from app.reporting_cutoffs import ledger_effective_at, external_client_movement, accounting_cutoff
 from app.accounting_periods import period_impact
 
+import hashlib
 import csv
 import io
 import re
@@ -202,6 +203,30 @@ def parse_statement_ofx(content: bytes) -> list[dict]:
     return rows
 
 
+def validate_ofx_bank(content: bytes, bank) -> list[str]:
+    """Validate available OFX identity without guessing from transaction descriptions."""
+    text = content.decode("utf-8", errors="replace")
+    def fields(tag):
+        return {v.strip() for v in re.findall(
+            rf"<(?:[\w.-]+:)?{tag}\s*>([^<\r\n]+)", text, flags=re.I) if v.strip()}
+    currencies = {value.upper() for value in fields("CURDEF")}
+    if currencies and currencies != {"GBP"}:
+        raise HTTPException(400, "Only GBP bank statements are supported")
+    accounts = fields("ACCTID")
+    if len(accounts) > 1:
+        raise HTTPException(400, "Import a statement for one bank account at a time")
+    configured = re.sub(r"[\s-]", "", bank.account_number or "")
+    if accounts and configured:
+        if {re.sub(r"[\s-]", "", value) for value in accounts} != {configured}:
+            raise HTTPException(400, "The OFX account number does not match the selected bank account")
+    warnings = []
+    if not currencies:
+        warnings.append("OFX currency is missing; check that all amounts are GBP.")
+    if not accounts or not configured:
+        warnings.append("OFX account identity could not be verified; check the selected bank account.")
+    return warnings
+
+
 def import_statement(
     db: Session,
     *,
@@ -215,8 +240,16 @@ def import_statement(
     bank = get_bank_account(db, firm_bank_account_id)
     if bank.account_kind != 'client':
         raise HTTPException(400, 'Client bank account required')
+    content_sha256 = hashlib.sha256(content).hexdigest()
+    if db.scalar(select(BankStatementImport.id).where(
+        BankStatementImport.firm_bank_account_id == bank.id,
+        BankStatementImport.content_sha256 == content_sha256,
+    ).limit(1)):
+        raise HTTPException(409, "This exact statement file has already been imported for this bank account")
     name = (filename or "").lower()
+    warnings = []
     if name.endswith(".ofx") or name.endswith(".qfx") or content.lstrip()[:1] in (b"<", b"O"):
+        warnings = validate_ofx_bank(content, bank)
         try:
             parsed = parse_statement_ofx(content)
         except HTTPException:
@@ -226,12 +259,14 @@ def import_statement(
                 raise
     else:
         parsed = parse_statement_csv(content)
+        warnings = ["CSV account identity and currency are not verified. Check the selected bank and that all amounts are GBP."]
 
     require_open_period(db, firm_bank_account_id, min(row['statement_date'] for row in parsed))
     imp = BankStatementImport(
         id=uuid.uuid4(),
         firm_bank_account_id=firm_bank_account_id,
         filename=filename,
+        content_sha256=content_sha256,
         imported_by_user_id=actor.id,
         imported_at=datetime.now(timezone.utc),
         line_count=len(parsed),
@@ -254,6 +289,7 @@ def import_statement(
     db.flush()
     log_event(db, actor_user_id=actor.id, action='bank.statement.import', entity_type='bank_statement_import',
               entity_id=str(imp.id), meta={'bank_id': str(firm_bank_account_id), 'line_count': len(parsed)})
+    imp.validation_warnings = warnings
     return imp
 
 
@@ -297,7 +333,7 @@ def unpresented_client_legs(
         .where(LedgerAccount.account_type == LedgerAccountType.client,
             LedgerEntry.is_approved.is_(True), LedgerEntry.is_anticipated.is_(False),
             LedgerEntry.firm_bank_account_id == firm_bank_account_id,
-            LedgerEntry.pair_id.not_in(matched_pairs))
+            LedgerEntry.pair_id.not_in(matched_pairs), external_client_movement())
         .order_by(LedgerEntry.posted_at.desc(), LedgerEntry.id))
     if as_of:
         q = q.where(ledger_effective_at() < _cutoff(as_of))
@@ -309,6 +345,7 @@ def unpresented_client_legs(
                 "case_id": case.id,
                 "case_number": case.case_number,
                 "posted_at": e.posted_at,
+                "recognised_at": e.recognised_at or e.posted_at,
                 "amount_pence": e.amount_pence,
                 "direction": e.direction.value,
                 "description": e.description,
@@ -320,7 +357,7 @@ def unpresented_client_legs(
 
 
 def _cutoff(period_end_date: date) -> datetime:
-    return datetime.combine(period_end_date + timedelta(days=1), time.min, tzinfo=timezone.utc)
+    return accounting_cutoff(period_end_date)
 
 
 def compute_recon_totals(db: Session, *, firm_bank_account_id: uuid.UUID,
@@ -348,7 +385,8 @@ def compute_recon_totals(db: Session, *, firm_bank_account_id: uuid.UUID,
         (valid_leg_count != 1) | (client_leg_count != 1) | BankStatementLine.ignored.is_(True)).limit(1))
     if invalid_match:
         raise HTTPException(409, 'Existing bank matches need review before reconciliation')
-    eligible = (select(LedgerEntry.pair_id.label('pair_id'), signed.label('amount'))
+    eligible = (select(LedgerEntry.pair_id.label('pair_id'), signed.label('amount'),
+                        external_client_movement().label('external'))
         .join(LedgerAccount, LedgerAccount.id == LedgerEntry.account_id)
         .where(LedgerAccount.account_type == LedgerAccountType.client,
             LedgerEntry.is_approved.is_(True), LedgerEntry.is_anticipated.is_(False),
@@ -362,7 +400,7 @@ def compute_recon_totals(db: Session, *, firm_bank_account_id: uuid.UUID,
     matched_ledger = select(eligible.c.pair_id).where(eligible.c.pair_id == statement.c.pair_id,
         eligible.c.amount == statement.c.amount).exists()
     ledger_sum = select(func.coalesce(func.sum(eligible.c.amount), 0)).scalar_subquery()
-    unpresented_sum = select(func.coalesce(func.sum(eligible.c.amount), 0)).where(~matched_statement).scalar_subquery()
+    unpresented_sum = select(func.coalesce(func.sum(eligible.c.amount), 0)).where(~matched_statement, eligible.c.external).scalar_subquery()
     unmatched_sum = select(func.coalesce(func.sum(statement.c.amount), 0)).where(~matched_ledger).scalar_subquery()
     ledger_total, unpresented, unmatched = db.execute(select(ledger_sum, unpresented_sum, unmatched_sum)).one()
     return {'ledger_total_pence': int(ledger_total), 'unpresented_total_pence': int(unpresented),

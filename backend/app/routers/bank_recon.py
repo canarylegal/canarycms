@@ -142,6 +142,7 @@ async def import_bank_statement(
         id=imp.id,
         firm_bank_account_id=imp.firm_bank_account_id,
         filename=imp.filename,
+        warnings=getattr(imp, "validation_warnings", []),
         imported_at=imp.imported_at,
         line_count=imp.line_count,
         lines=[_line_out(l) for l in from_import],

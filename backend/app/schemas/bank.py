@@ -69,6 +69,7 @@ class BankStatementLineOut(BaseModel):
 
 
 class BankStatementImportOut(BaseModel):
+    warnings: list[str] = Field(default_factory=list)
     id: uuid.UUID
     firm_bank_account_id: uuid.UUID
     filename: str | None = None
@@ -97,6 +98,7 @@ class BankStatementMatchIn(BankVersionIn):
 
 
 class UnpresentedLedgerLegOut(BaseModel):
+    recognised_at: datetime | None = None
     pair_id: uuid.UUID
     case_id: uuid.UUID
     case_number: str | None = None

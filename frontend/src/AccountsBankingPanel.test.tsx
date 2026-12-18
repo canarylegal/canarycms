@@ -31,3 +31,35 @@ it('keeps the selected bank visible when the previous bank responds late', async
   expect(screen.getByText('Bank B receipt')).toBeVisible()
   expect(screen.queryByText('Bank A receipt')).toBeNull()
 })
+
+it('shows statement identity warnings returned by the import service', async () => {
+  vi.mocked(apiFetch).mockImplementation((path) => {
+    if (path.includes('/bank-accounts?')) return Promise.resolve([{ id: 'a', name: 'Bank A', is_default: true }]) as never
+    if (path.endsWith('/xero/settings')) return Promise.resolve({ enabled: false }) as never
+    return Promise.resolve([]) as never
+  })
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true,
+    json: async () => ({ warnings: ['Check the selected bank and GBP currency.'] }),
+  }))
+  try {
+    render(<AccountsBankingPanel token="test" busy={false} active setBusy={vi.fn()} setErr={vi.fn()} />)
+    const input = await screen.findByLabelText('Import statement (CSV/OFX)')
+    await waitFor(() => expect(input).not.toBeDisabled())
+    fireEvent.change(input, { target: { files: [new File(['Date,Amount\n2026-01-01,1.00'], 'bank.csv', { type: 'text/csv' })] } })
+    await screen.findByText(/Check the selected bank and GBP currency/)
+  } finally { vi.unstubAllGlobals() }
+})
+
+it('displays the recognition date for outstanding ledger items', async () => {
+  vi.mocked(apiFetch).mockImplementation((path) => {
+    if (path.includes('/bank-accounts?')) return Promise.resolve([{ id: 'a', name: 'Bank A', is_default: true }]) as never
+    if (path.includes('/unpresented?')) return Promise.resolve([{ pair_id: 'pair', case_id: 'case',
+      posted_at: '2026-01-10T10:00:00Z', recognised_at: '2026-02-02T10:00:00Z',
+      amount_pence: 1000, direction: 'credit', description: 'Approved later', case_number: 'QA' }]) as never
+    if (path.endsWith('/xero/settings')) return Promise.resolve({ enabled: false }) as never
+    return Promise.resolve([]) as never
+  })
+  render(<AccountsBankingPanel token="test" busy={false} active setBusy={vi.fn()} setErr={vi.fn()} />)
+  await screen.findByRole('cell', { name: '2026-02-02' })
+  expect(screen.queryByRole('cell', { name: '2026-01-10' })).toBeNull()
+})

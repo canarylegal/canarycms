@@ -189,6 +189,9 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
     reference: string
     isAnticipated: boolean
     anticipatedForDate: string
+    clientPosting: boolean
+    bankId: string
+    paymentMethod: PaymentMethod | ''
   } | null>(null)
   const [rejectTarget, setRejectTarget] = useState<{
     pairId: string
@@ -435,7 +438,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
       setPostError('You cannot post actual payments for the selected account directions.')
       return
     }
-    const needsBank = Boolean(form.client_direction) && !postingAnticipated && bankAccounts.length > 0
+    const needsBank = Boolean(form.client_direction) && bankAccounts.length > 0
     if (needsBank && !bankAccountId) {
       setPostError('Select the client bank account.')
       return
@@ -560,6 +563,9 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
       reference: leg.reference ?? '',
       isAnticipated: legs.some((e) => e.is_anticipated),
       anticipatedForDate: leg.anticipated_for_date ?? '',
+      clientPosting: legs.some((e) => e.account_type === 'client'),
+      bankId: legs.find((e) => e.account_type === 'client')?.firm_bank_account_id ?? '',
+      paymentMethod: (legs.find((e) => e.account_type === 'client')?.payment_method ?? '') as PaymentMethod | '',
     })
   }
 
@@ -1523,7 +1529,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
               </label>
             ) : null}
 
-            {form.client_direction && !postingAnticipated && bankAccounts.length > 0 ? (
+            {form.client_direction && bankAccounts.length > 0 ? (
               <>
                 <label className="ledgerPostLabel">
                   <span>
@@ -1918,6 +1924,9 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
           reference={editPair.reference}
           isAnticipated={editPair.isAnticipated}
           anticipatedForDate={editPair.anticipatedForDate}
+          clientPosting={editPair.clientPosting}
+          bankId={editPair.bankId}
+          paymentMethod={editPair.paymentMethod}
           open
           onClose={() => setEditPair(null)}
           onSaved={() => void load()}

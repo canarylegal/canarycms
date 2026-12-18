@@ -27,14 +27,20 @@ test('restricted user cannot open matter, list documents, or post to its ledger'
 test('anticipated posting requires approval and balances change only after approval', async ({ playwright, baseURL }) => {
   const staff = await playwright.request.newContext({ baseURL })
   const approver = await playwright.request.newContext({ baseURL })
+  let bankId: string | undefined
   try {
     await apiLogin(staff, 'STAFF')
     await apiLogin(approver, 'APPROVER')
     const id = await caseId(staff)
     const before = await (await staff.get(`/api/cases/${id}/ledger`)).json()
     const description = `Core test receipt ${Date.now()}`
+    const bankResponse = await approver.post('/api/admin/bank-accounts', {
+      data: { name: description, account_kind: 'client' },
+    })
+    expect(bankResponse.status()).toBe(200)
+    bankId = (await bankResponse.json()).id
     const post = await staff.post(`/api/cases/${id}/ledger/post`, {
-      data: { description, amount_pence: 12345, client_direction: 'credit', anticipated: true, anticipated_for_date: new Date().toISOString().slice(0, 10) },
+      data: { description, firm_bank_account_id: bankId, payment_method: 'bacs', amount_pence: 12345, client_direction: 'credit', anticipated: true, anticipated_for_date: new Date().toISOString().slice(0, 10) },
     })
     expect(post.status()).toBe(204)
     const pending = await (await staff.get(`/api/cases/${id}/ledger`)).json()
@@ -49,10 +55,15 @@ test('anticipated posting requires approval and balances change only after appro
     expect(approved.entries.find((e: { pair_id: string }) => e.pair_id === entry.pair_id).is_approved).toBe(true)
     // A failed debit must leave the previous committed balance intact.
     expect((await approver.post(`/api/cases/${id}/ledger/post`, {
-      data: { description: 'Rejected deficit', amount_pence: approved.client.balance_pence + 1, client_direction: 'debit' },
+      data: { description: 'Rejected deficit', firm_bank_account_id: bankId, payment_method: 'bacs', amount_pence: approved.client.balance_pence + 1, client_direction: 'debit' },
     })).status()).toBe(422)
     expect((await (await staff.get(`/api/cases/${id}/ledger`)).json()).client.balance_pence).toBe(approved.client.balance_pence)
   } finally {
+    if (bankId) {
+      expect((await approver.patch(`/api/admin/bank-accounts/${bankId}`, {
+        data: { is_active: false },
+      })).status()).toBe(200)
+    }
     await staff.dispose()
     await approver.dispose()
   }
