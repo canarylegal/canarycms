@@ -6,6 +6,18 @@ All notable releases of Canary CMS are documented here. Prefer a tagged release 
 
 No changes recorded yet.
 
+## [3.0.1] — Canary v3 “Dawn” — 2026-12-18
+
+Maintenance updates with refinements to everyday accounting workflows.
+
+### Improvements
+- Clearer month-end reporting, with consistent reporting dates and separate presentation of internal matter transfers and bank movements.
+- A smoother approval workflow for anticipated client payments, with bank account and payment method details available before approval.
+- Additional statement-import checks for repeated files and OFX account/currency details, with clearer guidance where file metadata is unavailable.
+- Greater visibility of historical client balances awaiting bank allocation.
+
+See the [v3.0.1 upgrade guide](https://github.com/canarylegal/canarycms/blob/v3.0.1/docs/releases/v3.0.1.md) for deployment details.
+
 ## [3.0.0] — Canary v3 “Dawn” — 2026-12-17
 
 ### Release notes
