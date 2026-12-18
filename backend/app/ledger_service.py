@@ -393,6 +393,19 @@ def update_ledger_pair_unapproved(
             detail="anticipated_for_date applies only to anticipated postings",
         )
 
+    if payload.firm_bank_account_id is not None or payload.payment_method is not None:
+        if not client_direction:
+            raise HTTPException(422, "Bank details apply only to client postings")
+        client_leg = next(e for e in legs if e.account_id == accounts["client"].id)
+        from app.bank_accounts_service import enforce_client_post_bank_fields
+        bank_id, method = enforce_client_post_bank_fields(
+            db, firm_bank_account_id=payload.firm_bank_account_id or client_leg.firm_bank_account_id,
+            payment_method=payload.payment_method or client_leg.payment_method,
+        )
+        for e in legs:
+            e.firm_bank_account_id = bank_id
+            e.payment_method = method
+
     for e in legs:
         if payload.amount_pence is not None:
             e.amount_pence = payload.amount_pence
@@ -631,6 +644,15 @@ def approve_ledger_pair(
         {e.firm_bank_account_id for e in legs if e.account_id == accounts["client"].id},
         at=recognised_at,
     )
+    if client_direction:
+        from app.bank_accounts_service import enforce_client_post_bank_fields
+        client_leg = next(e for e in legs if e.account_id == accounts["client"].id)
+        # Require an explicit selection at approval; do not guess the bank for an old draft.
+        if not client_leg.firm_bank_account_id or not client_leg.payment_method:
+            raise HTTPException(422, "Amend this pending posting to select a client bank account and payment method before approval")
+        enforce_client_post_bank_fields(db, firm_bank_account_id=client_leg.firm_bank_account_id,
+                                       payment_method=client_leg.payment_method)
+
     if client_direction:
         current = _balance(accounts["client"].id, db, approved_only=True)
         projected = _projected_client_balance_after_debit(

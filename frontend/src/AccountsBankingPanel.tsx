@@ -18,7 +18,7 @@ function pence(p: number) {
 }
 
 function formatLegLabel(u: UnpresentedLedgerLegOut): string {
-  const date = u.posted_at.slice(0, 10)
+  const date = (u.recognised_at ?? u.posted_at).slice(0, 10)
   const matter = u.case_number || u.case_id.slice(0, 8)
   const amt = `${u.direction === 'debit' ? '-' : '+'}${pence(u.amount_pence)}`
   const desc = (u.description || '').trim() || 'Ledger entry'
@@ -142,7 +142,8 @@ export function AccountsBankingPanel({
         const body = await res.json().catch(() => ({}))
         throw { status: res.status, message: body.detail || res.statusText }
       }
-      setMsg(`Imported ${file.name}`)
+      const imported = await res.json() as { warnings?: string[] }
+      setMsg([`Imported ${file.name}`, ...(imported.warnings ?? [])].join(" — "))
       await load()
     } catch (e) {
       setErr((e as ApiError).message ?? 'Import failed')
@@ -504,7 +505,7 @@ export function AccountsBankingPanel({
             <tbody>
               {unpresented.slice(0, 40).map((u) => (
                 <tr key={u.pair_id + u.posted_at} className={matchPairId === u.pair_id ? 'active' : undefined}>
-                  <td>{u.posted_at.slice(0, 10)}</td>
+                  <td>{(u.recognised_at ?? u.posted_at).slice(0, 10)}</td>
                   <td>{u.case_number || u.case_id.slice(0, 8)}</td>
                   <td>{u.description}</td>
                   <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>

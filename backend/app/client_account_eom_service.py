@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.bank_accounts_service import get_bank_account
+from app.reporting_cutoffs import accounting_cutoff, ledger_effective_at, external_client_movement
 from app.bank_recon_service import list_bank_reconciliations, unpresented_client_legs
 from app.models import (
     BankStatementLine,
@@ -35,7 +36,7 @@ def _csv_bytes(headers: list[str], rows: list[list]) -> bytes:
     return buf.getvalue().encode("utf-8")
 
 
-def _trial_balance_rows(db: Session, firm_bank_account_id: uuid.UUID, as_of: date) -> list[list]:
+def _trial_balance_rows(db: Session, firm_bank_account_id: uuid.UUID | None, as_of: date) -> list[list]:
     q = (
         select(Case.case_number, Case.id, LedgerEntry.direction, LedgerEntry.amount_pence)
         .join(LedgerAccount, LedgerAccount.case_id == Case.id)
@@ -43,11 +44,11 @@ def _trial_balance_rows(db: Session, firm_bank_account_id: uuid.UUID, as_of: dat
         .where(
             LedgerAccount.account_type == LedgerAccountType.client,
             LedgerEntry.is_approved.is_(True),
+            LedgerEntry.is_anticipated.is_(False),
             LedgerEntry.firm_bank_account_id == firm_bank_account_id,
-            LedgerEntry.posted_at < datetime.combine(as_of, datetime.max.time()).replace(tzinfo=timezone.utc),
+            ledger_effective_at() < accounting_cutoff(as_of),
         )
     )
-    # Fallback: also include legs with null bank (legacy) when this is the default bank
     balances: dict[str, int] = {}
     for case_number, _cid, direction, amount in db.execute(q).all():
         key = case_number or str(_cid)
@@ -72,13 +73,14 @@ def _cashbook_rows(
         .where(
             LedgerAccount.account_type == LedgerAccountType.client,
             LedgerEntry.is_approved.is_(True),
+            LedgerEntry.is_anticipated.is_(False),
             LedgerEntry.firm_bank_account_id == firm_bank_account_id,
-            LedgerEntry.posted_at
+            external_client_movement(),
+            ledger_effective_at()
             >= datetime(period_end.year, period_end.month, 1, tzinfo=timezone.utc),
-            LedgerEntry.posted_at
-            < datetime.combine(period_end, datetime.max.time()).replace(tzinfo=timezone.utc),
+            ledger_effective_at() < accounting_cutoff(period_end),
         )
-        .order_by(LedgerEntry.posted_at)
+        .order_by(ledger_effective_at(), LedgerEntry.posted_at, LedgerEntry.id)
     )
     want = "credit" if receipts else "debit"
     out: list[list] = []
@@ -87,7 +89,7 @@ def _cashbook_rows(
             continue
         out.append(
             [
-                e.posted_at.date().isoformat(),
+                (e.recognised_at or e.posted_at).date().isoformat(),
                 case.case_number or "",
                 e.description,
                 e.reference or "",
@@ -98,18 +100,19 @@ def _cashbook_rows(
     return out
 
 
-def _overdrawn_rows(db: Session, firm_bank_account_id: uuid.UUID) -> list[list]:
-    tb = _trial_balance_rows(db, firm_bank_account_id, date.today())
+def _overdrawn_rows(db: Session, firm_bank_account_id: uuid.UUID, as_of: date) -> list[list]:
+    tb = _trial_balance_rows(db, firm_bank_account_id, as_of)
     return [r for r in tb if r[0] != "TOTAL" and float(r[1]) < 0]
 
 
-def _journals_rows(db: Session, period_end: date) -> list[list]:
+def _journals_rows(db: Session, firm_bank_account_id: uuid.UUID, period_end: date) -> list[list]:
     start = datetime(period_end.year, period_end.month, 1, tzinfo=timezone.utc)
-    end = datetime.combine(period_end, datetime.max.time()).replace(tzinfo=timezone.utc)
+    end = accounting_cutoff(period_end)
     q = (
         select(InterMatterJournal)
-        .where(InterMatterJournal.created_at >= start, InterMatterJournal.created_at <= end)
-        .order_by(InterMatterJournal.created_at)
+        .where(InterMatterJournal.firm_bank_account_id == firm_bank_account_id,
+               InterMatterJournal.created_at >= start, InterMatterJournal.created_at < end)
+        .order_by(InterMatterJournal.created_at, InterMatterJournal.id)
     )
     rows: list[list] = []
     for j in db.execute(q).scalars().all():
@@ -132,6 +135,8 @@ def build_eom_zip(
     period_end_date: date,
 ) -> tuple[bytes, str]:
     bank = get_bank_account(db, firm_bank_account_id)
+    unallocated = _trial_balance_rows(db, None, period_end_date)
+    has_unallocated = len(unallocated) > 1
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(
@@ -154,13 +159,13 @@ def build_eom_zip(
         )
         zf.writestr(
             "04_overdrawn_clients.csv",
-            _csv_bytes(["Matter", "Balance_GBP"], _overdrawn_rows(db, firm_bank_account_id)),
+            _csv_bytes(["Matter", "Balance_GBP"], _overdrawn_rows(db, firm_bank_account_id, period_end_date)),
         )
         zf.writestr(
             "05_inter_matter_journals.csv",
             _csv_bytes(
                 ["Date", "FromCaseId", "ToCaseId", "Description", "Amount_GBP"],
-                _journals_rows(db, period_end_date),
+                _journals_rows(db, firm_bank_account_id, period_end_date),
             ),
         )
         unp = unpresented_client_legs(db, firm_bank_account_id=firm_bank_account_id, as_of=period_end_date)
@@ -170,7 +175,7 @@ def build_eom_zip(
                 ["Date", "Matter", "Description", "Direction", "Amount_GBP", "Reference"],
                 [
                     [
-                        u["posted_at"].date().isoformat(),
+                        u["recognised_at"].date().isoformat(),
                         u.get("case_number") or "",
                         u["description"],
                         u["direction"],
@@ -239,12 +244,19 @@ def build_eom_zip(
             ),
         )
         zf.writestr(
+            "09_unallocated_client_balances.csv",
+            _csv_bytes(["Matter", "Balance_GBP"], unallocated),
+        )
+        zf.writestr(
             "README.txt",
             (
                 f"Client account EOM pack\n"
                 f"Bank: {bank.name}\n"
                 f"Period end: {period_end_date.isoformat()}\n"
                 f"Generated: {datetime.now(timezone.utc).isoformat()}\n"
+                "Dates use ledger recognition (posting date for legacy rows without recognition).\n"
+                "09_unallocated_client_balances.csv is firm-wide, not assigned to this bank.\n"
+                + ("WARNING: Client balances have no bank allocation. Review before relying on this bank pack; they are excluded from its totals.\n" if has_unallocated else "")
             ).encode("utf-8"),
         )
     safe = re_sub_safe(bank.name)
