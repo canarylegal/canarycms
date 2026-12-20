@@ -1,6 +1,8 @@
 # Bank reconciliation and recoverable matching
 
-The Banking screen retains its layout and Match/Unmatch interactions. Its writes now include the displayed record version. Old browser tabs should reload after deployment. A competing edit returns 409; refresh and review the current state before submitting another correction. A lost match/unmatch response refreshes the screen without automatically repeating the write. Switching banks clears the previous bank’s rows and selection immediately; late responses cannot replace the selected bank’s data.
+Transaction matching now sits within **Reports → Client account reconcile → Match**, following statement selection/import. Accounts-only staff retain the Statement/Match stages under Accounts → Client account without receiving report permissions. Transfers and export tools remain under Accounts → Transfers & exports. See [the three-way workflow](THREE_WAY_RECONCILIATION.md) for preparation and approval.
+
+Matching writes include the displayed record version. Exact batch confirmation also checks a preview token against all matching evidence and commits all selected exact matches together. Old browser tabs should reload after deployment. A competing edit returns 409; refresh and review before submitting another correction. A lost match/unmatch response refreshes without automatically repeating the write. Switching banks clears the previous bank's rows; late responses cannot replace the selected bank's data.
 
 ## Financial rules
 
@@ -30,3 +32,5 @@ These are authenticated APIs (application prefix `/api`), intended for authorise
 The migration widens reconciliation totals to 64-bit integers so complete datasets can exceed the former £21.47m aggregate limit, and adds line/reconciliation versions, unique matched-payment identity and a match/ignore state check. Duplicate historical matches stop migration with a review-required error; nothing is deduplicated automatically. The state check is NOT VALID for existing rows, while enforcing new writes.
 
 Run backend tests plus `scripts/test-core-workflows.sh`. The isolated stack checks large period datasets, both sides of date boundaries, permissions, rollback, conflicting matches, approval/correction races, database constraints and browser recovery after a lost response. Dev verification uses synthetic records only. Scheduled jobs remain disabled.
+
+Reports → Client account reconcile opens the unified stored-report list (including drafts). Choose New reconciliation, Continue draft or View report. Bank/date selection appears only in Statement. Original bank and firm-wide reports remain accessible in this list in their original formats. See [the three-way workflow](THREE_WAY_RECONCILIATION.md#working-with-the-reconciliation-screen).

@@ -88,4 +88,9 @@ class LedgerEntry(Base):
     firm_bank_account_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("firm_bank_account.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    # Evidence captured by the posting service, never entered as a second cashbook.
+    accounting_classification: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    bank_evidence_account_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("firm_bank_account.id"), nullable=True)
+    bank_evidence_amount_pence: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    bank_evidence_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     payment_method: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)

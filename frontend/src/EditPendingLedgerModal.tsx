@@ -13,6 +13,7 @@ export type EditPendingLedgerModalProps = {
   reference: string
   isAnticipated: boolean
   anticipatedForDate: string
+  accountingClassification?: string | null
   clientPosting?: boolean
   bankId?: string
   paymentMethod?: PaymentMethod | ''
@@ -30,6 +31,7 @@ export function EditPendingLedgerModal({
   reference,
   isAnticipated,
   anticipatedForDate,
+  accountingClassification = null,
   clientPosting = false,
   bankId = '',
   paymentMethod = '',
@@ -43,6 +45,7 @@ export function EditPendingLedgerModal({
   const [expectedDate, setExpectedDate] = useState('')
   const [banks, setBanks] = useState<FirmBankAccountOut[]>([])
   const [selectedBank, setSelectedBank] = useState('')
+  const [classification, setClassification] = useState('')
   const [method, setMethod] = useState<PaymentMethod | ''>('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -55,8 +58,9 @@ export function EditPendingLedgerModal({
     setExpectedDate(anticipatedForDate)
     setSelectedBank(bankId)
     setMethod(paymentMethod)
+    setClassification(accountingClassification || '')
     setErr(null)
-  }, [open, amountPence, description, reference, anticipatedForDate, bankId, paymentMethod])
+  }, [open, amountPence, description, reference, anticipatedForDate, bankId, paymentMethod, accountingClassification])
 
   useEffect(() => {
     if (!open || !clientPosting) return
@@ -101,6 +105,7 @@ export function EditPendingLedgerModal({
           amount_pence: penceVal,
           description: desc.trim(),
           reference: ref.trim() || null,
+          ...(clientPosting && classification ? { accounting_classification: classification } : {}),
           ...(clientPosting && selectedBank && method ? { firm_bank_account_id: selectedBank, payment_method: method } : {}),
           ...(isAnticipated ? { anticipated_for_date: expectedDate } : {}),
         },
@@ -126,6 +131,7 @@ export function EditPendingLedgerModal({
           </button>
         </div>
         <div className="stack" style={{ marginTop: 12, gap: 12 }}>
+          {clientPosting && <label className="field"><span>Accounting classification</span><select disabled={busy} value={classification} onChange={e => setClassification(e.target.value)}><option value="">Unclassified — requires review</option><option value="external">External receipt or payment</option><option value="opening">Migrated opening client balance</option></select></label>}
           {err ? <div className="error">{err}</div> : null}
           <label className="field">
             <span>Amount (£)</span>

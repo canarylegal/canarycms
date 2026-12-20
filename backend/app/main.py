@@ -28,6 +28,7 @@ from app.routers import (
     admin_email_integration,
     admin_firm_settings,
     bank_recon,
+    three_way,
     admin_finance,
     admin_merge_codes,
     admin_matter_contact_types,
@@ -368,6 +369,7 @@ app.include_router(admin_finance.router)
 app.include_router(admin_billing.router)
 app.include_router(admin_bank_accounts.router)
 app.include_router(bank_recon.router)
+app.include_router(three_way.router)
 app.include_router(admin_email_integration.router)
 app.include_router(commercial_package.router)
 app.include_router(commercial_connection.router)

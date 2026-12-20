@@ -1352,6 +1352,16 @@ html.dark .topbar--content .btn:not(.primary):not(.danger) {
   overflow: hidden;
 }
 
+/* Reconciliation is a long form; other reports own their table scroll areas. */
+.reportsPageBody--reconciliation {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.reportsPageBody--reconciliation > * {
+  flex-shrink: 0;
+}
+
 .mainMenuShell--mainMenu .reportsPageTitle {
   margin: 0 0 10px;
   font-size: 20px;
@@ -7147,3 +7157,125 @@ html.dark .portalShell {
 }
 .firmSupportMenu p { margin: 0; font-size: 0.875rem; }
 .firmSupportMenu .appSidebarSupportMenuItem { margin: 0; text-align: left; }
+
+/* Three-way reconciliation: keep controls inside narrow report panels. */
+.threeWay, .threeWay > *, .threeWay fieldset { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.threeWay fieldset { min-inline-size: 0; margin: 0; padding: 12px; }
+.threeWay label { display: flex; flex-direction: column; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.threeWay input, .threeWay select, .threeWay textarea { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
+.threeWay .btn { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+.threeWayActions { flex-wrap: wrap; }
+.threeWayOpening, .threeWayReview { border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.threeWaySchedule { overflow-x: auto; max-width: 100%; min-width: 0; }
+.threeWaySchedule table { min-width: 460px; }
+.threeWaySchedule input { min-width: 200px; }
+.threeWayBalances { table-layout: fixed; }
+.threeWayBalances th { width: 65%; position: static; overflow-wrap: anywhere; }
+.threeWayBalances td { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.threeWay [role=alert] { scroll-margin-block: 160px; }
+.threeWayPrint { position: fixed; inset: 5vh 5vw; width: 90vw; height: 90vh; max-width: none; z-index: 30; box-sizing: border-box; background: var(--panel); border: 1px solid var(--border); }
+.threeWayPrint iframe { width: 100%; height: calc(100% - 55px); border: 0; margin-top: 10px; background: white; }
+@media (max-width: 600px) {
+  .threeWay fieldset { padding: 8px; }
+  .threeWayOpening { padding: 8px; }
+  .threeWayActions { flex-direction: column; align-items: stretch; }
+  .threeWayBalances th, .threeWayBalances td { padding: 6px 4px; }
+}
+
+/* Reconciliation is one workflow, with a bounded matching table and responsive filters. */
+.threeWay [hidden] { display: none !important; }
+.matchingFilters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px; }
+.matchingDetail { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+.matchingReview { border: 1px solid var(--border, #d9dfe8); padding: 14px; border-radius: 8px; }
+.reconciliationMatching .threeWaySchedule { max-height: 540px; overflow-y: auto; overscroll-behavior-y: contain; }
+.reconciliationMatching .threeWaySchedule table { min-width: 850px; }
+.threeWayEvidence input[type="checkbox"] { width: auto; align-self: flex-start; }
+
+.reconciliationRegisterFilters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+
+.reconciliationRegister { gap: 14px; }
+.reconciliationRegister > h2, .reconciliationRegister > p { margin: 0; }
+.reconciliationRegister .reconciliationReportAction { width: 8rem; white-space: nowrap; }
+
+.threeWay .statementFileChoice { display:flex; flex-direction:row; align-items:center; gap:10px; }
+.threeWay .statementFileChoice input[type="checkbox"] { flex:0 0 auto; width:18px; height:18px; align-self:center; margin:0; }
+.statementFileChoice span { min-width:0; overflow-wrap:anywhere; }
+.statementAccount { border:1px solid var(--border, #d9dfe8); border-radius:8px; padding:14px; gap:10px; }
+.statementAccount > h3, .statementAccount > p { margin:0; }
+.statementUploadRow, .statementFileRow { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:10px 0; }
+.statementUploadRow > label { flex:1 1 220px; }
+.statementUploadRow > strong { flex:1 1 180px; overflow-wrap:anywhere; }
+.reconciliationBankChoices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:10px; }
+.matchingRow--matched { background:color-mix(in srgb, #187448 7%, transparent); }
+.matchingRow--exact { background:color-mix(in srgb, #bd8000 8%, transparent); }
+.matchingBadge { display:inline-block; padding:4px 8px; border-radius:5px; border:1px solid currentColor; }
+.matchingBadge--matched { color:#17613f; background:#e8f5ec; }
+.matchingBadge--exact { color:#795300; background:#fff3cf; }
+
+.threeWayWorkflowHeader h2 { margin:0; }
+.threeWayWorkflowHeader + p { margin:0; }
+.matchingAdvanced { grid-column:1 / -1; }
+.matchingAdvanced summary { cursor:pointer; padding:4px 0; }
+.matchingAdvanced[open] > .matchingFilters { margin-top:12px; }
+.matchingCount { margin:0; }
+
+.matchingClearFilters { align-self:end; justify-self:start; }
+.reconciliationMatching > fieldset.matchingFilters { display:flex; flex-wrap:wrap; align-items:flex-end; }
+.reconciliationMatching > fieldset.matchingFilters > label { flex:1 1 200px; }
+.reconciliationMatching > fieldset.matchingFilters > .matchingAdvanced { flex:1 0 100%; }
+.matchingProgress { display:grid; gap:12px; }
+.matchingProgressHeading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:8px; }
+.matchingProgressHeading h3, .matchingProgress h4, .matchingProgress p { margin:0; }
+.matchingProgressCards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:16px; }
+.matchingProgressCard { display:grid; gap:10px; padding:16px; border:1px solid var(--border); border-radius:10px; background:var(--panel); }
+.matchingProgressCard > strong { font-size:1.25rem; font-variant-numeric:tabular-nums; }
+.matchingProgressCard progress { appearance:none; width:100%; height:14px; overflow:hidden; border:0; border-radius:7px; background:#f9dca1; }
+.matchingProgressCard progress::-webkit-progress-bar { background:#f9dca1; }
+.matchingProgressCard progress::-webkit-progress-value { background:#187448; }
+.matchingProgressCard progress::-moz-progress-bar { background:#187448; }
+.matchingProgressLegend { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; }
+.matchingProgressLegend span::before { content:''; display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; }
+.matchingProgressMatched::before { background:#187448; }
+.matchingProgressUnmatched::before { background:#bd8000; }
+.threeWayBack { display:flex; }
+.threeWayContext { margin:0; overflow-wrap:anywhere; }
+.threeWayReviewSections { gap:24px; }
+.threeWayBalanceSection { padding:20px; border:1px solid var(--border); border-radius:10px; }
+.threeWayBalanceSection > h3 { margin:0; }
+.threeWayBalanceSection > p { margin:8px 0 16px; }
+.threeWayBalanceSection .threeWayOpening { border:0; padding:0; }
+.threeWayClosing { border-top:4px solid var(--accent,#d6ad00); }
+.threeWayFinalisation { display:grid; gap:14px; padding:20px; border:1px solid var(--border); border-left:5px solid #bd8000; border-radius:10px; }
+.threeWayFinalisation h3, .threeWayFinalisation p, .threeWayFinalisation ul { margin:0; }
+.threeWayFinalisation li + li { margin-top:8px; }
+.threeWayFinalisation > .btn { justify-self:start; }
+.threeWayFinalisation--ready { border-left-color:#187448; }
+.threeWayDocuments { margin-top:20px; }
+.threeWayDocuments summary { cursor:pointer; }
+@media(max-width:600px) { .threeWayBalanceSection, .threeWayFinalisation { padding:12px; } }
+
+/* Keep upload actions level with the labelled controls. */
+.statementUploadRow { align-items:flex-end; }
+.statementUploadRow > strong { align-self:flex-end; padding-bottom:12px; }
+.statementUploadRow > .btn { margin-bottom:0; }
+
+.matchingDialog { width:min(1100px,calc(100vw - 32px)); max-width:calc(100vw - 32px); max-height:calc(100dvh - 32px); overflow:auto; margin:auto; padding:20px; box-sizing:border-box; border:1px solid var(--border); border-radius:12px; background:var(--panel,#fff); color:var(--text); }
+.matchingDialog::backdrop { background:rgb(0 0 0 / 35%); }
+.matchingDialogHeader { justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+.matchingDialogHeader h2 { margin:0; }
+.matchingDialog .matchingCandidates { max-height:300px; margin:12px 0; }
+.matchingDialog .matchingCandidates input[type=radio] { min-width:18px; width:18px; height:18px; }
+.matchingDialog details { margin-top:16px; }
+.matchingDialog summary { cursor:pointer; }
+.matchingDialog label { display:flex; flex-direction:column; gap:5px; }
+@media(max-width:600px) { .matchingDialog { padding:12px; } }
+
+/* Distinguish starting evidence, completed checks and unavailable finalisation. */
+.threeWayOpeningSection { border-top:4px solid #3e71a8; }
+.threeWayFinalisation > .btn.primary:disabled, .reconciliationMatching .matchingConfirmAll:disabled { background:#e2e5e9 !important; border-color:#c5cbd3 !important; color:#596270 !important; cursor:not-allowed; box-shadow:none; opacity:1; }
+.threeWayResolved { margin-bottom:18px; padding:20px; border:1px solid var(--border); border-left:5px solid #187448; border-radius:10px; }
+.threeWayResolved h3 { margin:0 0 12px; }
+.threeWayResolved ul { list-style:none; padding:0; margin:0; }
+.threeWayResolved li + li { margin-top:8px; }
+.threeWayResolved li span { color:#187448; font-weight:700; margin-right:6px; }
+@media(max-width:600px) { .threeWayResolved { padding:12px; } }

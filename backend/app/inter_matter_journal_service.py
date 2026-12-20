@@ -60,6 +60,7 @@ def create_inter_matter_journal(
         user,
         db,
         effective_at=effective_at,
+        accounting_classification="internal",
     )
     to_result = post_transaction(
         payload.to_case_id,
@@ -75,6 +76,7 @@ def create_inter_matter_journal(
         user,
         db,
         effective_at=effective_at,
+        accounting_classification="internal",
     )
     row = InterMatterJournal(
         id=uuid.uuid4(),

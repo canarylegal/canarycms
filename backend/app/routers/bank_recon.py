@@ -6,7 +6,7 @@ from app.download_headers import attachment_content_disposition_headers
 import uuid
 from datetime import date
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, UploadFile, Query
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
@@ -72,6 +72,7 @@ def _bank_out(row) -> FirmBankAccountOut:
 
 def _line_out(row) -> BankStatementLineOut:
     return BankStatementLineOut(
+        duplicate_of_id=row.duplicate_of_id,
         version=row.version,
         id=row.id,
         import_id=row.import_id,
@@ -108,12 +109,13 @@ def _recon_out(row) -> BankReconciliationOut:
 @router.get("/bank-accounts", response_model=list[FirmBankAccountOut])
 def staff_list_bank_accounts(
     kind: str | None = "client",
+    active_only: bool = True,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[FirmBankAccountOut]:
     # Available to any authenticated staff for ledger posting; full recon UI still gated.
     _ = user
-    return [_bank_out(r) for r in list_bank_accounts(db, kind=kind, active_only=True)]
+    return [_bank_out(r) for r in list_bank_accounts(db, kind=kind, active_only=active_only)]
 
 
 @router.post("/statements/import", response_model=BankStatementImportOut)
@@ -153,6 +155,7 @@ async def import_bank_statement(
 def list_lines(
     firm_bank_account_id: uuid.UUID,
     unmatched_only: bool = False,
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[BankStatementLineOut]:
@@ -160,7 +163,7 @@ def list_lines(
     return [
         _line_out(l)
         for l in recon.list_statement_lines(
-            db, firm_bank_account_id=firm_bank_account_id, unmatched_only=unmatched_only
+            db, firm_bank_account_id=firm_bank_account_id, unmatched_only=unmatched_only, offset=offset
         )
     ]
 
@@ -499,3 +502,20 @@ def journals_reverse(journal_id: uuid.UUID, payload: LedgerReversalCreate,
     result = reverse_inter_matter_journal(db, journal_id=journal_id, payload=payload, user=user)
     db.commit()
     return result
+
+
+@router.get('/statements/lines/{line_id}/suggestions')
+def suggestions(line_id: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.bank_matching_service import suggested_matches
+    return suggested_matches(db, line_id=line_id, actor=user)
+
+
+from app.schemas.bank import BankDuplicateIn
+
+@router.post('/statements/lines/{line_id}/duplicate', response_model=BankStatementLineOut)
+def confirm_duplicate(line_id: uuid.UUID, payload: BankDuplicateIn,
+                      user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.bank_matching_service import confirm_duplicate_line
+    row = confirm_duplicate_line(db, line_id=line_id, actor=user, **payload.model_dump())
+    db.commit()
+    return _line_out(row)

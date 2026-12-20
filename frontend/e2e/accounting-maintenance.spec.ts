@@ -1,3 +1,4 @@
+import {selectReconciliationBank} from './reconciliation-helpers'
 import { expect, test } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
@@ -62,16 +63,21 @@ test(`pending bank details, journal exclusion and import safeguards work from ${
     expect(outstanding[0].recognised_at).toBeTruthy()
     expect(outstanding.some((r: { pair_id: string }) => [journal.from_pair_id, journal.to_pair_id].includes(r.pair_id))).toBe(false)
 
-    await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Accounts', exact: true }).click()
-    await page.getByRole('button', { name: 'Banking', exact: true }).click()
-    await page.getByRole('combobox', { name: 'Client bank', exact: true }).selectOption(bank.id)
+    await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Reports',exact:true}).click()
+    await page.locator('.reportsReportSelect .singleSelectDropdownTrigger').click()
+    await page.getByRole('option',{name:'Client account reconcile',exact:true}).click()
+  await page.getByRole('button',{name:'New reconciliation',exact:true}).click()
+    const reconciliation=page.getByRole('region',{name:'Three-way reconciliation'})
+    await selectReconciliationBank(page,bank)
     const csv = Buffer.from(`Date,Description,Amount\n${today},${description},123.45\n`)
-    const imported = page.waitForResponse(r => r.url().endsWith('/statements/import') && r.request().method() === 'POST')
-    await page.getByLabel('Import statement (CSV/OFX)').setInputFiles({ name: 'maintenance.csv', mimeType: 'text/csv', buffer: csv })
-    const response = await imported
-    expect(response.status()).toBe(200)
-    await expect(page.getByText(/CSV account identity and currency are not verified/)).toBeVisible()
-    const line = (await response.json()).lines[0]
+    const imported=page.waitForResponse(r=>r.url().endsWith('/three-way/statement-evidence')&&r.request().method()==='POST')
+    await reconciliation.getByLabel('Statement files',{exact:true}).setInputFiles({name:'maintenance.csv',mimeType:'text/csv',buffer:csv})
+    await reconciliation.getByRole('button',{name:'Upload statements',exact:true}).click()
+    const response=await imported;expect(response.status()).toBe(200)
+    await expect(reconciliation.getByText(/CSV account identity and currency are not verified/).filter({visible:true})).toBeVisible()
+    const evidence=(await response.json()).evidence
+    const lines=await (await page.request.get(`/api/accounts/banking/statements/lines?firm_bank_account_id=${bank.id}&import_id=${evidence.import_id}`)).json()
+    const line=lines[0]
     expect((await page.request.post('/api/accounts/banking/statements/import', { multipart: {
       firm_bank_account_id: bank.id, file: { name: 'renamed.csv', mimeType: 'text/csv', buffer: csv },
     } })).status()).toBe(409)

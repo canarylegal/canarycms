@@ -1,3 +1,4 @@
+import type { ReportsWorkspace } from './reports/ThreeWayReconciliation'
 import {
   useCallback,
   useEffect,
@@ -223,6 +224,12 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
   cashierMainMenuExplicitRef.current = cashierMainMenuExplicit
 
   const token = auth.token ?? undefined
+  const reportsWorkspace = useMemo<ReportsWorkspace>(() => ({current:{}}), [token])
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => { if (reportsWorkspace.current.dirty) { event.preventDefault(); event.returnValue = '' } }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [reportsWorkspace])
   const [taskMenuSearch, setTaskMenuSearch] = useState('')
   const [taskMenuFilterMatterType, setTaskMenuFilterMatterType] = useState('')
   const [mainMenuFilterMatterTypes, setMainMenuFilterMatterTypes] = useState<string[]>([])
@@ -334,12 +341,12 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
   const confirmLogout = useCallback(async () => {
     const ok = await askConfirm({
       title: 'Sign out',
-      message: 'Are you sure you want to sign out of Canary?',
+      message: reportsWorkspace.current.dirty ? 'You have unsaved reconciliation changes. Signing out will discard them. Continue?' : 'Are you sure you want to sign out of Canary?',
       confirmLabel: 'Sign out',
       cancelLabel: 'Cancel',
     })
     if (ok) auth.logout()
-  }, [askConfirm, auth.logout])
+  }, [askConfirm, auth.logout, reportsWorkspace])
 
   const { prefs: uiPrefs, setPreference: setUiPreference, setPreferenceDebounced: setUiPreferenceDebounced } =
     useUserUiPreferences(auth.me, auth.token)
@@ -822,6 +829,7 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
           token={token}
           me={auth.me}
           onOpenCase={openCaseView}
+          reconciliationWorkspace={reportsWorkspace}
           onOpenReportsReconcile={() => {
             setReportsInitialTab('client_account_reconcile')
             setView('reports')
@@ -835,6 +843,7 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
       return (
         <Suspense fallback={<LazyFallback />}>
           <ReportsPage
+          workspace={reportsWorkspace}
           token={token}
           me={auth.me}
           initialTab={reportsInitialTab ?? undefined}

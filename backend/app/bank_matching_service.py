@@ -25,7 +25,7 @@ def _locked_line(db: Session, line_id: uuid.UUID, actor: User) -> BankStatementL
 
 
 def _state(line: BankStatementLine) -> dict:
-    return {'matched_pair_id': str(line.matched_pair_id) if line.matched_pair_id else None,
+    return {'duplicate_of_id': str(line.duplicate_of_id) if line.duplicate_of_id else None, 'matched_pair_id': str(line.matched_pair_id) if line.matched_pair_id else None,
             'ignored': line.ignored, 'version': line.version,
             'matched_at': line.matched_at.isoformat() if line.matched_at else None,
             'matched_by_user_id': str(line.matched_by_user_id) if line.matched_by_user_id else None}
@@ -53,6 +53,8 @@ def _eligible_pair(db: Session, line: BankStatementLine, pair_id: uuid.UUID, act
     if len(legs) != 1:
         raise HTTPException(400, 'Match requires exactly one client bank posting')
     leg = legs[0]
+    if leg.accounting_classification in ('opening', 'internal', 'correction'):
+        raise HTTPException(409, 'This posting is not an external bank transaction')
     signed = leg.amount_pence if leg.direction == LedgerDirection.credit else -leg.amount_pence
     if (not leg.is_approved or leg.is_anticipated or leg.amount_pence <= 0
             or leg.firm_bank_account_id != line.firm_bank_account_id or signed != line.amount_pence):
@@ -73,6 +75,7 @@ def _change(db: Session, line: BankStatementLine, actor: User, *, pair_id: uuid.
         _authorise_pair(db, line.matched_pair_id, actor)
     if pair_id:
         _eligible_pair(db, line, pair_id, actor)
+    line.duplicate_of_id = None
     line.matched_pair_id = pair_id
     line.ignored = ignored
     line.matched_at = datetime.now(timezone.utc) if pair_id else None
@@ -141,3 +144,82 @@ def restore_line(db: Session, *, line_id: uuid.UUID, event_id: uuid.UUID, expect
     pair_id = uuid.UUID(before['matched_pair_id']) if before['matched_pair_id'] else None
     return _change(db, line, actor, pair_id=pair_id, ignored=before['ignored'], action='restore',
                    reason=f'{reason.strip()} (undo {event_id})')
+
+
+def suggested_matches(db, *, line_id, actor):
+    """Read-only rankings; confirmation always goes through match_line's locked checks."""
+    from app.bank_recon_service import unpresented_client_legs
+    from app.deps import require_case_access
+    import re
+    line = db.get(BankStatementLine, line_id)
+    require_banking(actor, db)
+    if line is None:
+        raise HTTPException(404, 'Statement line not found')
+    if line.ignored or line.matched_pair_id:
+        return {'ambiguous': False, 'candidates': []}
+    normalize = lambda text: re.sub(r'[^a-z0-9]', '', (text or '').lower())
+    matches = []
+    for leg in unpresented_client_legs(db, firm_bank_account_id=line.firm_bank_account_id):
+        amount = leg['amount_pence'] if leg['direction'] == 'credit' else -leg['amount_pence']
+        if amount != line.amount_pence:
+            continue
+        entry = db.scalar(select(LedgerEntry).join(LedgerAccount).where(LedgerEntry.pair_id == leg['pair_id'], LedgerAccount.account_type == 'client'))
+        if entry.accounting_classification in ('opening', 'internal', 'correction'):
+            continue
+        try:
+            require_case_access(leg['case_id'], actor, db)
+            from app.ledger_integrity import require_external_receipt
+            require_external_receipt(db, leg['pair_id'])
+        except HTTPException as exc:
+            if exc.status_code in (403, 404, 409):
+                continue
+            raise
+        days = abs(((leg.get('recognised_at') or leg['posted_at']).date() - line.statement_date).days)
+        reasons = ['Same amount and direction']
+        score = 50
+        if days <= 7:
+            score += 14 - days
+            reasons.append(f'Dates {days} day(s) apart')
+        reference = normalize(leg['reference'])
+        description = normalize(leg['description'])
+        bank_text = normalize((line.reference or '') + ' ' + line.description)
+        if reference and len(reference) >= 3 and reference in bank_text:
+            score += 30; reasons.append('Payment reference agrees')
+        if description and len(description) >= 5 and description in bank_text:
+            score += 15; reasons.append('Description agrees')
+        matter = normalize(leg['case_number'])
+        if matter and len(matter) >= 3 and matter in bank_text:
+            score += 25; reasons.append('Matter reference agrees')
+        matches.append({**leg, 'score': score, 'reasons': reasons})
+    matches.sort(key=lambda row: (-row['score'], str(row['pair_id'])))
+    return {'ambiguous': len(matches) > 1, 'candidates': matches[:20], 'candidate_count': len(matches)}
+
+
+def duplicate_equivalent(line, original):
+    return (line.id != original.id and line.firm_bank_account_id == original.firm_bank_account_id
+        and not original.ignored and not original.duplicate_of_id
+        and (line.statement_date, line.amount_pence, line.description, line.reference or '') ==
+            (original.statement_date, original.amount_pence, original.description, original.reference or ''))
+
+
+def confirm_duplicate_line(db, *, line_id, original_line_id, expected_version, reason, actor):
+    line = _locked_line(db, line_id, actor)
+    _version(line, expected_version)
+    original = db.get(BankStatementLine, original_line_id)
+    if not reason.strip() or len(reason) > 1000:
+        raise HTTPException(422, 'Document the evidence that this is a duplicate import')
+    if original is None or not duplicate_equivalent(line, original) or not original.matched_pair_id:
+        raise HTTPException(409, 'Select an identical, matched original on the same bank; amounts alone do not establish duplication')
+    _authorise_pair(db, original.matched_pair_id, actor)
+    if line.matched_pair_id:
+        raise HTTPException(409, 'Unmatch the duplicate through the correction workflow first')
+    require_open_period(db, line.firm_bank_account_id, line.statement_date)
+    before = _state(line)
+    line.ignored = True
+    line.duplicate_of_id = original.id
+    line.version += 1
+    db.flush()
+    log_event(db, actor_user_id=actor.id, action='bank.statement.confirm_duplicate',
+        entity_type='bank_statement_line', entity_id=str(line.id),
+        meta={'before':before, 'after':_state(line), 'reason':reason.strip()})
+    return line

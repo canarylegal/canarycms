@@ -8,6 +8,12 @@ export function formatMoneyPence(p: number): string {
   return `${neg ? '-' : ''}£${s}`
 }
 
+/** Date inputs use the user's local calendar day, not UTC conversion. */
+export function localToday(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export function defaultPeriodEndDate(): string {
   const d = new Date()
   d.setDate(0)
@@ -89,3 +95,5 @@ export function dateRangeSummary(from: string, to: string, emptyLabel = 'All dat
   const b = to.trim() || '…'
   return `${a} → ${b}`
 }
+
+export const reconciliationReportKind = (row: {format: string; source: 'bank' | 'firm'}) => row.format === 'three_way_v1' ? 'Three-way' : row.source === 'firm' ? 'Original firm-wide report' : 'Original bank report'

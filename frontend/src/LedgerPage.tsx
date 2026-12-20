@@ -158,6 +158,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
   const [anticipatedForDate, setAnticipatedForDate] = useState('')
   const [bankAccounts, setBankAccounts] = useState<FirmBankAccountOut[]>([])
   const [bankAccountId, setBankAccountId] = useState('')
+  const [accountingClassification, setAccountingClassification] = useState<'external' | 'opening'>('external')
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>('')
   const [ledgerPerm, setLedgerPerm] = useState<LedgerPermissionsOut | null>(null)
   const [invoicesData, setInvoicesData] = useState<CaseInvoicesOut | null>(null)
@@ -189,6 +190,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
     reference: string
     isAnticipated: boolean
     anticipatedForDate: string
+    accountingClassification: string | null
     clientPosting: boolean
     bankId: string
     paymentMethod: PaymentMethod | ''
@@ -460,6 +462,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
       anticipated_for_date: postingAnticipated ? anticipatedForDate : null,
       firm_bank_account_id: needsBank ? bankAccountId : null,
       payment_method: needsBank ? (paymentMethod as PaymentMethod) : null,
+      accounting_classification: form.client_direction ? accountingClassification : null,
     }
     const requestPayload = JSON.stringify({ caseId, ...payload })
     if (postingRequest.current?.payload !== requestPayload) {
@@ -563,6 +566,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
       reference: leg.reference ?? '',
       isAnticipated: legs.some((e) => e.is_anticipated),
       anticipatedForDate: leg.anticipated_for_date ?? '',
+      accountingClassification: legs.find((e) => e.account_type === 'client')?.accounting_classification ?? null,
       clientPosting: legs.some((e) => e.account_type === 'client'),
       bankId: legs.find((e) => e.account_type === 'client')?.firm_bank_account_id ?? '',
       paymentMethod: (legs.find((e) => e.account_type === 'client')?.payment_method ?? '') as PaymentMethod | '',
@@ -1529,6 +1533,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
               </label>
             ) : null}
 
+            {form.client_direction && <label className="field"><span>Accounting classification</span><select value={accountingClassification} onChange={e => setAccountingClassification(e.target.value as 'external' | 'opening')}><option value="external">External receipt or payment (including client-to-office)</option><option value="opening">Migrated opening client balance</option></select><small>Use Banking's inter-matter journal for internal allocations. Opening balances require separate verification in Reports.</small></label>}
             {form.client_direction && bankAccounts.length > 0 ? (
               <>
                 <label className="ledgerPostLabel">
@@ -1924,6 +1929,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
           reference={editPair.reference}
           isAnticipated={editPair.isAnticipated}
           anticipatedForDate={editPair.anticipatedForDate}
+          accountingClassification={editPair.accountingClassification}
           clientPosting={editPair.clientPosting}
           bankId={editPair.bankId}
           paymentMethod={editPair.paymentMethod}

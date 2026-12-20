@@ -80,6 +80,10 @@ def archive_approval(db, kind, row, actor):
         artifact_name = "report.html"
         artifact = render_bank_html(data)
     files = {"data.json": canonical(data), artifact_name: artifact}
+    if source.get("three_way_json"):
+        from app.statement_evidence_service import archive_files
+        evidence = json.loads(source['three_way_json']).get('statement_evidence', [])
+        files.update(archive_files(db, row.firm_bank_account_id, evidence))
     if sum(map(len, files.values())) > MAX_BYTES:
         raise HTTPException(
             413, "Approval archive exceeds the supported size; review before approving"
@@ -101,7 +105,7 @@ def archive_approval(db, kind, row, actor):
         build_commit=os.getenv("CANARY_BUILD_COMMIT")
         or os.getenv("BUILD_COMMIT")
         or "unknown",
-        renderer_version=1,
+        renderer_version=(3 if evidence else 2) if source.get("three_way_json") else 1,
         period_end_date=source["period_end_date"],
         filters=dict(
             scope="firm" if kind == "firm" else "bank",
@@ -109,7 +113,11 @@ def archive_approval(db, kind, row, actor):
             approved_only=True,
             cutoff="inclusive UTC day",
         ),
-        case_ids=sorted({e["case_id"] for e in data["ledger"]}),
+        case_ids=sorted({e["case_id"] for e in data["ledger"]} | (
+            {e["case_id"] for key in ("clients", "unallocated", "cashbook")
+             for e in json.loads(source["three_way_json"])[key]}
+            | {e["case_id"] for e in (json.loads(source["three_way_json"]).get("opening") or {}).get("clients", [])}
+            if source.get("three_way_json") else set())),
         reopening_audit_id=str(event.id) if event else None,
         revision_reason=(
             json.loads(event.meta_json or "{}").get("reason") if event else None
@@ -119,6 +127,8 @@ def archive_approval(db, kind, row, actor):
             for name, content in files.items()
         },
     )
+    if source.get("three_way_json"):
+        manifest["report_format"] = "three_way_v1"
     manifest_bytes = canonical(manifest)
     out = BytesIO()
     with ZipFile(out, "w", ZIP_DEFLATED) as archive:
@@ -170,9 +180,24 @@ def verify_snapshot(snapshot):
             raise ValueError("hash")
         manifest = json.loads(raw)
         artifact = "report.docx" if snapshot.source_kind == "firm" else "report.html"
-        if manifest["schema_version"] != 1 or manifest["renderer_version"] != 1:
+        if manifest["schema_version"] != 1 or not (manifest["renderer_version"] == 1 or (manifest["renderer_version"] in (2, 3) and manifest.get("report_format") == "three_way_v1" and snapshot.source_kind == "bank")):
             raise ValueError("unsupported schema")
-        if set(manifest["files"]) != {"data.json", artifact}:
+        expected_files = {"data.json", artifact}
+        if manifest['renderer_version'] == 3:
+            with ZipFile(BytesIO(content)) as archive:
+                if sum(i.file_size for i in archive.infolist()) > MAX_BYTES + len(raw):
+                    raise ValueError('size')
+                report = json.loads(json.loads(archive.read('data.json'))['reconciliation'][0]['three_way_json'])
+            for item in report.get('statement_evidence', []):
+                identity = str(uuid.UUID(item['id']))
+                filename = item['filename']
+                if '/' in filename or '\\' in filename or filename in ('.', '..'):
+                    raise ValueError('attachment filename')
+                path = f'statements/{identity}/{filename}'
+                expected_files.add(path)
+                if manifest['files'].get(path) != {'sha256': item['sha256'], 'bytes': item['size_bytes']}:
+                    raise ValueError('attachment metadata')
+        if set(manifest["files"]) != expected_files:
             raise ValueError("required artifacts")
         if (
             manifest["snapshot_id"],
@@ -263,6 +288,9 @@ def verify_chain(db, snapshot):
 def authorized_artifact(db, snapshot, actor, *, summary_only=False):
     require_banking(actor, db)
     manifest = verify_chain(db, snapshot)
+    if manifest.get("report_format") == "three_way_v1":
+        from app.three_way_service import require_three_way_access
+        require_three_way_access(actor, db)
     if not summary_only:
         for case_id in manifest["case_ids"]:
             require_case_access(uuid.UUID(case_id), actor, db)

@@ -54,6 +54,7 @@ class FirmBankAccountUpdate(BaseModel):
 
 
 class BankStatementLineOut(BaseModel):
+    duplicate_of_id: uuid.UUID | None = None
     version: int
     id: uuid.UUID
     import_id: uuid.UUID
@@ -257,3 +258,7 @@ class XeroExportOut(BaseModel):
     generated_at: datetime
     filename: str
     row_count: int
+
+
+class BankDuplicateIn(BankCorrectionIn):
+    original_line_id: uuid.UUID

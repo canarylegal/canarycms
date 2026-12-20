@@ -31,6 +31,7 @@ export type FirmBankAccountOut = {
 }
 
 export type BankStatementLineOut = {
+  duplicate_of_id?: string | null
   version: number
   id: string
   import_id: string

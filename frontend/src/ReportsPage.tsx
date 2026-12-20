@@ -8,7 +8,7 @@ import { BalancesReportBody, useBalancesReport } from './reports/BalancesReport'
 import { BillingReportBody, BillingReportFilters, useBillingReport } from './reports/BillingReport'
 import { CasesOpenedReportBody, CasesOpenedReportFilters, useCasesOpenedReport } from './reports/CasesOpenedReport'
 import { CasesReportBody, CasesReportFilters, useCasesReport } from './reports/CasesReport'
-import { ClientAccountReconcileSection } from './reports/ClientAccountReconcileSection'
+import { ThreeWayReconciliation, type ReportsWorkspace } from './reports/ThreeWayReconciliation'
 import { EventsReportBody, EventsReportFilters, useEventsReport } from './reports/EventsReport'
 import { ExceptionsReportBody, ExceptionsReportFilters, useExceptionsReport } from './reports/ExceptionsReport'
 import { FeeEarnerFilter } from './reports/FeeEarnerFilter'
@@ -23,18 +23,24 @@ export function ReportsPage({
   me,
   initialTab,
   onInitialTabConsumed,
+  workspace: workspaceRef,
 }: {
+  workspace?: ReportsWorkspace
   token: string
   me: UserPublic | null
   initialTab?: ReportTab
   onInitialTabConsumed?: () => void
 }) {
-  const [tab, setTab] = useState<ReportTab>(initialTab ?? 'client_office_balances')
+  // Restore the last report once on mount; subsequent tab changes use React state.
+  // eslint-disable-next-line react-hooks/refs
+  const [tab, setTab] = useState<ReportTab>(() => initialTab ?? workspaceRef?.current.tab ?? 'client_office_balances')
   useEffect(() => {
     if (!initialTab) return
     setTab(initialTab)
     onInitialTabConsumed?.()
   }, [initialTab, onInitialTabConsumed])
+
+  useEffect(() => { if (workspaceRef) workspaceRef.current.tab = tab }, [workspaceRef, tab])
 
   const [openFilterId, setOpenFilterId] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -188,7 +194,12 @@ export function ReportsPage({
           </div>
         </div>
 
-        <div className="reportsPageBody">
+        <div
+          className={`reportsPageBody${tab === 'client_account_reconcile' ? ' reportsPageBody--reconciliation' : ''}`}
+          role={tab === 'client_account_reconcile' ? 'region' : undefined}
+          aria-label={tab === 'client_account_reconcile' ? 'Reconciliation content' : undefined}
+          tabIndex={tab === 'client_account_reconcile' ? 0 : undefined}
+        >
           {tab === 'client_office_balances' ? (
             <BalancesReportBody shared={shared} preview={balances.preview} setPreview={balances.setPreview} />
           ) : null}
@@ -203,13 +214,7 @@ export function ReportsPage({
           {tab === 'events' ? <EventsReportBody shared={shared} state={events} /> : null}
           {tab === 'accountant_pack' ? <AccountantPackBody shared={shared} state={accountantPack} /> : null}
           {tab === 'client_account_reconcile' ? (
-            <ClientAccountReconcileSection
-              token={token}
-              busy={busy}
-              setBusy={setBusy}
-              setErr={setErr}
-              active={tab === 'client_account_reconcile'}
-            />
+            <ThreeWayReconciliation token={token} workspace={workspaceRef} />
           ) : null}
         </div>
       </div>

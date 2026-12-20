@@ -12,6 +12,18 @@ from app.ledger_service import get_ledger
 from app.schemas import LedgerPairUpdate, LedgerPostCreate
 
 
+
+def bank_evidence_meta(db: Session, pair_id: uuid.UUID) -> list[dict]:
+    from sqlalchemy import select
+    from app.models import LedgerEntry, LedgerAccount
+    return [dict(classification=e.accounting_classification,
+                 bank_id=str(e.bank_evidence_account_id) if e.bank_evidence_account_id else None,
+                 amount_pence=e.bank_evidence_amount_pence,
+                 effective_at=e.bank_evidence_at.isoformat() if e.bank_evidence_at else None)
+            for e in db.scalars(select(LedgerEntry).join(LedgerAccount).where(
+                LedgerEntry.pair_id == pair_id, LedgerAccount.account_type == 'client'))]
+
+
 def _directions_label(
     *,
     client_direction: str | None,
@@ -47,6 +59,7 @@ def ledger_post_meta(
         "description": payload.description,
         "reference": payload.reference,
         "is_approved": is_approved,
+        "bank_evidence": bank_evidence_meta(db, pair_id),
         "client_balance_after_pence": ledger.client.balance_pence,
         "office_balance_after_pence": ledger.office.balance_pence,
     }
@@ -136,6 +149,7 @@ def log_ledger_approve(
             "case_id": str(case_id),
             "pair_id": str(pair_id),
             "amount_pence": amount_pence,
+            "bank_evidence": bank_evidence_meta(db, pair_id),
             "client_direction": client_dir,
             "office_direction": office_dir,
             "description": description,

@@ -22,6 +22,7 @@ import {
 } from './ledgerApproval'
 import type { LedgerOut } from './types'
 import type { PaymentMethod } from './types/bank'
+import { ThreeWayReconciliation, type ReportsWorkspace } from './reports/ThreeWayReconciliation'
 import { AccountsBankingPanel } from './AccountsBankingPanel'
 
 type AccountsTab = 'queue' | 'exceptions' | 'activity' | 'reconcile' | 'banking'
@@ -112,7 +113,7 @@ const TAB_OPTIONS: { value: AccountsTab; label: string }[] = [
   { value: 'exceptions', label: 'Exceptions' },
   { value: 'activity', label: 'Ledger activity' },
   { value: 'reconcile', label: 'Client account' },
-  { value: 'banking', label: 'Banking' },
+  { value: 'banking', label: 'Transfers & exports' },
 ]
 
 function formatMoneyPence(p: number): string {
@@ -183,9 +184,10 @@ type Props = {
   me: UserPublic | null
   onOpenCase: (caseId: string) => void
   onOpenReportsReconcile: () => void
+  reconciliationWorkspace?: ReportsWorkspace
 }
 
-export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile }: Props) {
+export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile, reconciliationWorkspace }: Props) {
   const [tab, setTab] = useState<AccountsTab>('queue')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -851,9 +853,9 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile }: 
 
           {tab === 'reconcile' ? (
             <section className="reportsSection">
+              {me?.reports_access===false&&<ThreeWayReconciliation token={token} workspace={reconciliationWorkspace} matchingOnly />}
               <p className="muted" style={{ marginTop: 0 }}>
-                Current firm-wide ledger totals and recent client account reconciliations. Use Reports for the full
-                month-end reconcile workflow (bank balance entry, approval, and DOCX export).
+                Legacy firm-wide totals and records are shown below. Use the reconciliation workflow for the formal statement.
               </p>
               {recPreview ? (
                 <div className="accountsReconcileTotals">
@@ -885,7 +887,7 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile }: 
               {me?.reports_access !== false ? (
                 <div className="row" style={{ gap: 8, marginTop: 16 }}>
                   <button type="button" className="btn primary" onClick={onOpenReportsReconcile}>
-                    Open reconcile in Reports
+                    Reconcile client account
                   </button>
                 </div>
               ) : null}

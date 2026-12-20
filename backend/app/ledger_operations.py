@@ -93,12 +93,25 @@ def compensate(db, legs, user, reason, *, effective_at=None):
     require_posting_period(db, {leg.firm_bank_account_id for leg in legs
         if db.get(LedgerAccount, leg.account_id).account_type.value == "client"}, at=now)
     for leg in legs:
-        db.add(LedgerEntry(id=uuid.uuid4(), pair_id=pair_id, account_id=leg.account_id,
+        compensation = LedgerEntry(id=uuid.uuid4(), pair_id=pair_id, account_id=leg.account_id,
             direction=LedgerDirection.debit if leg.direction == LedgerDirection.credit else LedgerDirection.credit,
             amount_pence=leg.amount_pence, description=f'Reversal: {reason}'[:500], reference=leg.reference,
             contact_label=leg.contact_label, contact_id=leg.contact_id, case_contact_id=leg.case_contact_id,
             firm_bank_account_id=leg.firm_bank_account_id, payment_method=leg.payment_method,
-            posted_by_user_id=user.id, posted_at=now, recognised_at=now, is_approved=True, is_anticipated=False))
+            posted_by_user_id=user.id, posted_at=now, recognised_at=now, is_approved=True, is_anticipated=False)
+        internal = db.scalar(select(InterMatterJournal.id).where(or_(
+            InterMatterJournal.from_pair_id == leg.pair_id, InterMatterJournal.to_pair_id == leg.pair_id)).limit(1))
+        # A compensating journal corrects the book; it is not a new bank payment.
+        if db.get(LedgerAccount, leg.account_id).account_type.value == 'client':
+            compensation.accounting_classification = "internal" if internal or leg.accounting_classification == "internal" else "correction"
+            compensation.bank_evidence_account_id = leg.bank_evidence_account_id or leg.firm_bank_account_id
+            compensation.bank_evidence_amount_pence = (-leg.bank_evidence_amount_pence
+                if leg.bank_evidence_amount_pence is not None else
+                -leg.amount_pence if leg.direction == LedgerDirection.credit else leg.amount_pence)
+            if internal:
+                compensation.bank_evidence_amount_pence = 0
+            compensation.bank_evidence_at = now
+        db.add(compensation)
     db.flush()
     return pair_id
 

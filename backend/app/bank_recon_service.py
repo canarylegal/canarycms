@@ -300,12 +300,13 @@ def list_statement_lines(
     unmatched_only: bool = False,
     limit: int | None = 500,
     import_id: uuid.UUID | None = None,
+    offset: int = 0,
 ) -> list[BankStatementLine]:
     q = (
         select(BankStatementLine)
         .where(BankStatementLine.firm_bank_account_id == firm_bank_account_id)
-        .order_by(BankStatementLine.statement_date.desc(), BankStatementLine.created_at.desc())
-        .limit(limit)
+        .order_by(BankStatementLine.statement_date.desc(), BankStatementLine.created_at.desc(), BankStatementLine.id)
+        .limit(limit).offset(offset)
     )
     if import_id is not None:
         q = q.where(BankStatementLine.import_id == import_id)
@@ -333,7 +334,8 @@ def unpresented_client_legs(
         .where(LedgerAccount.account_type == LedgerAccountType.client,
             LedgerEntry.is_approved.is_(True), LedgerEntry.is_anticipated.is_(False),
             LedgerEntry.firm_bank_account_id == firm_bank_account_id,
-            LedgerEntry.pair_id.not_in(matched_pairs), external_client_movement())
+            LedgerEntry.pair_id.not_in(matched_pairs), external_client_movement(),
+            (LedgerEntry.accounting_classification.is_(None) | LedgerEntry.accounting_classification.not_in(['opening', 'internal', 'correction'])))
         .order_by(LedgerEntry.posted_at.desc(), LedgerEntry.id))
     if as_of:
         q = q.where(ledger_effective_at() < _cutoff(as_of))
@@ -362,7 +364,7 @@ def _cutoff(period_end_date: date) -> datetime:
 
 def compute_recon_totals(db: Session, *, firm_bank_account_id: uuid.UUID,
                          statement_balance_pence: int, period_end_date: date) -> dict[str, int]:
-    """All sums share one SQL snapshot, with UTC period boundaries and no display limits."""
+    """Legacy line reconciliation only. Formal three-way calculations use three_way_service."""
     lock_bank(db, firm_bank_account_id)
     bank = get_bank_account(db, firm_bank_account_id)
     if bank.account_kind != 'client':
@@ -477,12 +479,33 @@ def _locked_recon(db: Session, row: BankReconciliation, actor: User, expected_ve
     require_banking(actor, db)
     lock_bank(db, row.firm_bank_account_id)
     db.refresh(row, with_for_update=True)
+    if row.three_way_json:
+        from app.three_way_service import authorise_report
+        authorise_report(db, row, actor)
     if row.version != expected_version:
         raise HTTPException(409, 'This reconciliation changed. Refresh before continuing.')
     return row
 
 
 def _refresh_totals(db: Session, row: BankReconciliation) -> None:
+    if row.three_way_json:
+        import json
+        from app.three_way_service import calculate
+        from app.three_way_service import apply_data
+        from app.models import User
+        saved = json.loads(row.three_way_json)
+        data = calculate(db, db.get(User, row.prepared_by_user_id), row.firm_bank_account_id,
+            row.period_end_date, row.statement_balance_pence, saved['statement_reference'], saved['timing'])
+        if saved.get('statement_evidence'):
+            from app.statement_evidence_service import selected_evidence
+            data['statement_evidence'] = selected_evidence(db, row.firm_bank_account_id, [e['id'] for e in saved['statement_evidence']])
+        if saved.get('selected_statement_imports'):
+            from app.reconciliation_matching import selected_imports
+            data['selected_statement_imports'] = selected_imports(db, db.get(User, row.prepared_by_user_id), row.firm_bank_account_id, [i['id'] for i in saved['selected_statement_imports']])
+        if data != saved:
+            raise HTTPException(409, 'Three-way evidence changed; refresh and save the draft before approval')
+        apply_data(row, data)
+        return
     totals = compute_recon_totals(db, firm_bank_account_id=row.firm_bank_account_id,
         statement_balance_pence=row.statement_balance_pence, period_end_date=row.period_end_date)
     for key, value in totals.items():
@@ -494,6 +517,8 @@ def refresh_bank_reconciliation(db: Session, row: BankReconciliation, *, actor: 
     row = _locked_recon(db, row, actor, expected_version)
     if row.status == 'approved':
         raise HTTPException(409, 'Approved reconciliations must be reopened before correction')
+    if row.three_way_json:
+        raise HTTPException(409, 'Update three-way reports in Reports with their timing evidence')
     before = _recon_snapshot(row)
     if statement_balance_pence is not None:
         row.statement_balance_pence = statement_balance_pence
@@ -515,8 +540,13 @@ def approve_bank_reconciliation(db: Session, *, actor: User, row: BankReconcilia
         return row
     before = _recon_snapshot(row)
     _refresh_totals(db, row)
-    if row.difference_pence != 0 and not (row.notes or '').strip():
+    if not row.three_way_json and row.difference_pence != 0 and not (row.notes or '').strip():
         raise HTTPException(400, f'Notes are required for the refreshed difference of £{Decimal(row.difference_pence) / 100:,.2f}. Update the draft before approving.')
+    if row.three_way_json:
+        import json
+        data = json.loads(row.three_way_json)
+        if data['issues'] or data['bank_to_cashbook_difference_pence'] or data['cashbook_to_ledger_difference_pence']:
+            raise HTTPException(409, 'Resolve the three-way differences and review issues before approval')
     row.status = 'approved'
     row.approved_by_user_id = actor.id
     row.approved_at = datetime.now(timezone.utc)

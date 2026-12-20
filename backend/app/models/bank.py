@@ -57,6 +57,7 @@ class BankStatementImport(Base):
 
 
 class BankStatementLine(Base):
+    duplicate_of_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("bank_statement_line.id"), nullable=True)
     __tablename__ = "bank_statement_line"
     __table_args__ = (
         UniqueConstraint("matched_pair_id", name="uq_statement_matched_pair"),
@@ -86,8 +87,23 @@ class BankStatementLine(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
 
 
+class BankOpeningBalance(Base):
+    """Append-only verified cutover evidence; not a second transaction ledger."""
+    __tablename__ = "bank_opening_balance"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    firm_bank_account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("firm_bank_account.id"), nullable=False)
+    as_of: Mapped[date] = mapped_column(Date, nullable=False)
+    cashbook_balance_pence: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    statement_balance_pence: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    evidence_json: Mapped[str] = mapped_column(Text, nullable=False)
+    verified_by_user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("user.id"), nullable=False)
+    verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    previous_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("bank_opening_balance.id"), nullable=True)
+
+
 class BankReconciliation(Base):
     __tablename__ = "bank_reconciliation"
+    three_way_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     __table_args__ = (
         UniqueConstraint("firm_bank_account_id", "period_end_date", name="uq_bank_reconciliation_account_period"),

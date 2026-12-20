@@ -75,6 +75,7 @@ export type InvoiceBillingDefaultsOut = {
 }
 
 export type LedgerEntryOut = {
+  accounting_classification?: string | null
   id: string
   pair_id: string
   account_type: 'client' | 'office'
@@ -106,6 +107,7 @@ export type LedgerOut = {
 }
 
 export type LedgerPostCreate = {
+  accounting_classification?: 'external' | 'opening' | null
   idempotency_key?: string
   description: string
   reference?: string | null

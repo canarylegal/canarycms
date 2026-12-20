@@ -206,6 +206,7 @@ def post_transaction(
     *,
     force_unapproved: bool = False,
     effective_at=None,
+    accounting_classification=None,
 ) -> LedgerPostResult:
     """
     Create a double-entry posting.
@@ -314,7 +315,13 @@ def post_transaction(
             )
         )
 
+    from app.bank_posting_evidence import capture_bank_evidence
     for leg in legs:
+        if leg.account_id == accounts["client"].id:
+            leg.accounting_classification = accounting_classification or payload.accounting_classification or (
+                "external" if payment_method not in (None, "journal", "other") else None)
+            if is_approved:
+                capture_bank_evidence(leg, now)
         db.add(leg)
     db.flush()
 
@@ -406,6 +413,10 @@ def update_ledger_pair_unapproved(
             e.firm_bank_account_id = bank_id
             e.payment_method = method
 
+    if payload.accounting_classification is not None:
+        if not client_direction:
+            raise HTTPException(422, 'Accounting classification applies only to client postings')
+        next(e for e in legs if e.account_id == accounts['client'].id).accounting_classification = payload.accounting_classification
     for e in legs:
         if payload.amount_pence is not None:
             e.amount_pence = payload.amount_pence
@@ -533,6 +544,7 @@ def get_ledger(case_id: uuid.UUID, db: Session) -> LedgerOut:
                 id=e.id,
                 pair_id=e.pair_id,
                 account_type=account_id_to_type[e.account_id],
+                accounting_classification=e.accounting_classification,
                 direction=e.direction.value,
                 amount_pence=e.amount_pence,
                 description=e.description,
@@ -686,6 +698,9 @@ def approve_ledger_pair(
         e.is_approved = True
         e.is_anticipated = False
         e.anticipated_for_date = None
+        if e.account_id == accounts["client"].id:
+            from app.bank_posting_evidence import capture_bank_evidence
+            capture_bank_evidence(e, recognised_at)
     _flush_ledger_pair_or_conflict(db)
 
     # Invoice drafts (and similar) store this suffix until approved; strip when approving from the ledger.

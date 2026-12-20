@@ -27,8 +27,12 @@ def lock_matters(db: Session, *case_ids: uuid.UUID) -> None:
 
 def request_receipt(db, actor, kind, payload, context):
     key = payload.idempotency_key
+    request_data = payload.model_dump(mode='json', exclude={'idempotency_key'})
+    # Preserve retry fingerprints issued before accounting classification existed.
+    if request_data.get('accounting_classification') is None:
+        request_data.pop('accounting_classification', None)
     fingerprint = hashlib.sha256(json.dumps(
-        {'kind': kind, 'context': str(context), 'payload': payload.model_dump(mode='json', exclude={'idempotency_key'})},
+        {'kind': kind, 'context': str(context), 'payload': request_data},
         sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     if key is not None:
         lock_operation(db, 582013721, f'{actor.id}:{key}')

@@ -189,7 +189,19 @@ def validate_financial_data(db):
         actual=import_counts[imp.id]
         if actual!=imp.line_count: finding('review','statement_import_count_mismatch','statement_import',imp.id,stored=imp.line_count,actual=actual)
     for rec in load(BankReconciliation):
-        expected=rec.statement_balance_pence-rec.ledger_total_pence+rec.unpresented_total_pence-rec.unmatched_statement_total_pence
+        if rec.three_way_json:
+            try:
+                evidence = json.loads(rec.three_way_json)
+                expected = evidence['adjusted_bank_balance_pence'] - evidence['cashbook_balance_pence']
+                if (evidence['cashbook_to_ledger_difference_pence'] != evidence['cashbook_balance_pence'] - evidence['client_ledger_total_pence']
+                    or evidence['client_ledger_total_pence'] != rec.ledger_total_pence
+                    or evidence['statement_balance_pence'] != rec.statement_balance_pence):
+                    finding('error','saved_three_way_arithmetic','bank_reconciliation',rec.id)
+            except (ValueError, KeyError, TypeError):
+                finding('error','invalid_three_way_evidence','bank_reconciliation',rec.id)
+                continue
+        else:
+            expected=rec.statement_balance_pence-rec.ledger_total_pence+rec.unpresented_total_pence-rec.unmatched_statement_total_pence
         if rec.difference_pence!=expected:
             finding('error','saved_bank_reconciliation_arithmetic','bank_reconciliation',rec.id,stored_pence=rec.difference_pence,expected_pence=expected)
     for rec in load(ClientAccountReconciliation):

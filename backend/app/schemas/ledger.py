@@ -34,6 +34,7 @@ class LedgerPostCreate(BaseModel):
     contact_id: uuid.UUID | None = None
     idempotency_key: uuid.UUID | None = None
     amount_pence: int = Field(gt=0, le=2147483647, strict=True, description="Amount in pence (integer)")
+    accounting_classification: Literal["external", "opening"] | None = None
     # Which account(s) to affect and in which direction.
     # At least one leg is required; both may be supplied.
     client_direction: Literal["debit", "credit"] | None = None
@@ -65,6 +66,8 @@ class LedgerPostCreate(BaseModel):
 class LedgerPairUpdate(BaseModel):
     """Edit an unapproved or anticipated posting before approval."""
 
+    accounting_classification: Literal["external", "opening"] | None = None
+
     firm_bank_account_id: uuid.UUID | None = None
     payment_method: PaymentMethod | None = None
 
@@ -84,6 +87,7 @@ class LedgerPairUpdate(BaseModel):
             and self.anticipated_for_date is None
             and self.firm_bank_account_id is None
             and self.payment_method is None
+            and self.accounting_classification is None
         ):
             raise ValueError("At least one field is required.")
         return self
@@ -96,6 +100,7 @@ class RejectCommentIn(BaseModel):
     model_config = {"extra": "forbid"}
 
 class LedgerEntryOut(BaseModel):
+    accounting_classification: str | None = None
     id: uuid.UUID
     pair_id: uuid.UUID
     account_type: Literal["client", "office"]

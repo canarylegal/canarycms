@@ -344,3 +344,7 @@ from app.models.canary_sign_recovery import CanarySignRecovery
 from .portal_contact import PortalMatterBlock
 
 from app.models.commercial_connection import CommercialConnection, CommercialCredential, CommercialOperation, CommercialApplication
+
+from app.models.bank import BankOpeningBalance
+
+from app.models.bank_evidence import BankStatementEvidence
