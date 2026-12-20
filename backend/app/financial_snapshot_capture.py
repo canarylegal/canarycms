@@ -62,6 +62,7 @@ def capture_data(db, kind, row):
             LedgerEntry.amount_pence,
             LedgerEntry.posted_at,
             LedgerEntry.recognised_at,
+            LedgerEntry.transaction_at,
             LedgerEntry.accounting_classification,
             LedgerEntry.bank_evidence_account_id,
             LedgerEntry.bank_evidence_amount_pence,
@@ -296,8 +297,17 @@ def render_three_way_html(data):
             ('cashbook_balance_pence','Previous cashbook closing balance'), ('client_ledger_total_pence','Previous client ledger total'),
             ('period_movement_pence','Subsequent cashbook movements'), ('roll_forward_difference_pence','Continuity difference')])
         html += '<p>' + escape(f"Previous report {continuity['id']}, version {continuity['version']}; evidence SHA-256 {continuity['evidence_sha256']}") + '</p>'
-    html += table('Cashbook transactions', report['cashbook'], [('date','Date'),('case_number','Matter'),('description','Description'),('reference','Reference'),('classification','Classification'),('amount_pence','Signed amount')])
-    html += table('Individual client balances', report['clients'], [('case_number','Matter'),('balance_pence','Balance')])
+    display = report.get('presentation')
+    if display:
+        html += '<p>Cashbook opening balance: ' + escape(money(display['opening_balance_pence'])) + '</p>'
+        html += table('Cashbook transactions', display['cashbook'], [('date','Date'),('case_number','Matter'),('client_name','Client'),('description','Description'),('reference','Reference'),('classification','Classification'),('amount_pence','Signed amount'),('running_balance_pence','Running balance')])
+        html += '<p>Cashbook closing balance: ' + escape(money(display['closing_balance_pence'])) + '</p>'
+        html += table('Individual client balances', display['clients'], [('case_number','Matter'),('client_name','Client'),('matter_title','Matter description'),('balance_pence','Balance')])
+        html += table('Negative client balances — investigate separately', display['debit_clients'], [('case_number','Matter'),('client_name','Client'),('matter_title','Matter description'),('balance_pence','Debit balance')])
+        html += '<p>Credit balances: ' + escape(money(display['credit_total_pence'])) + '; debit balances (not offset against credits): ' + escape(money(display['debit_total_pence'])) + '</p>'
+    else:
+        html += table('Cashbook transactions', report['cashbook'], [('date','Date'),('case_number','Matter'),('description','Description'),('reference','Reference'),('classification','Classification'),('amount_pence','Signed amount')])
+        html += table('Individual client balances', report['clients'], [('case_number','Matter'),('balance_pence','Balance')])
     html += table('Unallocated client balances (firm-wide)', report['unallocated'], [('case_number','Matter'),('balance_pence','Balance')])
     html += table('Outstanding receipts and payments', report['outstanding'], [('date','Date'),('description','Description'),('amount_pence','Signed amount'),('reason','Timing evidence'),('confirmed','Included in adjustment')])
     html += table('Unmatched bank transactions', report['unmatched'], [('date','Date'),('description','Description'),('reference','Reference'),('amount_pence','Signed amount'),('ignored','Ignored in Banking')])

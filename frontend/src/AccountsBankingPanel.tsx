@@ -15,12 +15,14 @@ function pence(p: number) {
 }
 
 export function AccountsBankingPanel({
+  section = 'all',
   token,
   busy,
   setBusy,
   setErr,
   active,
 }: {
+  section?: 'all' | 'transfers' | 'exports'
   token: string
   busy: boolean
   setBusy: (v: boolean) => void
@@ -210,10 +212,10 @@ export function AccountsBankingPanel({
   if (!active) return null
 
   return (
-    <div className="stack" style={{ gap: 20 }}>
+    <div className="stack accountsBankingPanel" style={{ gap: 24 }}>
       {msg ? <div className="ok">{msg}</div> : null}
 
-      <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
+      <div className="accountsBankingFields">
         <label className="stack" style={{ gap: 4 }}>
           <span>Client bank</span>
           <select className="input" value={bankId} onChange={(e) => {
@@ -234,9 +236,9 @@ export function AccountsBankingPanel({
         </label>
       </div>
 
-      <section className="stack" style={{ gap: 8 }}>
+      {section !== 'transfers' && <section className="stack" style={{ gap: 12 }}>
         <h3 style={{ margin: 0 }}>End-of-month exports</h3>
-        <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
+        <div className="accountsBankingFields">
           <label className="stack" style={{ gap: 4 }}>
             <span>Period end</span>
             <input type="date" className="input" value={periodEnd} onChange={(e) => setPeriodEnd(e.target.value)} />
@@ -255,9 +257,9 @@ export function AccountsBankingPanel({
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
 
-      <section className="stack" style={{ gap: 8 }}>
+      {section !== 'exports' && <section className="stack" style={{ gap: 12 }}>
         <h3 style={{ margin: 0 }}>Inter-matter client journal</h3>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <input
@@ -295,41 +297,38 @@ export function AccountsBankingPanel({
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
 
-      <section className="stack" style={{ gap: 8 }}>
+      {section !== 'transfers' && <section className="stack" style={{ gap: 12 }}>
         <h3 style={{ margin: 0 }}>Xero journal export</h3>
         <p className="muted" style={{ margin: 0 }}>
           Exports office ledger activity as a CSV for manual import into Xero (nominal codes below).
         </p>
         {xero ? (
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <input
+          <div className="accountsBankingFields">
+            <label className="stack"><span>Income code</span><input
               className="input"
-              placeholder="Income code"
               value={xero.office_income_code || ''}
               onChange={(e) => setXero({ ...xero, office_income_code: e.target.value })}
-            />
-            <input
+            /></label>
+            <label className="stack"><span>Bank code</span><input
               className="input"
-              placeholder="Bank code"
               value={xero.office_bank_code || ''}
               onChange={(e) => setXero({ ...xero, office_bank_code: e.target.value })}
-            />
-            <input
+            /></label>
+            <label className="stack"><span>VAT code</span><input
               className="input"
-              placeholder="VAT code"
               value={xero.vat_code || ''}
               onChange={(e) => setXero({ ...xero, vat_code: e.target.value })}
-            />
+            /></label>
             <button type="button" className="btn" disabled={busy} onClick={() => void saveXero()}>
               Save codes
             </button>
           </div>
         ) : null}
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <input type="date" className="input" value={xeroFrom} onChange={(e) => setXeroFrom(e.target.value)} />
-          <input type="date" className="input" value={xeroTo} onChange={(e) => setXeroTo(e.target.value)} />
+        <div className="accountsBankingFields">
+          <label className="stack"><span>Transactions from</span><input type="date" className="input" value={xeroFrom} onChange={(e) => setXeroFrom(e.target.value)} /></label>
+          <label className="stack"><span>Transactions to</span><input type="date" className="input" value={xeroTo} onChange={(e) => setXeroTo(e.target.value)} /></label>
           <button type="button" className="btn primary" disabled={busy} onClick={() => void runXeroExport()}>
             Generate CSV
           </button>
@@ -344,7 +343,7 @@ export function AccountsBankingPanel({
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
     </div>
   )
 }

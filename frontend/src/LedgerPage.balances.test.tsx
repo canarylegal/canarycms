@@ -60,3 +60,36 @@ describe('ledger balance signs', () => {
     expect(await within(container.querySelector('.ledgerBalanceStrip') as HTMLElement).findByText('-£2,196.00')).toBeInTheDocument()
   })
 })
+
+it('orders late postings by accounting date and exposes unchanged entry and approval times', async () => {
+  const entries: LedgerOut['entries'] = [
+    { id: 'later', pair_id: '2', account_type: 'client', direction: 'debit', amount_pence: 5000,
+      description: 'February payment', posted_at: '2026-02-02T10:00:00Z', recognised_at: '2026-02-02T10:00:00Z', is_approved: true },
+    { id: 'late', pair_id: '1', account_type: 'client', direction: 'credit', amount_pence: 10000,
+      description: 'Late January receipt', posted_at: '2026-02-05T14:30:00Z', recognised_at: '2026-02-05T15:00:00Z', transaction_date: '2026-01-31', is_approved: true },
+  ]
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    if (path.endsWith('/ledger')) return { entries, client: { account_type: 'client', balance_pence: 5000 }, office: { account_type: 'office', balance_pence: 0 } }
+    if (path.endsWith('/invoices')) return { invoices: [] }
+    if (path === '/users/me/ledger-permissions') return {}
+    return []
+  })
+  render(<LedgerPage caseId="case" token="test" />)
+  await screen.findByText('Late January receipt')
+  fireEvent.click(screen.getByRole('button', { name: 'Client', exact: true }))
+  const late = screen.getByText('Late January receipt').closest('tr')!
+  expect(late).toHaveTextContent('31/01/2026')
+  expect(late).toHaveTextContent('Entered: 05/02/2026')
+  expect(late).toHaveTextContent('Approved: 05/02/2026')
+  expect(late.lastElementChild).toHaveTextContent('£100.00')
+  const payment = screen.getByText('February payment').closest('tr')!
+  expect(payment.lastElementChild).toHaveTextContent('£50.00')
+  expect(late.compareDocumentPosition(payment) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+it('uses entry order within the same accounting day without inventing a midnight payment', async () => {
+  const { compareLedgerEntries } = await import('./ledgerDates')
+  const receipt = { id: 'receipt', posted_at: '2026-01-31T12:00:00Z' } as LedgerOut['entries'][number]
+  const payment = { id: 'payment', posted_at: '2026-02-05T12:00:00Z', transaction_date: '2026-01-31' } as LedgerOut['entries'][number]
+  expect([payment, receipt].sort(compareLedgerEntries)).toEqual([receipt, payment])
+})

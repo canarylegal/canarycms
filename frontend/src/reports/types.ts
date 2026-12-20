@@ -25,7 +25,6 @@ export const REPORT_OPTIONS: { value: ReportTab; label: string }[] = [
   { value: 'wip', label: 'WIP (unbilled time)' },
   { value: 'aged_debt', label: 'Aged debt' },
   { value: 'exceptions', label: 'Exceptions' },
-  { value: 'client_account_reconcile', label: 'Client account reconcile' },
   { value: 'accountant_pack', label: 'Accountant export pack' },
   { value: 'ledger_activity', label: 'Ledger activity' },
   { value: 'cases', label: 'Cases' },
@@ -42,3 +41,7 @@ export const CASE_STATUS_OPTIONS: { value: CaseWorkflowStatus; label: string }[]
   { value: 'closed', label: 'Closed' },
   { value: 'archived', label: 'Archived' },
 ]
+
+export const ACCOUNTING_REPORT_TABS: ReportTab[] = ['client_office_balances', 'billing', 'aged_debt', 'exceptions', 'accountant_pack', 'ledger_activity']
+export const accountingReportOptions = REPORT_OPTIONS.filter(o => ACCOUNTING_REPORT_TABS.includes(o.value))
+export const practiceReportOptions = REPORT_OPTIONS.filter(o => !ACCOUNTING_REPORT_TABS.includes(o.value))

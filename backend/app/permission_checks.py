@@ -167,6 +167,12 @@ def assert_may_edit_ledger_pair(
         )
 
 
+def user_may_approve_reconciliations(user: User, db: Session) -> bool:
+    """Explicit nomination, including administrators; payment authority is insufficient."""
+    cat = _category(user, db)
+    return bool(cat and cat.perm_approve_reconciliations)
+
+
 def user_may_approve_ledger(user: User, db: Session) -> bool:
     if user_effective_admin(user, db):
         return True

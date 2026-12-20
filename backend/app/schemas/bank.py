@@ -99,6 +99,7 @@ class BankStatementMatchIn(BankVersionIn):
 
 
 class UnpresentedLedgerLegOut(BaseModel):
+    transaction_date: date | None = None
     recognised_at: datetime | None = None
     pair_id: uuid.UUID
     case_id: uuid.UUID

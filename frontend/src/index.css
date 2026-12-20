@@ -7279,3 +7279,64 @@ html.dark .portalShell {
 .threeWayResolved li + li { margin-top:8px; }
 .threeWayResolved li span { color:#187448; font-weight:700; margin-right:6px; }
 @media(max-width:600px) { .threeWayResolved { padding:12px; } }
+
+.reconciliationCoverage { border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+.reconciliationCoverage h3 { margin-top: 0; }
+.reconciliationCoverage .threeWaySchedule { max-height: 260px; overflow: auto; }
+
+/* Keep the reconciliation work and report list ahead of secondary detail. */
+.reconciliationCoverage summary { cursor: pointer; font-weight: 600; }
+@media (max-width:640px) {
+  .threeWaySteps { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .threeWaySteps .btn { width: 100%; min-width: 0; }
+  .threeWayWorkflowHeader h2 { font-size: 1.25rem; }
+}
+
+/* Accounts uses the shared Settings tabs; only the content scrolls. */
+.mainMenuShell--mainMenu .accountsPageShell { gap: 16px; }
+.accountsPageShell > .accountsTopTabs { flex-shrink: 0; }
+
+.accountsActivityFilters { margin-bottom: 20px; }
+.accountsActivityFilters > .btn { justify-self: start; }
+.accountsActivityTable { overflow-x: auto; max-width: 100%; }
+.accountsReportWorkspace { display: flex; flex-direction: column; gap: 24px; }
+.accountsBankingFields { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
+.accountsBankingFields > label { flex: 0 1 240px; min-width: 0; max-width: 100%; gap: 6px; }
+.accountsBankingFields input, .accountsBankingFields select { width: 100%; min-width: 0; }
+.accountsBankingFields > .btn { flex: 0 0 auto; }
+.accountsReconciliation { min-height: 0; }
+.accountsEmbeddedReports { width: 100%; min-width: 0; }
+.accountsEmbeddedReports .reportsPageHeader { padding: 12px 0; }
+.accountsEmbeddedReports .reportsPageBody { overflow: visible; padding: 0; }
+.clientCashbook, .cashbookBank { min-width: 0; }
+.cashbookHeader { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
+.cashbookBankPicker { display: flex; flex-direction: column; gap: 6px; flex: 0 1 380px; min-width: 0; }
+.cashbookBankPicker select { width: 100%; min-width: 0; }
+.cashbookBalances { display: flex; flex-direction: column; gap: 3px; }
+.cashbookBalances strong { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.cashbookBalances small { color: var(--muted); }
+.cashbookProvisional { padding: 10px 12px; border-left: 3px solid var(--warning, #a66b00); background: var(--surface-elevated); }
+.cashbookFilters { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(200px,100%),1fr)); gap: 12px; align-items: end; }
+.cashbookFilters label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cashbookFilters input, .cashbookFilters select { width: 100%; min-width: 0; }
+.cashbookTools { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 12px 0 16px; }
+.cashbookActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cashbookMoreFilters { flex: 1 1 300px; }
+.cashbookMoreFilters summary { cursor: pointer; padding: 10px 0; }
+.cashbookMoreFilters .cashbookFilters { margin-top: 8px; }
+.cashbookEntryCount { margin: 12px 0; color: var(--muted); font-size: .9rem; }
+.cashbookSchedule { max-height: none; }
+.cashbookSchedule table { min-width: 720px; }
+.cashbookSchedule th:nth-last-child(-n+3), .cashbookSchedule td:nth-last-child(-n+3) { font-variant-numeric: tabular-nums; }
+.cashbookBalanceRow { background: var(--surface-elevated); font-weight: 650; }
+.cashbookBalanceRow small { display: block; font-weight: normal; color: var(--muted); }
+.cashbookEntryButton { background: none; border: 0; padding: 0; font: inherit; text-align: left; color: var(--link, #1d4ed8); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.cashbookEntryButton:hover { text-decoration-thickness: 2px; }
+.cashbookEntryButton:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.cashbookEntryDialog { max-width: 620px; }
+.cashbookEntryFacts { display: grid; grid-template-columns: minmax(100px,1fr) minmax(0,2fr); gap: 12px; }
+.cashbookEntryFacts dt { color: var(--muted); }
+.cashbookEntryFacts dd { margin: 0; overflow-wrap: anywhere; }
+
+.accountsPageBody:has(> .accountsReconciliation) { display: flex; flex-direction: column; overflow: hidden; }
+.accountsPageBody > .accountsReconciliation { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }

@@ -56,6 +56,7 @@ def ledger_post_meta(
         "amount_pence": payload.amount_pence,
         "client_direction": payload.client_direction,
         "office_direction": payload.office_direction,
+        "transaction_date": payload.transaction_date.isoformat() if payload.transaction_date else None,
         "description": payload.description,
         "reference": payload.reference,
         "is_approved": is_approved,
@@ -149,6 +150,7 @@ def log_ledger_approve(
             "case_id": str(case_id),
             "pair_id": str(pair_id),
             "amount_pence": amount_pence,
+            "transaction_date": legs[0].transaction_at.date().isoformat() if legs and legs[0].transaction_at else None,
             "bank_evidence": bank_evidence_meta(db, pair_id),
             "client_direction": client_dir,
             "office_direction": office_dir,
@@ -277,6 +279,8 @@ def log_ledger_edit(
         "case_id": str(case_id),
         "pair_id": str(pair_id),
     }
+    if "transaction_date" in payload.model_fields_set:
+        meta["transaction_date"] = payload.transaction_date.isoformat() if payload.transaction_date else None
     if payload.amount_pence is not None:
         meta["amount_pence"] = payload.amount_pence
     if payload.description is not None:

@@ -41,6 +41,7 @@ class LedgerPostCreate(BaseModel):
     office_direction: Literal["debit", "credit"] | None = None
     anticipated: bool = False
     anticipated_for_date: date | None = None
+    transaction_date: date | None = None
     firm_bank_account_id: uuid.UUID | None = None
     payment_method: (
         Literal[
@@ -75,6 +76,7 @@ class LedgerPairUpdate(BaseModel):
     description: str | None = Field(default=None, min_length=1, max_length=500)
     reference: str | None = Field(default=None, max_length=200)
     anticipated_for_date: date | None = None
+    transaction_date: date | None = None
 
     model_config = {"extra": "forbid"}
 
@@ -88,6 +90,7 @@ class LedgerPairUpdate(BaseModel):
             and self.firm_bank_account_id is None
             and self.payment_method is None
             and self.accounting_classification is None
+            and "transaction_date" not in self.model_fields_set
         ):
             raise ValueError("At least one field is required.")
         return self
@@ -113,9 +116,11 @@ class LedgerEntryOut(BaseModel):
     contact_id: uuid.UUID | None = None
     posted_by_user_id: uuid.UUID | None
     posted_at: datetime
+    recognised_at: datetime | None = None
     is_approved: bool
     is_anticipated: bool = False
     anticipated_for_date: date | None = None
+    transaction_date: date | None = None
     firm_bank_account_id: uuid.UUID | None = None
     payment_method: str | None = None
 

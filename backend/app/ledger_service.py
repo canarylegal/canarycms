@@ -1,6 +1,7 @@
 """Ledger service - double-entry posting logic adhering to SAR 2019."""
 
 from __future__ import annotations
+from app.reporting_cutoffs import ledger_effective_at
 
 import uuid
 from dataclasses import dataclass
@@ -248,9 +249,12 @@ def post_transaction(
             payment_method=payment_method,
         )
 
+    from app.ledger_transaction_dates import transaction_at, require_transaction_period, require_historical_funds
+    accounting_at = transaction_at(payload.transaction_date)
     now = effective_at or utcnow()
     if is_approved:
         require_posting_period(db, {bank_id} if payload.client_direction else set(), at=now)
+        require_transaction_period(db, {bank_id} if payload.client_direction else set(), accounting_at)
     accounts = _get_or_create_accounts(case_id, db, for_update=is_approved)
     if is_approved and payload.client_direction:
         current = _balance(accounts["client"].id, db, approved_only=True)
@@ -261,6 +265,7 @@ def post_transaction(
         )
         _reject_client_deficit(projected)
         if payload.client_direction == "debit":
+            require_historical_funds(db, accounts["client"].id, bank_id, payload.amount_pence, accounting_at)
             _reject_client_deficit(_balance(accounts["client"].id, db, bank_id=bank_id, bank_only=True) - payload.amount_pence)
 
     pair_id = uuid.uuid4()
@@ -282,6 +287,7 @@ def post_transaction(
                 contact_id=party.contact_id,
                 posted_by_user_id=user.id,
                 posted_at=now,
+                transaction_at=accounting_at,
                 recognised_at=now if is_approved else None,
                 is_approved=is_approved,
                 is_anticipated=is_anticipated,
@@ -306,6 +312,7 @@ def post_transaction(
                 contact_id=party.contact_id,
                 posted_by_user_id=user.id,
                 posted_at=now,
+                transaction_at=accounting_at,
                 recognised_at=now if is_approved else None,
                 is_approved=is_approved,
                 is_anticipated=is_anticipated,
@@ -412,6 +419,12 @@ def update_ledger_pair_unapproved(
         for e in legs:
             e.firm_bank_account_id = bank_id
             e.payment_method = method
+
+    if "transaction_date" in payload.model_fields_set:
+        from app.ledger_transaction_dates import transaction_at
+        accounting_at = transaction_at(payload.transaction_date)
+        for e in legs:
+            e.transaction_at = accounting_at
 
     if payload.accounting_classification is not None:
         if not client_direction:
@@ -526,7 +539,7 @@ def get_ledger(case_id: uuid.UUID, db: Session) -> LedgerOut:
                     [accounts["client"].id, accounts["office"].id]
                 )
             )
-            .order_by(LedgerEntry.posted_at)
+            .order_by(func.date(ledger_effective_at()), LedgerEntry.posted_at, LedgerEntry.id)
         )
         .scalars()
         .all()
@@ -554,6 +567,8 @@ def get_ledger(case_id: uuid.UUID, db: Session) -> LedgerOut:
                 contact_id=e.contact_id,
                 posted_by_user_id=e.posted_by_user_id,
                 posted_at=e.posted_at,
+                recognised_at=e.recognised_at,
+                transaction_date=e.transaction_at.date() if e.transaction_at else None,
                 is_approved=e.is_approved,
                 is_anticipated=e.is_anticipated,
                 anticipated_for_date=e.anticipated_for_date,
@@ -650,6 +665,11 @@ def approve_ledger_pair(
             detail="You do not have permission to approve ledger postings.",
         )
 
+    from app.ledger_transaction_dates import require_transaction_period, require_historical_funds
+    if len({e.transaction_at for e in legs}) > 1:
+        raise HTTPException(409, "Posting legs have inconsistent transaction dates. Review before approval.")
+    accounting_at = legs[0].transaction_at
+    require_transaction_period(db, {e.firm_bank_account_id for e in legs if e.account_id == accounts["client"].id}, accounting_at)
     recognised_at = utcnow()
     require_posting_period(
         db,
@@ -683,6 +703,7 @@ def approve_ledger_pair(
 
     if client_direction == "debit":
         client_leg = next(e for e in legs if e.account_id == accounts["client"].id)
+        require_historical_funds(db, accounts["client"].id, client_leg.firm_bank_account_id, client_leg.amount_pence, accounting_at)
         _reject_client_deficit(
             _balance(
                 accounts["client"].id,

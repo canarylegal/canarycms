@@ -214,9 +214,13 @@ def ignore_statement_line(
 @router.get("/statements/lines/{line_id}/history")
 def statement_history(line_id: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     import json
-    return [{'id': str(event.id), 'action': event.action, 'created_at': event.created_at,
-             'actor_user_id': event.actor_user_id, 'changes': json.loads(event.meta_json)}
-            for event in recon.line_history(db, line_id=line_id, actor=user)]
+    result = [{'id': str(event.id), 'action': event.action, 'created_at': event.created_at,
+               'actor_user_id': event.actor_user_id, 'changes': json.loads(event.meta_json)}
+              for event in recon.line_history(db, line_id=line_id, actor=user)]
+    # Release the read's bank lock before the response permits another correction.
+    # Dependency cleanup may run after the response has already reached the browser.
+    db.commit()
+    return result
 
 
 @router.post("/statements/lines/{line_id}/restore", response_model=BankStatementLineOut)
@@ -519,3 +523,10 @@ def confirm_duplicate(line_id: uuid.UUID, payload: BankDuplicateIn,
     row = confirm_duplicate_line(db, line_id=line_id, actor=user, **payload.model_dump())
     db.commit()
     return _line_out(row)
+
+
+@router.get('/cashbook')
+def client_cashbook(bank_id: uuid.UUID | None = None, date_from: date | None = None,
+                    date_to: date | None = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.cashbook_service import cashbook
+    return cashbook(db, user, bank_id=bank_id, date_from=date_from, date_to=date_to)

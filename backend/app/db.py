@@ -111,7 +111,7 @@ REPORT_SNAPSHOT_PATHS = frozenset(f"/reports/{name}" for name in (
     "fee-earners", "client-office-balances", "billing", "wip", "time-recorded",
     "cases", "cases-opened", "events", "ledger-activity", "aged-debt", "exceptions",
     "accountant-pack", "accountant-pack/preview", "recent-approved-invoices",
-))
+)) | frozenset({'/accounts/banking/cashbook'})
 
 
 def get_db(request: Request = None):

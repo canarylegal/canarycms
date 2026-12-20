@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, date as CalendarDate
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -75,3 +75,29 @@ class ExactMatchesIn(BaseModel):
 class ExactAccountMatchesIn(BaseModel):
     model_config = {'extra': 'forbid'}
     banks: list[ExactMatchesIn] = Field(min_length=1, max_length=100)
+
+
+class OpeningDraft(BaseModel):
+    model_config = {'extra': 'forbid'}
+    date: CalendarDate | None = None
+    cash: str = Field(default='', max_length=64)
+    statement: str = Field(default='', max_length=64)
+    reference: str = Field(default='', max_length=1000)
+    reason: str = Field(default='', max_length=2000)
+    items: dict[uuid.UUID, str] = Field(default_factory=dict)
+    _reasons = field_validator('items')(OpeningIn.reasons.__func__)
+
+
+class PreparationIn(BaseModel):
+    model_config = {'extra': 'forbid'}
+    firm_bank_account_id: uuid.UUID
+    period_end_date: date
+    expected_version: int | None = Field(default=None, ge=0, strict=True)
+    balance: str = Field(default='', max_length=64)
+    reference: str = Field(default='', max_length=1000)
+    notes: str = Field(default='', max_length=4000)
+    evidence_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+    statement_import_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+    timing: dict[uuid.UUID, str] = Field(default_factory=dict)
+    opening: OpeningDraft = Field(default_factory=OpeningDraft)
+    _reasons = field_validator('timing')(OpeningIn.reasons.__func__)

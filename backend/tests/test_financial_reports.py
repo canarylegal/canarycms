@@ -194,7 +194,7 @@ def test_unknown_legacy_invoice_approval_fails_historical_report_explicitly():
 def test_snapshot_scope_excludes_reconciliation_mutations_and_covers_renderers():
     from app.db import REPORT_SNAPSHOT_PATHS
     from app.routers.reports import router
-    assert {route.path for route in router.routes} == REPORT_SNAPSHOT_PATHS
+    assert {route.path for route in router.routes} | {'/accounts/banking/cashbook'} == REPORT_SNAPSHOT_PATHS
     assert '/reports/reconciliations' not in REPORT_SNAPSHOT_PATHS
     assert '/reports/reconciliations/id/approve' not in REPORT_SNAPSHOT_PATHS
 

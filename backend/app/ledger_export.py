@@ -30,9 +30,17 @@ def _description_display(entry: LedgerEntryOut) -> str:
     return d
 
 
+def _entry_date(entry):
+    return entry.transaction_date or (entry.recognised_at or entry.posted_at).date()
+
+
+def _entry_order(entry):
+    return (_entry_date(entry), entry.posted_at.replace(tzinfo=timezone.utc), str(entry.id))
+
+
 def _running_balances(entries: list[LedgerEntryOut]) -> dict[str, tuple[int | None, int | None]]:
     """Map entry id → (office_balance_pence, client_balance_pence); None when row is pending."""
-    sorted_entries = sorted(entries, key=lambda e: e.posted_at)
+    sorted_entries = sorted(entries, key=_entry_order)
     office = 0
     client = 0
     out: dict[str, tuple[int | None, int | None]] = {}
@@ -75,11 +83,13 @@ def build_case_ledger_workbook(case: Case, ledger: LedgerOut) -> Workbook:
             "Office balance (£)",
             "Client balance (£)",
             "Status",
+            "Entered (UTC)",
+            "Approved (UTC)",
         ]
     )
 
     balances = _running_balances(ledger.entries)
-    for entry in sorted(ledger.entries, key=lambda e: e.posted_at):
+    for entry in sorted(ledger.entries, key=_entry_order):
         office_bal, client_bal = balances.get(str(entry.id), (None, None))
         od = oc = cd = cc = ""
         if entry.account_type == "office":
@@ -94,7 +104,7 @@ def build_case_ledger_workbook(case: Case, ledger: LedgerOut) -> Workbook:
                 cc = pence_to_pounds_str(entry.amount_pence)
         ws.append(
             [
-                entry.posted_at.strftime("%Y-%m-%d"),
+                _entry_date(entry).isoformat(),
                 entry.contact_label or "",
                 _description_display(entry),
                 entry.reference or "",
@@ -105,6 +115,8 @@ def build_case_ledger_workbook(case: Case, ledger: LedgerOut) -> Workbook:
                 float(pence_to_pounds_str(office_bal)) if office_bal is not None else "",
                 float(pence_to_pounds_str(client_bal)) if client_bal is not None else "",
                 "Pending" if _entry_pending(entry) else "Approved",
+                entry.posted_at.isoformat(),
+                entry.recognised_at.isoformat() if entry.recognised_at else "",
             ]
         )
     autofit_workbook(wb)

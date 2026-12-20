@@ -158,6 +158,7 @@ export type UserPermissionCategoryOut = {
   perm_post_client: boolean
   perm_post_office: boolean
   perm_post_anticipated: boolean
+  perm_approve_reconciliations: boolean
   perm_approve_payments: boolean
   perm_approve_invoices: boolean
   perm_reports: boolean

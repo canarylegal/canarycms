@@ -6,7 +6,7 @@ import {MatchingDialog} from './MatchingDialog'
 export type MatchingPosting = {pair_id:string; case_id:string; case_number:string; date:string; amount_pence:number; description:string; reference:string|null}
 export type MatchingLine = {id:string; import_id:string; version:number; date:string; amount_pence:number; description:string; reference:string|null; status:string; exact_pair_id:string|null; matched_pair_id:string|null; matched_posting:MatchingPosting|null; reason:string; candidate_count:number; duplicate_originals:{id:string; import_id:string; date:string; amount_pence:number; description:string}[]}
 export type MatchingPlan = {period_start?:string|null;period_end?:string;token:string; lines:MatchingLine[]; postings:MatchingPosting[]; totals:{total:number; matched:number; exact:number; duplicates:number; needs_attention:number}; imports:{id:string; filename:string}[]}
-const labels:Record<string,string> = {exact:'Auto match', matched:'Matched', unmatched:'Unmatched', ambiguous:'Unmatched', possible_duplicate:'Possible duplicate', duplicate:'Confirmed duplicate', ignored:'Ignored — needs review', after_date:'After reconciliation date'}
+const labels:Record<string,string> = {exact:'Suggested match', matched:'Matched', unmatched:'Unmatched', ambiguous:'Unmatched', possible_duplicate:'Possible duplicate', duplicate:'Confirmed duplicate', ignored:'Ignored — needs review', after_date:'After reconciliation date'}
 const money = formatMoneyPence
 
 export type MatchingBank={id:string;name:string;locked:boolean}
@@ -84,7 +84,7 @@ export function ReconciliationMatching({token,banks,date,busy,run,onChanged,feed
       {!!plan&&plan.lines.length>periodLines.length&&!from&&!to&&<p>{plan.lines.length-periodLines.length} {plan.lines.length-periodLines.length===1?'entry is':'entries are'} outside the default period. <button className="btn" onClick={()=>{const dates=plan.lines.map(l=>l.date).sort();setFrom(dates[0]);setTo(dates[dates.length-1])}}>Show all dates</button></p>}
       </div></details>
     </fieldset>
-    <div className="row threeWayActions"><button className="btn primary matchingConfirmAll" disabled={disabled||!exact.length} onClick={()=>void run(()=>confirm(exact),'matching')}>{exact.length?`Confirm all exact matches (${exact.length})`:eligible.length&&!unmatched.length?'All entries matched':'No exact matches to confirm'}</button><button className="btn" disabled={disabled} onClick={()=>void run(async()=>{await load();onChanged(banks.map(b=>b.id))},'matching')}>Refresh matching</button></div>
+    <div className="row threeWayActions"><button className="btn primary matchingConfirmAll" disabled={disabled||!exact.length} onClick={()=>{const hidden=exact.filter(line=>!filtered.some(item=>item.id===line.id)).length;if(hidden&&!window.confirm(`Confirm ${exact.length} exact suggestions across the selected banks? ${hidden} are hidden by your display filters.`))return;void run(()=>confirm(exact),'matching')}}>{exact.length?`Confirm all exact matches (${exact.length})`:eligible.length&&!unmatched.length?'All entries matched':'No exact matches to confirm'}</button><button className="btn" disabled={disabled} onClick={()=>void run(async()=>{await load();onChanged(banks.map(b=>b.id))},'matching')}>Refresh matching</button></div>
     {!loading&&!error&&<section className="matchingProgress" aria-label="Matching progress">
       <div className="matchingProgressHeading"><h3>Matching progress</h3><small>Reconciliation period · all selected banks</small></div>
       <div className="matchingProgressCards">
@@ -99,7 +99,7 @@ export function ReconciliationMatching({token,banks,date,busy,run,onChanged,feed
           <div className="matchingProgressLegend"><span className="matchingProgressMatched">{money(matchedValue)} matched</span><span className="matchingProgressUnmatched">{money(unmatchedValue)} unmatched</span></div>
         </div>
       </div>
-      <small>Receipts and payments are added as positive amounts. Unconfirmed auto matches count as unmatched. Display filters do not change these totals.</small>
+      <small>Receipts and payments are added as positive amounts. Unconfirmed suggested matches count as unmatched. Display filters do not change these totals.</small>
       {!!duplicates.length&&<small>{duplicates.length} confirmed duplicates · {money(gross(duplicates))} excluded from progress totals.</small>}
       {!eligible.length&&<p>No bank entries to match in this period.</p>}
     </section>}

@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import case as sql_case, func, select, or_
-from app.reporting_cutoffs import ledger_effective_at
+from app.reporting_cutoffs import entry_effective_at, ledger_effective_at
 from app.models import CaseInvoiceAllocation, InvoiceAllocationReversal
 from sqlalchemy.orm import Session
 
@@ -571,7 +571,7 @@ def report_ledger_activity(
                 "client_name": case.client_name,
                 "matter_description": case.title,
                 "fee_earner_name": _fee_earner_label(db, case.fee_earner_user_id),
-                "posted_at": entry.recognised_at or entry.posted_at,
+                "posted_at": entry_effective_at(entry),
                 "posted_by_name": poster_name,
                 "description": entry.description or "",
                 "reference": entry.reference,
@@ -661,7 +661,7 @@ def report_ledger_leg_activity(
                 client_name=case.client_name,
                 matter_description=case.title,
                 fee_earner_name=_fee_earner_label(db, case.fee_earner_user_id),
-                posted_at=entry.recognised_at or entry.posted_at,
+                posted_at=entry_effective_at(entry),
                 posted_by_name=poster_name,
                 description=entry.description or "",
                 reference=entry.reference,
@@ -892,7 +892,7 @@ def _pending_ledger_approvals(
                 "client_name": case.client_name,
                 "matter_description": case.title,
                 "fee_earner_name": _fee_earner_label(db, case.fee_earner_user_id),
-                "posted_at": entry.recognised_at or entry.posted_at,
+                "posted_at": entry_effective_at(entry),
                 "posted_by_user_id": entry.posted_by_user_id,
                 "posted_by_name": poster_name,
                 "description": entry.description or "",
@@ -1031,7 +1031,7 @@ def _large_postings(
                 "client_name": case.client_name,
                 "matter_description": case.title,
                 "fee_earner_name": _fee_earner_label(db, case.fee_earner_user_id),
-                "posted_at": entry.recognised_at or entry.posted_at,
+                "posted_at": entry_effective_at(entry),
                 "posted_by_name": poster_name,
                 "description": entry.description or "",
                 "amount_pence": int(entry.amount_pence),

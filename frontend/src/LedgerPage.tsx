@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { requestKey } from './requestKey'
+import { accountingToday, ledgerAccountingDate, compareLedgerEntries } from './ledgerDates'
 import { apiFetch, apiUrl, applyAuthHeaders } from './api'
 import { downloadInvoiceDocument, invoiceDownloadFilename } from './invoiceDownload'
 import { ContactSearchPicker } from './ContactSearchPicker'
@@ -58,14 +59,6 @@ function balanceLabel(p: number): string {
   return pence(p)
 }
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  })
-}
-
 function formatIsoDate(isoDate: string): string {
   const [y, m, d] = isoDate.split('-').map(Number)
   return new Date(y, m - 1, d).toLocaleDateString('en-GB', {
@@ -77,7 +70,7 @@ function formatIsoDate(isoDate: string): string {
 
 function formatLedgerEntryDate(e: LedgerEntryOut): string {
   if (e.is_anticipated && e.anticipated_for_date) return formatIsoDate(e.anticipated_for_date)
-  return formatDate(e.posted_at)
+  return formatIsoDate(ledgerAccountingDate(e))
 }
 
 type AccountFilter = 'all' | 'client' | 'office'
@@ -154,6 +147,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
   const [amountStr, setAmountStr] = useState('')
   const [postError, setPostError] = useState<string | null>(null)
   const [postBusy, setPostBusy] = useState(false)
+  const [transactionDate, setTransactionDate] = useState(accountingToday)
   const [postKind, setPostKind] = useState<PostKind>('anticipated')
   const [anticipatedForDate, setAnticipatedForDate] = useState('')
   const [bankAccounts, setBankAccounts] = useState<FirmBankAccountOut[]>([])
@@ -190,6 +184,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
     reference: string
     isAnticipated: boolean
     anticipatedForDate: string
+    transactionDate: string
     accountingClassification: string | null
     clientPosting: boolean
     bankId: string
@@ -336,6 +331,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
   function openPost() {
     postingRequest.current = null
     setForm(EMPTY_POST)
+    setTransactionDate(accountingToday())
     setAmountStr('')
     setPostError(null)
     setPostKind('anticipated')
@@ -428,6 +424,10 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
       setPostError('Description is required.')
       return
     }
+    if (!postingAnticipated && (!transactionDate || transactionDate > accountingToday())) {
+      setPostError('Select the transaction date, no later than today.')
+      return
+    }
     if (postingAnticipated && !anticipatedForDate) {
       setPostError('Select the anticipated payment date.')
       return
@@ -459,6 +459,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
       case_contact_id: contactMode === 'matter' ? contactPickId : null,
       contact_id: contactMode === 'global' ? contactPickId : null,
       anticipated: postingAnticipated,
+      transaction_date: postingAnticipated ? null : transactionDate,
       anticipated_for_date: postingAnticipated ? anticipatedForDate : null,
       firm_bank_account_id: needsBank ? bankAccountId : null,
       payment_method: needsBank ? (paymentMethod as PaymentMethod) : null,
@@ -490,7 +491,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
 
   const runningById = useMemo(() => {
     const sorted = [...entries].sort(
-      (a, b) => new Date(a.posted_at).getTime() - new Date(b.posted_at).getTime(),
+      compareLedgerEntries,
     )
     let o = 0
     let c = 0
@@ -509,7 +510,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
     return m
   }, [entries])
 
-  const visible = filter === 'all' ? entries : entries.filter((e) => e.account_type === filter)
+  const visible = (filter === 'all' ? [...entries] : entries.filter((e) => e.account_type === filter)).sort(compareLedgerEntries)
 
   const approveRep = new Map<string, string>()
   for (const e of visible) {
@@ -566,6 +567,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
       reference: leg.reference ?? '',
       isAnticipated: legs.some((e) => e.is_anticipated),
       anticipatedForDate: leg.anticipated_for_date ?? '',
+      transactionDate: leg.transaction_date ?? '',
       accountingClassification: legs.find((e) => e.account_type === 'client')?.accounting_classification ?? null,
       clientPosting: legs.some((e) => e.account_type === 'client'),
       bankId: legs.find((e) => e.account_type === 'client')?.firm_bank_account_id ?? '',
@@ -994,7 +996,12 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
                 const rc = runningById.get(e.id)
                 return (
                   <tr key={e.id} className={rowClass}>
-                    <td className="ledgerDateCell ledgerColDate">{formatLedgerEntryDate(e)}</td>
+                    <td className="ledgerDateCell ledgerColDate">{formatLedgerEntryDate(e)}
+                      <details className="muted" style={{ fontSize: '0.8em' }}><summary>Audit dates</summary>
+                        <div>Entered: {new Date(e.posted_at).toLocaleString('en-GB')}</div>
+                        <div>Approved: {e.recognised_at ? new Date(e.recognised_at).toLocaleString('en-GB') : e.is_approved ? 'Legacy time not recorded' : 'Pending'}</div>
+                      </details>
+                    </td>
                     <td className="ledgerPartyCell ledgerColParty">{e.contact_label ?? <span className="muted">N/A</span>}</td>
                     <td className="ledgerColDesc">
                       <div className="ledgerDescStack">
@@ -1381,6 +1388,12 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
                 />
               </label>
             )}
+
+            {!postingAnticipated && <label className="ledgerPostLabel">
+              Transaction date
+              <input className="input" type="date" required max={accountingToday()} value={transactionDate} onChange={e => setTransactionDate(e.target.value)} />
+              <span className="muted">Date the money was received or paid. Entry and approval times are recorded separately. Approved periods cannot be backdated.</span>
+            </label>}
 
             {/* ── Description ── */}
             <label className="ledgerPostLabel">
@@ -1929,6 +1942,7 @@ export function LedgerPage({ caseId, token, currentUserId, onCaseChanged }: Prop
           reference={editPair.reference}
           isAnticipated={editPair.isAnticipated}
           anticipatedForDate={editPair.anticipatedForDate}
+          transactionDate={editPair.transactionDate}
           accountingClassification={editPair.accountingClassification}
           clientPosting={editPair.clientPosting}
           bankId={editPair.bankId}

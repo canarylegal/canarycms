@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.bank_accounts_service import get_bank_account
-from app.reporting_cutoffs import accounting_cutoff, ledger_effective_at, external_client_movement
+from app.reporting_cutoffs import entry_effective_at, accounting_cutoff, ledger_effective_at, external_client_movement
 from app.bank_recon_service import list_bank_reconciliations, unpresented_client_legs
 from app.models import (
     BankStatementLine,
@@ -89,7 +89,7 @@ def _cashbook_rows(
             continue
         out.append(
             [
-                (e.recognised_at or e.posted_at).date().isoformat(),
+                entry_effective_at(e).date().isoformat(),
                 case.case_number or "",
                 e.description,
                 e.reference or "",
@@ -175,7 +175,7 @@ def build_eom_zip(
                 ["Date", "Matter", "Description", "Direction", "Amount_GBP", "Reference"],
                 [
                     [
-                        u["recognised_at"].date().isoformat(),
+                        (u.get("transaction_date") or u["recognised_at"].date()).isoformat(),
                         u.get("case_number") or "",
                         u["description"],
                         u["direction"],

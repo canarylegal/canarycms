@@ -63,9 +63,8 @@ test(`pending bank details, journal exclusion and import safeguards work from ${
     expect(outstanding[0].recognised_at).toBeTruthy()
     expect(outstanding.some((r: { pair_id: string }) => [journal.from_pair_id, journal.to_pair_id].includes(r.pair_id))).toBe(false)
 
-    await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Reports',exact:true}).click()
-    await page.locator('.reportsReportSelect .singleSelectDropdownTrigger').click()
-    await page.getByRole('option',{name:'Client account reconcile',exact:true}).click()
+    await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Accounts',exact:true}).click()
+    await page.getByRole('tab',{name:'Reconciliations',exact:true}).click()
   await page.getByRole('button',{name:'New reconciliation',exact:true}).click()
     const reconciliation=page.getByRole('region',{name:'Three-way reconciliation'})
     await selectReconciliationBank(page,bank)

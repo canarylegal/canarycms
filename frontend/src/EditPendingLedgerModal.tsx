@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { accountingToday } from './ledgerDates'
 import { apiFetch } from './api'
 import type { ApiError } from './api'
 import type { FirmBankAccountOut, PaymentMethod } from './types/bank'
@@ -13,6 +14,7 @@ export type EditPendingLedgerModalProps = {
   reference: string
   isAnticipated: boolean
   anticipatedForDate: string
+  transactionDate?: string
   accountingClassification?: string | null
   clientPosting?: boolean
   bankId?: string
@@ -31,6 +33,7 @@ export function EditPendingLedgerModal({
   reference,
   isAnticipated,
   anticipatedForDate,
+  transactionDate = '',
   accountingClassification = null,
   clientPosting = false,
   bankId = '',
@@ -43,6 +46,7 @@ export function EditPendingLedgerModal({
   const [desc, setDesc] = useState('')
   const [ref, setRef] = useState('')
   const [expectedDate, setExpectedDate] = useState('')
+  const [accountingDate, setAccountingDate] = useState('')
   const [banks, setBanks] = useState<FirmBankAccountOut[]>([])
   const [selectedBank, setSelectedBank] = useState('')
   const [classification, setClassification] = useState('')
@@ -56,11 +60,12 @@ export function EditPendingLedgerModal({
     setDesc(description)
     setRef(reference)
     setExpectedDate(anticipatedForDate)
+    setAccountingDate(transactionDate)
     setSelectedBank(bankId)
     setMethod(paymentMethod)
     setClassification(accountingClassification || '')
     setErr(null)
-  }, [open, amountPence, description, reference, anticipatedForDate, bankId, paymentMethod, accountingClassification])
+  }, [open, amountPence, description, reference, anticipatedForDate, transactionDate, bankId, paymentMethod, accountingClassification])
 
   useEffect(() => {
     if (!open || !clientPosting) return
@@ -87,6 +92,11 @@ export function EditPendingLedgerModal({
       setBusy(false)
       return
     }
+    if (accountingDate > accountingToday()) {
+      setErr('Transaction date cannot be in the future.')
+      setBusy(false)
+      return
+    }
     if (isAnticipated && !expectedDate) {
       setErr('Select the anticipated payment date.')
       setBusy(false)
@@ -103,6 +113,7 @@ export function EditPendingLedgerModal({
         method: 'PATCH',
         json: {
           amount_pence: penceVal,
+          ...(accountingDate !== transactionDate ? { transaction_date: accountingDate || null } : {}),
           description: desc.trim(),
           reference: ref.trim() || null,
           ...(clientPosting && classification ? { accounting_classification: classification } : {}),
@@ -144,6 +155,11 @@ export function EditPendingLedgerModal({
           <label className="field">
             <span>Reference</span>
             <input className="input" value={ref} onChange={(e) => setRef(e.target.value)} disabled={busy} />
+          </label>
+          <label className="field">
+            <span>Transaction date (optional)</span>
+            <input className="input" type="date" value={accountingDate} max={accountingToday()} disabled={busy} onChange={e => setAccountingDate(e.target.value)} />
+            <span className="muted">Set only when the money was actually received or paid. Leave blank to use the approval date. The anticipated date is not an accounting date.</span>
           </label>
           {isAnticipated ? (
             <label className="field">

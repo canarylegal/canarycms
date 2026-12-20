@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth_principal import AuthPrincipal
+from app.audit import log_event
 from app.db import get_db
 from app.deps import require_recovery_operator
 from app.permission_category_bootstrap import is_builtin_category_id
@@ -27,6 +28,7 @@ def _category_out(row: UserPermissionCategory) -> UserPermissionCategoryOut:
         perm_post_client=row.perm_post_client,
         perm_post_office=row.perm_post_office,
         perm_post_anticipated=row.perm_post_anticipated,
+        perm_approve_reconciliations=row.perm_approve_reconciliations,
         perm_approve_payments=row.perm_approve_payments,
         perm_approve_invoices=row.perm_approve_invoices,
         perm_reports=row.perm_reports,
@@ -65,6 +67,7 @@ def create_category(
         perm_post_client=payload.perm_post_client,
         perm_post_office=payload.perm_post_office,
         perm_post_anticipated=payload.perm_post_anticipated,
+        perm_approve_reconciliations=payload.perm_approve_reconciliations,
         perm_approve_payments=payload.perm_approve_payments,
         perm_approve_invoices=payload.perm_approve_invoices,
         perm_reports=payload.perm_reports,
@@ -74,6 +77,8 @@ def create_category(
     )
     db.add(row)
     try:
+        db.flush()
+        log_event(db, actor_user_id=_operator.actor_user_id, action='permission_category.create', entity_type='user_permission_category', entity_id=str(row.id), meta={'recovery_operator':_operator.is_master_recovery,'permissions':payload.model_dump()})
         db.commit()
     except Exception:
         db.rollback()
@@ -92,6 +97,7 @@ def patch_category(
     row = db.get(UserPermissionCategory, category_id)
     if not row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
+    before = _category_out(row).model_dump(mode="json")
     data = payload.model_dump(exclude_unset=True)
     if "name" in data and data["name"] is not None:
         row.name = data["name"].strip()
@@ -100,6 +106,7 @@ def patch_category(
         "perm_post_client",
         "perm_post_office",
         "perm_post_anticipated",
+        "perm_approve_reconciliations",
         "perm_approve_payments",
         "perm_approve_invoices",
         "perm_reports",
@@ -110,6 +117,8 @@ def patch_category(
     row.updated_at = datetime.utcnow()
     db.add(row)
     try:
+        db.flush()
+        log_event(db, actor_user_id=_operator.actor_user_id, action='permission_category.update', entity_type='user_permission_category', entity_id=str(row.id), meta={'recovery_operator':_operator.is_master_recovery,'before':before,'after':_category_out(row).model_dump(mode='json')})
         db.commit()
     except Exception:
         db.rollback()

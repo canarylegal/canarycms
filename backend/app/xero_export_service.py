@@ -8,6 +8,7 @@ from datetime import date, datetime, timezone
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
+from app.reporting_cutoffs import ledger_effective_at, entry_effective_at, accounting_cutoff
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -65,10 +66,11 @@ def build_xero_journal_csv(
         .where(
             LedgerAccount.account_type == LedgerAccountType.office,
             LedgerEntry.is_approved.is_(True),
-            LedgerEntry.posted_at >= start,
-            LedgerEntry.posted_at <= end,
+            LedgerEntry.is_anticipated.is_(False),
+            ledger_effective_at() >= start,
+            ledger_effective_at() < accounting_cutoff(period_to),
         )
-        .order_by(LedgerEntry.posted_at)
+        .order_by(ledger_effective_at(), LedgerEntry.posted_at, LedgerEntry.id)
     )
 
     buf = io.StringIO()
@@ -90,7 +92,7 @@ def build_xero_journal_csv(
     for e, case in db.execute(q).all():
         matter = case.case_number or str(case.id)[:8]
         narr = f"{matter} - {e.description}"[:200]
-        dt = e.posted_at.date().isoformat()
+        dt = entry_effective_at(e).date().isoformat()
         amt = f"{e.amount_pence / 100:.2f}"
         # Heuristic: invoice-like office debit → income; credit → bank/receipt
         desc_l = (e.description or "").lower()

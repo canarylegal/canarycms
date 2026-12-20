@@ -1,0 +1,12 @@
+export type Coverage = {as_of:string;can_approve:boolean;accounts:{bank_id:string;bank_name:string;active:boolean;last_approved:string|null;last_format:string|null;next_due:string|null;state:string;draft_count:number;latest_draft:string|null}[]}
+const date=(value:string|null)=>value?new Date(`${value}T12:00:00`).toLocaleDateString('en-GB'):'—'
+const labels:Record<string,string>={never_reconciled:'No bank-specific approval',overdue:'Overdue',due_soon:'Due within 7 days',current:'Within 5 weeks',future_approval:'Future approval — investigate cutoff'}
+export function ReconciliationCoverage({value,onBank}:{value:Coverage;onBank:(id:string)=>void}){
+ return <section className="reconciliationCoverage" aria-label="Account reconciliation coverage"><details><summary>Account coverage and due dates · {value.accounts.length} banks · {value.accounts.filter(item=>item.state!=='current').length} to review</summary>
+ <p>All listed client banks · checked {date(value.as_of)}. Dates run from the last approved cutoff. Confirm the firm’s complete account inventory, including inactive/closed accounts and any other accounts operated for clients.</p>
+ <div className="threeWaySchedule" role="region" aria-label="Reconciliation due dates" tabIndex={0}><table className="reportsTable"><thead><tr><th>Bank</th><th>Last approved cutoff</th><th>Next due</th><th>Position</th><th>Drafts</th><th>Reports</th></tr></thead><tbody>{value.accounts.map(item=><tr key={item.bank_id}>
+ <td>{item.bank_name}{!item.active&&<small className="matchingDetail">Inactive — confirm closure and remaining obligations</small>}</td><td>{date(item.last_approved)}{item.last_format==='original'&&<small className="matchingDetail">Original-format approval</small>}</td><td>{date(item.next_due)}</td><td className={item.state==='overdue'||item.state==='never_reconciled'||item.state==='future_approval'?'error':''}>{labels[item.state]||item.state}</td><td>{item.draft_count}{item.latest_draft&&<small className="matchingDetail">Latest cutoff {date(item.latest_draft)}</small>}</td><td><button className="btn" onClick={()=>onBank(item.bank_id)}>Filter reports</button></td>
+ </tr>)}{!value.accounts.length&&<tr><td colSpan={6}>No client banks configured.</td></tr>}</tbody></table></div>
+ <p>Firm-wide historical reports remain in the register; they are not assumed to prove completion for each bank. Inactive accounts are not automatically exempted.</p>
+ </details></section>
+}

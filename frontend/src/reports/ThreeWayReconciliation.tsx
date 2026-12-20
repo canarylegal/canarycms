@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react'
 import { apiFetch, apiUrl, applyAuthHeaders } from '../api'
 import type { FirmBankAccountOut, UnpresentedLedgerLegOut } from '../types/bank'
+import type {Coverage} from './ReconciliationCoverage'
 import { ReconciliationRegister, type StoredReport } from './ReconciliationRegister'
 import { StoredReconciliation } from './StoredReconciliation'
 import { ReconciliationMatching, type MatchingPlan } from './ReconciliationMatching'
@@ -8,11 +9,12 @@ import { StatementEvidencePanel, type StatementEvidence, type StatementUpload } 
 import type { ReportTab } from './types'
 import { localToday, formatMoneyPence, parsePoundsToPence } from './utils'
 
-type Client = { case_id: string; case_number: string; balance_pence: number }
-type Movement = { pair_id: string; date?: string; case_number?: string; description: string; amount_pence: number; reason?: string; confirmed?: boolean; classification?: string; reference?: string }
+type Client = { case_id: string; case_number: string; client_name?:string; matter_title?:string; balance_pence: number }
+type Movement = { running_balance_pence?:number; client_name?:string; matter_title?:string; pair_id: string; date?: string; case_number?: string; description: string; amount_pence: number; reason?: string; confirmed?: boolean; classification?: string; reference?: string }
 type Continuity = {id:string;version:number;date:string;status:string;reference:string;statement_balance_pence:number;cashbook_balance_pence:number;client_ledger_total_pence:number;period_movement_pence:number;roll_forward_difference_pence:number}
 type ReviewContext = {previous:Continuity|null;carried_timing:Record<string,string>;issues:string[];cashbook_balance_pence:number;client_ledger_total_pence:number}
 type Report = {
+  presentation?:{version:number;cashbook:Movement[];clients:Client[];debit_clients:Client[];credit_total_pence:number;debit_total_pence:number;opening_balance_pence:number;closing_balance_pence:number}
   continuity?:Continuity|null
   selected_statement_imports?: {id:string}[]
   statement_evidence?: StatementEvidence[]
@@ -23,8 +25,9 @@ type Report = {
   unmatched: { id: string; date: string; description: string; amount_pence: number; ignored: boolean }[]
   issues: string[]; opening: { date: string; balance_pence: number; reference: string } | null
 }
-type Saved = { id: string; version: number; status: string; format: string; date: string; bank_id: string; notes: string; report: Report | null; prepared_by: string; prepared_at: string; approved_by: string | null; approved_at: string | null }
-type Opening = { clients: Client[]; unallocated: Client[]; outstanding: UnpresentedLedgerLegOut[]; previous_id: string | null; previous?: {date: string; reference: string} | null }
+type Preparation = {balance:string;reference:string;notes:string;timing:Record<string,string>;evidence:StatementEvidence[];evidence_ids:string[];statement_import_ids:string[];opening:{date:string|null;cash:string;statement:string;reference:string;reason:string;items:Record<string,string>}}
+type Saved = { preparation?:Preparation|null; id: string; version: number; status: string; format: string; date: string; bank_id: string; notes: string; report: Report | null; prepared_by: string; prepared_at: string; approved_by: string | null; approved_at: string | null }
+type Opening = { clients: Client[]; unallocated: Client[]; outstanding: UnpresentedLedgerLegOut[]; previous_id: string | null; previous?: {date: string; reference: string;statement_balance_pence?:number;cashbook_balance_pence?:number;client_ledger_total_pence?:number;outstanding_receipts_pence?:number;outstanding_payments_pence?:number;adjusted_bank_balance_pence?:number} | null }
 const evidenceSignature = (items: StatementEvidence[]) => JSON.stringify(items.map(item => [item.id, item.sha256, item.import_id, item.line_count, item.period_from, item.period_to]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))))
 const money = formatMoneyPence
 // Owned by App for this login only. Financial drafts are never written to browser storage.
@@ -43,7 +46,12 @@ type BankWork = {
   opening:Opening|null;openingItems:Record<string,string>
 }
 const emptyWork:BankWork={contextApplied:false,carriedTiming:{},importIds:[],matchingChanged:false,balance:'',reference:'',notes:'',timing:{},report:null,evidence:[],selected:null,reason:'',openingDate:'',openingCash:'',openingStatement:'',openingRef:'',openingReason:'',opening:null,openingItems:{}}
-function workFrom(row:Saved):BankWork{return {...emptyWork,contextApplied:true,selected:row,report:row.report,evidence:row.report?.statement_evidence||[],importIds:row.report?.selected_statement_imports?.map(i=>i.id)||[],notes:row.notes||'',balance:row.report?(row.report.statement_balance_pence/100).toFixed(2):'',reference:row.report?.statement_reference||'',timing:row.report?.timing||{}}}
+function workFrom(row:Saved):BankWork{
+ const p=row.preparation
+ return {...emptyWork,contextApplied:!p,selected:row,report:p?null:row.report,evidence:p?.evidence||row.report?.statement_evidence||[],importIds:p?.statement_import_ids||row.report?.selected_statement_imports?.map(i=>i.id)||[],notes:p?.notes||row.notes||'',balance:p?p.balance:row.report?(row.report.statement_balance_pence/100).toFixed(2):'',reference:p?.reference||row.report?.statement_reference||'',timing:p?.timing||row.report?.timing||{},openingDate:p?.opening.date||'',openingCash:p?.opening.cash||'',openingStatement:p?.opening.statement||'',openingRef:p?.opening.reference||'',openingReason:p?.opening.reason||'',openingItems:p?.opening.items||{}}
+}
+function preparationFrom(w:BankWork){return {balance:w.balance,reference:w.reference,notes:w.notes,evidence_ids:w.evidence.map(e=>e.id).sort(),statement_import_ids:[...w.importIds].sort(),timing:Object.fromEntries(Object.entries(w.timing).filter(([,v])=>v.trim()).sort()),opening:{date:openingIsDirty(w)?w.openingDate||null:null,cash:w.openingCash,statement:w.openingStatement,reference:w.openingRef,reason:w.openingReason,items:Object.fromEntries(Object.entries(w.openingItems).filter(([,v])=>v.trim()).sort())}}}
+
 function useBankField<K extends keyof BankWork>(bank:string,accounts:Record<string,BankWork>,setAccounts:Dispatch<SetStateAction<Record<string,BankWork>>>,key:K){
   const setter=useCallback((value:SetStateAction<BankWork[K]>)=>setAccounts(current=>{
     const account=current[bank]||emptyWork
@@ -51,7 +59,7 @@ function useBankField<K extends keyof BankWork>(bank:string,accounts:Record<stri
   }),[bank,setAccounts,key])
   return [(accounts[bank]||emptyWork)[key],setter] as const
 }
-function workUnsaved(w:BankWork){return Boolean(w.selected?.report&&(w.matchingChanged||JSON.stringify([...w.importIds].sort())!==JSON.stringify((w.selected.report.selected_statement_imports||[]).map(i=>i.id).sort())||parsePoundsToPence(w.balance)!==w.selected.report.statement_balance_pence||evidenceSignature(w.evidence)!==evidenceSignature(w.selected.report.statement_evidence||[])||w.reference!==w.selected.report.statement_reference||w.notes!==(w.selected.notes||'')||JSON.stringify(Object.entries(w.timing).filter(([,v])=>v.trim()).sort())!==JSON.stringify(Object.entries(w.selected.report.timing).sort())))}
+function workUnsaved(w:BankWork){if(w.selected?.preparation)return w.matchingChanged||JSON.stringify(preparationFrom(w))!==JSON.stringify(preparationFrom(workFrom(w.selected)));return Boolean(w.selected?.report&&(w.matchingChanged||JSON.stringify([...w.importIds].sort())!==JSON.stringify((w.selected.report.selected_statement_imports||[]).map(i=>i.id).sort())||parsePoundsToPence(w.balance)!==w.selected.report.statement_balance_pence||evidenceSignature(w.evidence)!==evidenceSignature(w.selected.report.statement_evidence||[])||w.reference!==w.selected.report.statement_reference||w.notes!==(w.selected.notes||'')||JSON.stringify(Object.entries(w.timing).filter(([,v])=>v.trim()).sort())!==JSON.stringify(Object.entries(w.selected.report.timing).sort())))}
 function workDirty(w:BankWork=emptyWork){return w.selected?.status!=='approved'&&(w.selected?workUnsaved(w):Boolean(w.importIds.length||w.evidence.length||w.balance||w.reference||w.notes||Object.values(w.timing).some(Boolean)))}
 function openingIsDirty(w:BankWork=emptyWork){return Boolean(w.openingCash||w.openingStatement||w.openingRef||w.openingReason||Object.values(w.openingItems).some(Boolean))}
 function readableDate(value: string) {
@@ -65,7 +73,7 @@ function Schedule({label, children}: {label: string; children: ReactNode}) {
 }
 function EmptyRow({columns}: {columns: number}) { return <tr><td colSpan={columns}>None.</td></tr> }
 
-export function ThreeWayReconciliation({ token, workspace, matchingOnly = false }: { token: string; workspace?: ReportsWorkspace; matchingOnly?: boolean }) {
+export function ThreeWayReconciliation({ token, workspace, matchingOnly = false, initialBank, onInitialBankConsumed }: { token: string; workspace?: ReportsWorkspace; matchingOnly?: boolean; initialBank?: string; onInitialBankConsumed?: () => void }) {
   const [screen,setScreen] = useState<'register'|'workflow'|'original'>(matchingOnly?'workflow':'register')
   const [original,setOriginal] = useState<StoredReport|null>(null)
   const [loading,setLoading] = useState(true)
@@ -86,6 +94,17 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
   const [uploads,setUploads]=useRetainedState<StatementUpload[]>(workspace,'statementUploads',[])
   const [date,setDate]=useRetainedState(workspace,'date',localToday)
   const [statementMessage,setStatementMessage]=useRetainedState(workspace,'statementMessage','')
+  useEffect(() => {
+    if (!initialBank) return
+    setAccounts(current => current[initialBank]?.selected?.status==='draft' ? current : {...current,[initialBank]:emptyWork})
+    setBank(initialBank); setScope([initialBank]); setStep(1); setApprovedView(false); setScreen('workflow')
+    onInitialBankConsumed?.()
+  }, [initialBank, onInitialBankConsumed, setBank, setScope, setStep, setApprovedView, setAccounts])
+  const [coverage,setCoverage]=useState<Coverage|null>(null)
+  const canApprove=coverage?.can_approve===true
+  const today=coverage?.as_of||localToday()
+  const [correctOpening,setCorrectOpening]=useState(false)
+  useEffect(()=>setCorrectOpening(false),[bank,screen])
   const [saved, setSaved] = useState<StoredReport[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -108,17 +127,27 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
   const [opening,setOpening]=useBankField(bank,accounts,setAccounts,'opening')
   const [openingItems,setOpeningItems]=useBankField(bank,accounts,setAccounts,'openingItems')
   const [reviewContext,setReviewContext]=useState<ReviewContext|null>(null)
+  const reviewRequest=useRef<Promise<void>>(Promise.resolve())
+  const [reviewLoading,setReviewLoading]=useState(false)
+  const [reviewFailed,setReviewFailed]=useState(false)
+  const [reviewRetry,setReviewRetry]=useState(0)
+  const [recovery,setRecovery]=useState<{bank:string;date:string;row:Saved|null}|null>(null)
   useEffect(()=>{
-    let active=true;setReviewContext(null)
-    if(screen==='workflow'&&step===3&&bank&&!matchingOnly&&selected?.status!=='approved')void apiFetch<ReviewContext>(`/reports/three-way/review-context?bank_id=${bank}&as_of=${date}`,{token}).then(result=>{
+    let active=true;setReviewContext(null);setReviewFailed(false);setReviewLoading(false)
+    if(screen==='workflow'&&step===3&&bank&&!matchingOnly&&selected?.status!=='approved'){
+      setReviewLoading(true)
+      reviewRequest.current=reviewRequest.current.then(async()=>{
+      if(!active)return
+      const result=await apiFetch<ReviewContext>(`/reports/three-way/review-context?bank_id=${bank}&as_of=${date}`,{token})
       if(!active)return;setReviewContext(result)
       setAccounts(current=>{const w=current[bank]||emptyWork;if(w.contextApplied||w.selected)return current
         const next={...w.timing};for(const [pair,explanation] of Object.entries(w.carriedTiming))if(next[pair]===explanation&&!result.carried_timing?.[pair])delete next[pair]
         return {...current,[bank]:{...w,contextApplied:true,carriedTiming:result.carried_timing||{},timing:{...result.carried_timing,...next}}}
       })
-    }).catch(e=>{if(active){setFeedbackArea('report');setError(e.message||'Could not load previous reconciliation')}})
+    }).catch(e=>{if(active){setReviewFailed(true);setFeedbackArea('report');setError(e.message||'Could not load previous reconciliation')}}).finally(()=>{if(active)setReviewLoading(false)})
+    }
     return()=>{active=false}
-  },[screen,step,bank,date,token,matchingOnly,selected?.status,setAccounts])
+  },[screen,step,bank,date,token,matchingOnly,selected?.status,setAccounts,reviewRetry])
   const [completionMatching,setCompletionMatching]=useState<MatchingPlan|null>(null)
   const [completionError,setCompletionError]=useState('')
   useEffect(()=>{
@@ -152,17 +181,18 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-    const [b, r] = await Promise.all([
+    const [b, r, c] = await Promise.all([
       apiFetch<FirmBankAccountOut[]>('/accounts/banking/bank-accounts?kind=client&active_only=false', { token }),
       matchingOnly ? Promise.resolve([] as StoredReport[]) : apiFetch<StoredReport[]>('/reports/three-way/register', { token }),
+      matchingOnly ? Promise.resolve(null) : apiFetch<Coverage>('/reports/three-way/coverage',{token}),
     ])
-    setBanks(b); setBank(current => current || b.find(item=>item.is_active!==false)?.id || b[0]?.id || ''); setSaved(r)
+    setCoverage(c); setBanks(b); setBank(current => current || b.find(item=>item.is_active!==false)?.id || b[0]?.id || ''); setSaved(r)
     } finally {setLoading(false)}
   }, [token, setBank, matchingOnly])
   useEffect(() => { void load().catch(e => setError(e.message ?? 'Could not load reconciliations')) }, [load])
   async function run(action: () => Promise<void>, area = 'report') {
     setBusy(true); setFeedbackArea(area); setError(''); setMessage('')
-    try { await action() } catch (e) { setError((e as Error).message ?? 'Request failed') } finally { setBusy(false) }
+    try { await reviewRequest.current; await action() } catch (e) { setError((e as Error).message ?? 'Request failed') } finally { setBusy(false) }
   }
   function payload() {
     const amount = parsePoundsToPence(balance)
@@ -178,6 +208,35 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
     setEvidence(row.report?.statement_evidence || [])
     setMatchingChanged(false); setSelected(row); setReport(row.report); setStep(4); setFeedbackArea('approval'); setMessage('Draft saved. Review the saved figures before approval.'); await load()
   })
+  async function findSavedDraft(id:string,at:string){
+    const register=await apiFetch<StoredReport[]>('/reports/three-way/register',{token})
+    const entry=register.find(r=>r.source==='bank'&&r.bank_id===id&&r.date===at&&r.format==='three_way_v1')
+    return entry?apiFetch<Saved>(`/reports/three-way/${entry.id}`,{token}):null
+  }
+  const saveProgress=()=>run(async()=>{
+    if(uploads.length)throw new Error('Upload or remove queued files before saving progress; queued files cannot be restored after closing the tab.')
+    setRecovery(null);let recovered=false
+    for(const id of bankIds){
+      const w=accounts[id]||emptyWork;if(w.selected?.status==='approved')continue
+      const submitted=preparationFrom(w)
+      let row:Saved
+      try{
+        row=await apiFetch<Saved>('/reports/three-way/preparations',{token,method:'POST',json:{firm_bank_account_id:id,period_end_date:date,expected_version:w.selected?.version??null,...submitted}})
+      }catch(e){
+        // A response may be lost after commit. Verify the exact version and inputs;
+        // never replace different local work with another user's saved draft.
+        const latest=await findSavedDraft(id,date).catch(()=>null)
+        if(latest?.status==='draft'&&latest.preparation&&latest.bank_id===id&&latest.date===date&&latest.version===(w.selected?w.selected.version+1:0)&&JSON.stringify(preparationFrom(workFrom(latest)))===JSON.stringify(submitted)){
+          row=latest;recovered=true
+        }else{
+          setRecovery({bank:id,date,row:latest})
+          throw new Error(`${(e as Error).message}. Your inputs are retained. Check the saved draft before retrying or reloading.`)
+        }
+      }
+      setAccounts(current=>({...current,[id]:workFrom(row)}))
+    }
+    await load();setMessage(`${recovered?'The connection was interrupted; the saved draft was retrieved and its version and inputs verified. ':''}Progress saved for the selected banks. You can close this tab and Continue from the report list. Review and calculate before finalising.`)
+  },'progress')
   const locked = selected?.status === 'approved'
   const unsaved=workUnsaved(accounts[bank]||emptyWork)
   const dirty=bankIds.some(id=>workDirty(accounts[id]))
@@ -202,13 +261,16 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
   }
   const finalisationBlockers:string[]=[]
   if(!locked){
+    if(date>today)finalisationBlockers.push('A future reconciliation date cannot be finalised. Choose today or an earlier date in Statement.')
+    if(!canApprove)finalisationBlockers.push('A nominated reconciliation approver must finalise this report. Ask an administrator to assign the reconciliation-approval permission to an eligible signatory.')
+    if(!evidence.length)finalisationBlockers.push('Retain an original bank statement in Statement; an imported transaction list or typed reference alone is insufficient.')
     if(step===4){
       if(completionError)finalisationBlockers.push(`Matching status could not be verified: ${completionError}. Return to Match and review.`)
       else if(!completionMatching)finalisationBlockers.push('Checking current transaction matches…')
       else if(completionUnmatched.length)finalisationBlockers.push(`${completionUnmatched.length} bank statement ${completionUnmatched.length===1?'entry still needs':'entries still need'} matching or confirmation in Match.`)
     }
     if(!ready)finalisationBlockers.push('Select a statement for every bank and finish pending uploads in Statement.')
-    if(!selected||!report)finalisationBlockers.push('Calculate and save the reconciliation in Review.')
+    if(selected?.preparation||!selected||!report)finalisationBlockers.push('Calculate and save the reconciliation in Review.')
     else if(unsaved)finalisationBlockers.push('Save the changed draft in Review before finalising.')
     if(openingIsDirty(accounts[bank]))finalisationBlockers.push('Verify or clear the unsaved opening balance changes in Review.')
     if((report&&!report.opening)||(!report&&openingStatus&&!openingStatus.previous_id))finalisationBlockers.push('Verify the opening balances in Review.')
@@ -220,7 +282,7 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
   }
   const blockers=[...new Set(finalisationBlockers)]
   const resolved:string[]=[]
-  const currentSavedReport=Boolean(selected?.report&&report&&!unsaved&&!openingIsDirty(accounts[bank]))
+  const currentSavedReport=Boolean(!selected?.preparation&&selected?.report&&report&&!unsaved&&!openingIsDirty(accounts[bank]))
   if(completionMatching&&!completionError&&completionLines.length&&!completionUnmatched.length)resolved.push(`All bank statement entries matched (${completionLines.length}).`)
   if(ready)resolved.push('Statements selected for every bank; no uploads pending.')
   if(!openingIsDirty(accounts[bank])&&(report?.opening||openingStatus?.previous_id))resolved.push('Opening balances verified.')
@@ -234,8 +296,9 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
     {error && <p ref={feedbackRef} tabIndex={-1} role="alert" className="error">{error}</p>}
     {message && <p role="status">{message}</p>}
   </>
-  function reset(){setScreen('workflow');setError('');setMessage('');setAccounts({});setUploads([]);setApprovedView(false);setStatementMessage('');setStep(1);setArchives([])}
+  function reset(){setRecovery(null);setScreen('workflow');setError('');setMessage('');setAccounts({});setUploads([]);setApprovedView(false);setStatementMessage('');setStep(1);setArchives([])}
   function open(row:Saved,standalone=false){
+    setRecovery(null)
     const next=workFrom(row)
     setAccounts(current=>({...(!standalone?current:{}),[row.bank_id]:next}))
     if(standalone){setScope([row.bank_id]);setUploads([]);setApprovedView(row.status==='approved')}
@@ -261,7 +324,7 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
   }):[]
   if(hasCurrentWork&&!currentDrafts.length&&uploads.length)currentDrafts.push({id:'current:unassigned',source:'bank',bank_id:null,bank_name:'Banks not selected',date,status:'draft',format:'three_way_v1',prepared_by:'You',prepared_at:'',approved_by:null,approved_at:null,current:true,unsaved:'new'})
   const registerRows=[...currentDrafts,...saved.filter(row=>!currentDrafts.some(draft=>draft.id===row.id&&draft.source===row.source))]
-  if(!matchingOnly&&screen==='register')return <ReconciliationRegister rows={registerRows} banks={banks} loading={loading} busy={busy} error={error}
+  if(!matchingOnly&&screen==='register')return <ReconciliationRegister rows={registerRows} banks={banks} coverage={coverage} loading={loading} busy={busy} error={error}
     onNew={startNew} onRefresh={()=>void run(load,'list')}
     onOpen={item=>{if(item.current){if(item.bank_id)setBank(item.bank_id);setScreen('workflow');setError('');setMessage('');return}if(!canDiscard())return;if(item.format==='three_way_v1')void run(async()=>open(await apiFetch<Saved>(`/reports/three-way/${item.id}`,{token}),true),'list');else {reset();setOriginal(item);setScreen('original')}}} />
   if(!matchingOnly&&screen==='original'&&original)return <StoredReconciliation token={token} item={original} onBack={returnToReports} />
@@ -269,7 +332,15 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
     {!matchingOnly&&<div className="threeWayBack"><button className="btn" disabled={busy} onClick={returnToReports}>Back</button></div>}
     <div className="threeWayWorkflowHeader"><h2>{matchingOnly?'Client account reconciliation — statement preparation':'Three-way client account reconciliation'}</h2></div>
     <p hidden={step!==1}>{matchingOnly?'Select a statement and confirm its matches. A colleague with Run reports permission can complete Review and Finalise.':'Select banks and statements, confirm transaction matches, then review and finalise each bank’s reconciliation.'}</p>
-    <nav aria-label="Reconciliation steps" className="row threeWayActions">{(matchingOnly?['Statement','Match']:['Statement','Match','Review','Finalise']).map((label,index)=><button key={label} className={`btn ${step===index+1?'primary':''}`} aria-current={step===index+1?'step':undefined} disabled={busy||(index>0&&!ready)} onClick={()=>setStep(index+1)}>{index+1}. {label}</button>)}</nav>
+    {!matchingOnly&&!locked&&<div className="row threeWayActions"><button className="btn" disabled={busy||reviewLoading||loading||!bankIds.length||uploads.length>0} onClick={()=>void saveProgress()}>Save progress</button><small>Save before closing. Upload queued files first; each bank is saved separately.</small></div>}
+    <nav aria-label="Reconciliation steps" className="row threeWayActions threeWaySteps">{(matchingOnly?['Statement','Match']:['Statement','Match','Review','Finalise']).map((label,index)=><button key={label} className={`btn ${step===index+1?'primary':''}`} aria-current={step===index+1?'step':undefined} disabled={busy||(index>0&&!ready)} onClick={()=>setStep(index+1)}>{index+1}. {label}</button>)}</nav>
+    {feedback('progress')}
+    {recovery&&<section className="threeWayReview" aria-label="Draft recovery">
+      <p>Your unsaved inputs are still here. Checking the server does not replace them.</p>
+      {recovery.row&&<p>Saved draft: {readableDate(recovery.row.date)} · {recovery.row.prepared_by} · version {recovery.row.version}. Notes: {recovery.row.notes||'None'}</p>}
+      <div className="row threeWayActions"><button className="btn" disabled={busy} onClick={()=>void run(async()=>{const row=await findSavedDraft(recovery.bank,recovery.date);setRecovery({...recovery,row});setMessage(row?'Saved draft found. Reload only if you want to replace your local inputs.':'No saved draft found. Your local inputs are retained; retry Save progress when the connection is available.')},'progress')}>Check saved draft</button>
+      <button className="btn" disabled={busy||!recovery.row} onClick={()=>{if(window.confirm('Replace your local inputs for this bank with the saved draft? Cancel to keep working.'))void run(async()=>{const row=await findSavedDraft(recovery.bank,recovery.date);if(!row)throw new Error('Saved draft no longer exists; local inputs retained');setAccounts(current=>({...current,[row.bank_id]:workFrom(row)}));setRecovery(null);await load();setMessage('Saved draft reloaded. Review its inputs before continuing.')},'progress')}}>Reload saved draft</button></div>
+    </section>}
     {step===2&&<>
       <ReconciliationMatching token={token} date={date} banks={statementAccounts.map(a=>({id:a.id,name:a.name,locked:a.locked}))} busy={busy} run={run} feedback={feedback('matching')}
         onChanged={ids=>setAccounts(current=>{const next={...current};for(const id of ids){const value=current[id]||emptyWork;if(value.selected?.status!=='approved')next[id]={...value,report:null,matchingChanged:true,contextApplied:false}}return next})} />
@@ -282,11 +353,12 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
         {!activeBanks.length&&banks.length>0&&<p>No active client banks are configured. The listed accounts are inactive and can be selected for historical reconciliation.</p>}
         <small>{bankIds.length} of {banks.length} client banks selected.</small>
         <div className="reconciliationBankChoices">{banks.map(b=><label key={b.id} className="statementFileChoice"><input type="checkbox" value={b.id} checked={bankIds.includes(b.id)} onChange={e=>chooseBanks(e.target.checked?[...bankIds,b.id]:bankIds.filter(id=>id!==b.id))} />{b.name}{b.is_active===false?' (inactive)':''}</label>)}</div>
-        <label>Reconciliation date<input type="date" disabled={approvedView} aria-describedby="reconciliation-date-help" value={date} onChange={e=>{
+        <label>Reconciliation date<input type="date" max={today} disabled={approvedView} aria-describedby="reconciliation-date-help" value={date} onChange={e=>{
           if(e.target.value===date||!canDiscard())return;const at=e.target.value;setDate(at);setAccounts({});setStatementMessage('');void run(()=>loadExisting(bankIds,at),'evidence')
         }} /></label>
-        <small id="reconciliation-date-help">The closing date shared by the selected banks. Confirm each bank's closing balance against its own statement.</small>
+        <small id="reconciliation-date-help">The closing date shared by the selected banks. Choose today or an earlier date and confirm each bank's closing balance against its own statement.</small>
       </fieldset>
+      {date>today&&<p role="alert" className="error">A future reconciliation date cannot be finalised. Choose today or an earlier date.</p>}
       {(!bankIds.length||missing.length>0||uploads.length>0)&&<p className="threeWayReview" aria-label="Statement requirements">{!bankIds.length?'Select at least one bank.':missing.length?`Statement required for: ${missing.map(b=>b.name).join(', ')}.`:'Finish uploading or remove the pending files before continuing.'}</p>}
       <StatementEvidencePanel token={token} accounts={statementAccounts} date={date} message={statementMessage} setMessage={setStatementMessage} uploads={uploads} setUploads={setUploads} busy={busy} matchingOnly={matchingOnly} run={run} feedback={feedback('evidence')}
         onChange={(id,update)=>setAccounts(current=>{const w=current[id]||emptyWork;if(w.selected?.status==='approved')return current;const next=update(w);return {...current,[id]:{...w,...next,report:null,matchingChanged:true,reference:w.reference||(next.evidence.length?`${next.evidence[0].filename} — closing ${date}`:'')}}})} />
@@ -297,6 +369,8 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
       <p className="threeWayContext" aria-label="Reconciliation context"><strong>{banks.find(b=>b.id===bank)?.name||'Choose a bank'}</strong> · {readableDate(date)}{locked?' · Approved':''}</p>
     </>}
     <div hidden={matchingOnly||step!==3} className="stack threeWayReviewSections">
+    {reviewLoading&&<p role="status">Loading previous reconciliation… Calculate and save will be available when this check finishes.</p>}
+    {reviewFailed&&<button className="btn" disabled={busy||reviewLoading} onClick={()=>setReviewRetry(n=>n+1)}>Retry review details</button>}
     <section className="threeWayBalanceSection threeWayOpeningSection" aria-label="Opening balances"><h3>Opening balances</h3>
     <p>The verified starting position for this bank account.</p>
     {(report?.continuity||reviewContext?.previous)&&<section className="threeWayReview" aria-label="Reconciliation continuity">
@@ -316,6 +390,17 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
         ? `Verified opening: ${readableDate(openingStatus.previous.date)} · ${openingStatus.previous.reference}.`
         : 'Opening not verified. Complete this setup before approving your first reconciliation.'
         : 'Checking opening evidence…'}</p>
+      {openingStatus?.previous?.cashbook_balance_pence!==undefined&&<table className="reportsTable threeWayBalances" aria-label="Verified opening amounts"><tbody>{([
+        ['Verified opening bank statement balance',openingStatus.previous.statement_balance_pence],
+        ['Outstanding opening receipts',openingStatus.previous.outstanding_receipts_pence],
+        ['Outstanding opening payments',openingStatus.previous.outstanding_payments_pence],
+        ['Adjusted opening bank balance',openingStatus.previous.adjusted_bank_balance_pence],
+        ['Verified opening cashbook balance',openingStatus.previous.cashbook_balance_pence],
+        ['Verified opening client ledger total',openingStatus.previous.client_ledger_total_pence],
+      ] as [string,number|undefined][]).map(([label,value])=><tr key={label}><th>{label}</th><td>{value===undefined?'Not recorded':money(value)}</td></tr>)}</tbody></table>}
+      {openingStatus?.previous&&!correctOpening&&!openingIsDirty(accounts[bank])&&<button className="btn" disabled={busy||!canApprove} onClick={()=>setCorrectOpening(true)}>Correct verified opening</button>}
+      {!canApprove&&<p>Opening verification/correction requires a nominated reconciliation approver.</p>}
+      {(!openingStatus?.previous||correctOpening||openingIsDirty(accounts[bank]))&&<>
       <h4>Verify opening balances and migration outstanding items</h4>
       <p>One-time starting position when bringing this account into reconciliation, not a new opening for every report. Enter balances at the end of the opening day; later movements up to and including the reconciliation date are then added. For example, an opening at 17 December covers balances through that day; a reconciliation at 18 December adds the movements on 18 December.</p>
       <p>Verify against the original bank statement and client schedule. Select only genuine outstanding receipts/payments already represented in the client balances; do not post them again. Corrections create a new evidence version and require affected approved periods to be reopened.</p>
@@ -330,13 +415,14 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
           <label>Opening evidence reference<input value={openingRef} onChange={e => setOpeningRef(e.target.value)} maxLength={1000} /></label>
           <label>Opening verification or correction reason<textarea value={openingReason} onChange={e => setOpeningReason(e.target.value)} maxLength={2000} /></label>
           {(opening.unallocated.some(row => row.balance_pence !== 0) || opening.clients.some(row => row.balance_pence < 0)) && <p className="error">Opening blocked: resolve the negative or unallocated client balances listed above. Open a matter to review its ledger.</p>}
-          <button className="btn primary" disabled={opening.unallocated.some(row => row.balance_pence !== 0) || opening.clients.some(row => row.balance_pence < 0)} onClick={() => void run(async () => {
+          <button className="btn primary" disabled={!canApprove||opening.unallocated.some(row => row.balance_pence !== 0) || opening.clients.some(row => row.balance_pence < 0)} onClick={() => void run(async () => {
             const cash = parsePoundsToPence(openingCash), statement = parsePoundsToPence(openingStatement)
             if (cash === null || statement === null) throw new Error('Enter valid opening balances')
             await apiFetch('/reports/three-way/openings', {token, method:'POST', json:{firm_bank_account_id:bank, as_of:openingDate, cashbook_balance_pence:cash, statement_balance_pence:statement, reference:openingRef, reason:openingReason, previous_id:opening.previous_id, outstanding:Object.fromEntries(Object.entries(openingItems).filter(([,v]) => v.trim()))}})
-            setOpening(null); setOpeningStatus(await apiFetch<Opening>(`/reports/three-way/opening-candidates?bank_id=${bank}&as_of=${openingDate}`, {token})); setOpeningCash(''); setOpeningStatement(''); setOpeningRef(''); setOpeningReason(''); setOpeningItems({}); setReport(null); setMatchingChanged(true); setMessage('Opening evidence verified. Recalculate the reconciliation.')
+            setCorrectOpening(false); setOpening(null); setOpeningStatus(await apiFetch<Opening>(`/reports/three-way/opening-candidates?bank_id=${bank}&as_of=${openingDate}`, {token})); setOpeningCash(''); setOpeningStatement(''); setOpeningRef(''); setOpeningReason(''); setOpeningItems({}); setReport(null); setMatchingChanged(true); setMessage('Opening evidence verified. Recalculate the reconciliation.')
           }, 'opening')}>Verify opening balances</button></>}
       </fieldset>
+      </>}
     {feedback('opening')}
     </div>
     {locked&&<p>{report?.opening?`${readableDate(report.opening.date)} · ${money(report.opening.balance_pence)} · ${report.opening.reference}`:'No opening evidence recorded.'}</p>}
@@ -349,7 +435,7 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
       <label>Statement evidence reference<input aria-describedby="statement-reference-help" value={reference} onChange={e => setReference(e.target.value)} maxLength={1000} placeholder="Statement filename, date range and closing page" /></label>
       <small id="statement-reference-help">Identify the statement supporting this balance: filename, statement period and page if applicable. This is a saved description, not a payment reference or an upload. Attach or import the file in the Statement step.</small>
       <label>Discrepancy explanations and preparation notes<textarea value={notes} onChange={e => setNotes(e.target.value)} maxLength={4000} /></label>
-      <div className="row threeWayActions"><button className="btn" onClick={() => void preview()}>Calculate three-way balances</button><button className="btn primary" onClick={() => void save()}>Save three-way draft</button></div>
+      <div className="row threeWayActions"><button className="btn" disabled={reviewLoading||reviewFailed} onClick={() => void preview()}>Calculate three-way balances</button><button className="btn primary" disabled={reviewLoading||reviewFailed} onClick={() => void save()}>Save three-way draft</button></div>
     </fieldset>
     {feedback('report')}
     </section>
@@ -367,9 +453,12 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
       <h3>Outstanding receipts and payments</h3>{!locked && <button className="btn" disabled={busy} onClick={() => { setTiming({}); setMessage('Timing selections cleared. Review outstanding items and recalculate before saving.') }}>Clear timing selections for review</button>}
       <Schedule label="Outstanding receipts and payments"><table className="reportsTable"><thead><tr><th>Date</th><th>Description</th><th>Amount</th><th>Timing evidence</th></tr></thead><tbody>{report.outstanding.length === 0 && <EmptyRow columns={4} />}{report.outstanding.map(item => <tr key={item.pair_id}><td>{item.date ? readableDate(item.date) : '—'}</td><td>{item.description}</td><td>{money(item.amount_pence)}</td><td><input aria-label={`Timing evidence for ${item.description}`} disabled={busy || locked} value={timing[item.pair_id] || ''} maxLength={1000} placeholder="Leave blank unless verified as a timing difference" onChange={e => setTiming({...timing, [item.pair_id]:e.target.value})} /></td></tr>)}</tbody></table></Schedule>
       <h3>Unmatched bank transactions</h3><Schedule label="Unmatched bank transactions"><table className="reportsTable"><thead><tr><th>Date</th><th>Description</th><th>Amount</th><th>Status</th></tr></thead><tbody>{report.unmatched.length === 0 && <EmptyRow columns={4} />}{report.unmatched.map(item => <tr key={item.id}><td>{item.date ? readableDate(item.date) : '—'}</td><td>{item.description}</td><td>{money(item.amount_pence)}</td><td>{item.ignored ? 'Ignored; still needs review' : 'Unexplained'}</td></tr>)}</tbody></table></Schedule>
-      <h3>Individual client balance schedule</h3><ClientTable rows={report.clients} />
+      <h3>Individual client balance schedule</h3><ClientTable rows={report.presentation?.clients||report.clients} />
+      {report.presentation&&<><h3>Negative client balances — investigate separately</h3><ClientTable rows={report.presentation.debit_clients} /><p>Credit balances: {money(report.presentation.credit_total_pence)} · Debit balances: {money(report.presentation.debit_total_pence)}. Debit balances are shown separately, not offset against credit balances for review.</p></>}
       <h3>Unallocated client balances (firm-wide)</h3><ClientTable rows={report.unallocated} />
-      <h3>Cashbook transaction schedule</h3><Schedule label="Cashbook transaction schedule"><table className="reportsTable"><thead><tr><th>Date</th><th>Matter</th><th>Description</th><th>Classification</th><th>Amount</th></tr></thead><tbody>{report.cashbook.length === 0 && <EmptyRow columns={5} />}{report.cashbook.map(item => <tr key={item.pair_id}><td>{item.date ? readableDate(item.date) : '—'}</td><td>{item.case_number}</td><td>{item.description}</td><td>{item.classification?.replaceAll('_', ' ') || 'Unclassified'}</td><td>{money(item.amount_pence)}</td></tr>)}</tbody></table></Schedule>
+      <h3>Cashbook transaction schedule</h3>
+      {report.presentation&&<p>Opening {report.opening?readableDate(report.opening.date):'not verified'}: {money(report.presentation.opening_balance_pence)} · Closing {readableDate(report.date)}: {money(report.presentation.closing_balance_pence)}</p>}
+      <Schedule label="Cashbook transaction schedule"><table className="reportsTable"><thead><tr><th>Date</th><th>Matter / client</th><th>Description</th><th>Classification</th><th>Amount</th>{report.presentation&&<th>Running balance</th>}</tr></thead><tbody>{report.cashbook.length===0&&<EmptyRow columns={report.presentation?6:5} />}{(report.presentation?.cashbook||report.cashbook).map(item=><tr key={item.pair_id}><td>{item.date?readableDate(item.date):'—'}</td><td>{item.case_number}<small className="matchingDetail">{item.client_name}</small></td><td>{item.description}</td><td>{item.classification?.replaceAll('_',' ')||'Unclassified'}</td><td>{money(item.amount_pence)}</td>{report.presentation&&<td>{money(item.running_balance_pence||0)}</td>}</tr>)}</tbody></table></Schedule>
     </>}
     </div>
     <div hidden={matchingOnly||step!==4}>
@@ -393,17 +482,17 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
     {feedback('approval')}
     {selected && <div className="stack">
       {locked&&<p className="threeWayFinalisation threeWayFinalisation--ready">Reconciliation finalised. Approved by {selected.approved_by} at {readableDate(selected.approved_at||selected.prepared_at)}.</p>}
-      {locked && <><label>Reopening reason<input value={reason} onChange={e => setReason(e.target.value)} maxLength={1000} /></label><button className="btn" disabled={busy || !reason.trim()} onClick={() => void run(async () => { open(await apiFetch<Saved>(`/reports/three-way/${selected.id}/reopen`, {token, method:'POST', json:{expected_version:selected.version, reason}})); await load() }, 'approval')}>Reopen for correction</button></>}
+      {locked && <>{!canApprove&&<p>Reopening requires a nominated reconciliation approver.</p>}<label>Reopening reason<input value={reason} onChange={e => setReason(e.target.value)} maxLength={1000} /></label><button className="btn" disabled={busy || !canApprove || !reason.trim()} onClick={() => void run(async () => { open(await apiFetch<Saved>(`/reports/three-way/${selected.id}/reopen`, {token, method:'POST', json:{expected_version:selected.version, reason}})); await load() }, 'approval')}>Reopen for correction</button></>}
       <details className="threeWayDocuments" open={locked}><summary>Report documents and approval history</summary>
       <p>Prepared by {selected.prepared_by} at {readableDate(selected.prepared_at)}.</p>
       <div className="stack">
-      <button className="btn" disabled={busy || Boolean(unsaved)} onClick={() => void run(async () => {
+      <button className="btn" disabled={busy || Boolean(unsaved) || Boolean(selected.preparation) || !selected.report} onClick={() => void run(async () => {
         const headers = new Headers(); applyAuthHeaders(headers, token)
         const response = await fetch(apiUrl(`/reports/three-way/${selected.id}/report?printable=true`), {headers})
         if (!response.ok) throw new Error((await response.json()).detail || 'Preview failed')
         setPrintUrl(URL.createObjectURL(await response.blob()))
       }, 'approval')}>Preview printable statement</button>
-      <button className="btn" disabled={busy} onClick={() => void run(() => download(selected), 'approval')}>Download formal reconciliation</button>
+      <button className="btn" disabled={busy || Boolean(selected.preparation) || !selected.report} onClick={() => void run(() => download(selected), 'approval')}>Download formal reconciliation</button>
       <button className="btn" disabled={busy} onClick={() => void run(async () => { const result = await apiFetch<{items: typeof archives}>(`/reports/approved-snapshots?source_kind=bank&source_id=${selected.id}`, {token}); setArchives(result.items) }, 'approval')}>View approval history</button>
       {archives.map(a => <button className="btn" key={a.snapshot_id} onClick={() => void run(() => download(selected, a.snapshot_id), 'approval')}>Download approval version {a.version} — {readableDate(a.approved_at)}</button>)}
       </div></details>
@@ -417,4 +506,4 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false 
     </dialog>}
   </section>
 }
-function ClientTable({rows}: {rows: Client[]}) { return <Schedule label="Client balance schedule"><table className="reportsTable"><thead><tr><th>Matter</th><th>Balance</th></tr></thead><tbody>{rows.length === 0 && <EmptyRow columns={2} />}{rows.map(row => <tr key={row.case_id}><td><a href={`/case/${row.case_id}`} target="_blank" rel="noopener noreferrer">{row.case_number}<span className="sr-only"> (opens in new tab)</span></a></td><td>{money(row.balance_pence)}</td></tr>)}</tbody></table></Schedule> }
+function ClientTable({rows}: {rows: Client[]}) { return <Schedule label="Client balance schedule"><table className="reportsTable"><thead><tr><th>Matter</th><th>Balance</th></tr></thead><tbody>{rows.length === 0 && <EmptyRow columns={2} />}{rows.map(row => <tr key={row.case_id}><td><a href={`/case/${row.case_id}`} target="_blank" rel="noopener noreferrer">{row.case_number}<span className="sr-only"> (opens in new tab)</span></a>{row.client_name&&<small className="matchingDetail">{row.client_name} · {row.matter_title}</small>}</td><td>{money(row.balance_pence)}</td></tr>)}</tbody></table></Schedule> }

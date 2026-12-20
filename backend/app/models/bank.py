@@ -103,6 +103,7 @@ class BankOpeningBalance(Base):
 
 class BankReconciliation(Base):
     __tablename__ = "bank_reconciliation"
+    preparation_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     three_way_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     __table_args__ = (

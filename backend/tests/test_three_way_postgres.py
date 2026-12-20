@@ -79,3 +79,60 @@ def test_matching_preview_does_not_block_statement_import_on_another_connection(
             content=b'Date,Description,Amount\n2026-01-31,Another bank entry,25.00\n',actor=actor)
         upload.commit()
         assert imported.id is not None
+
+
+def test_statement_history_releases_bank_lock_before_response_cleanup():
+    from app.routers.bank_recon import statement_history
+    from app.bank_matching_service import unmatch_line, restore_line
+    from app.models import User
+    db,user,_,_,_,_,line,leg=scenarios.setup()
+    scenarios.match(db,user,line,leg)
+    unmatch_line(db,line_id=line.id,actor=user,expected_version=1);db.commit()
+    identity=line.id;actor_id=user.id;pair_id=leg.pair_id
+    events=statement_history(identity,user,db)
+    correction=next(event for event in events if event['action']=='bank.statement.unmatch')
+    # Keep the original request session open, as FastAPI can until response teardown.
+    with Session(db.get_bind()) as next_request:
+        restored=restore_line(next_request,line_id=identity,event_id=uuid.UUID(correction['id']),
+            expected_version=2,actor=next_request.get(User,actor_id),reason='Immediate audited correction')
+        assert restored.matched_pair_id==pair_id
+        next_request.commit()
+
+
+@pytest.mark.parametrize('route',['context','preview'])
+def test_read_calculation_releases_locks_before_next_request(route):
+    from app.routers.three_way import review_context, preview
+    from app.models import User
+    from app.accounting_periods import lock_periods
+    from fastapi import HTTPException
+    db,user,_,bank,_,_,_,_=scenarios.setup();db.commit()
+    actor_id=user.id;bank_id=bank.id
+    payload=ReportIn(firm_bank_account_id=bank_id,period_end_date=scenarios.AT,statement_balance_pence=10000,reference='Statement')
+    # The calculation itself still holds the exclusive lock until its data is ready.
+    scenarios.report(db,user,bank)
+    with Session(db.get_bind()) as competing:
+        with pytest.raises(HTTPException):lock_periods(competing,exclusive=True)
+    db.rollback()
+    if route=='context':review_context(bank_id,scenarios.AT,db.get(User,actor_id),db)
+    else:preview(payload,db.get(User,actor_id),db)
+    # Original request session is intentionally open, as during response cleanup.
+    with Session(db.get_bind()) as next_request:
+        result=preview(payload,next_request.get(User,actor_id),next_request)
+        assert result['cashbook_balance_pence']==10000
+
+
+from tests.test_transaction_dates import *  # noqa: F403 - same accounting date scenarios on PostgreSQL
+
+
+def test_postgres_approved_transaction_date_and_audit_times_are_immutable(monkeypatch):
+    from sqlalchemy.exc import DBAPIError
+    from tests.test_transaction_dates import dated_setup, payload, legs
+    db,user,matter,bank,_,_,_,_=dated_setup(monkeypatch)
+    result=post_transaction(matter.id,payload(bank),user,db)
+    leg=legs(db,result)[0];db.commit()
+    for column in ("transaction_at","posted_at","recognised_at"):
+        with pytest.raises(DBAPIError,match="immutable"):
+            with db.begin_nested():
+                db.execute(text(f"UPDATE ledger_entry SET {column}=now() WHERE id=:id"),{"id":leg.id})
+
+from tests.test_cashbook import *  # noqa: F403 - exercise identical cashbook scenarios on migrated PostgreSQL

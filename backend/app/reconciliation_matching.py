@@ -12,7 +12,7 @@ from app.bank_integrity import require_banking
 from app.bank_integrity import lock_bank
 from app.bank_accounts_service import get_bank_account
 from app.deps import require_case_access
-from app.reporting_cutoffs import ledger_effective_at, accounting_cutoff, external_client_movement
+from app.reporting_cutoffs import entry_effective_at, ledger_effective_at, accounting_cutoff, external_client_movement
 
 
 def normalize(value):
@@ -83,7 +83,7 @@ def workspace(db, actor, bank_id, at, identities, *, all_imports=False):
         # Do not turn a restricted or incomplete candidate set into an apparently unique match.
         require_case_access(matter.id, actor, db)
         signed = leg.amount_pence if leg.direction == 'credit' else -leg.amount_pence
-        day = (leg.recognised_at or leg.posted_at).date()
+        day = entry_effective_at(leg).date()
         item = dict(pair_id=str(leg.pair_id), case_id=str(matter.id), case_number=matter.case_number,
             date=str(day), amount_pence=signed, description=leg.description, reference=leg.reference,
             classification=leg.accounting_classification)

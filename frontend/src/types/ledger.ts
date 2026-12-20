@@ -88,9 +88,11 @@ export type LedgerEntryOut = {
   contact_id?: string | null
   posted_by_user_id?: string | null
   posted_at: string
+  recognised_at?: string | null
   is_approved?: boolean
   is_anticipated?: boolean
   anticipated_for_date?: string | null
+  transaction_date?: string | null
   firm_bank_account_id?: string | null
   payment_method?: string | null
 }
@@ -119,6 +121,7 @@ export type LedgerPostCreate = {
   office_direction?: 'debit' | 'credit' | null
   anticipated?: boolean
   anticipated_for_date?: string | null
+  transaction_date?: string | null
   firm_bank_account_id?: string | null
   payment_method?: string | null
 }

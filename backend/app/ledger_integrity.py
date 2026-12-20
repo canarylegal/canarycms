@@ -31,6 +31,8 @@ def request_receipt(db, actor, kind, payload, context):
     # Preserve retry fingerprints issued before accounting classification existed.
     if request_data.get('accounting_classification') is None:
         request_data.pop('accounting_classification', None)
+    if request_data.get('transaction_date') is None:
+        request_data.pop('transaction_date', None)
     fingerprint = hashlib.sha256(json.dumps(
         {'kind': kind, 'context': str(context), 'payload': request_data},
         sort_keys=True, separators=(',', ':')).encode()).hexdigest()

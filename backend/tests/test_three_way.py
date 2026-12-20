@@ -10,7 +10,7 @@ from app.bank_posting_evidence import capture_bank_evidence
 from app.bank_matching_service import suggested_matches, match_line
 from app.models import LedgerEntry, FirmBankAccount, BankStatementLine, InterMatterJournal
 from app.schemas.three_way import OpeningIn, ReportIn
-from app.routers.three_way import save
+from app.routers.three_way import save as save_report
 from app.bank_recon_service import approve_bank_reconciliation, reopen_bank_reconciliation, import_statement
 from app.ledger_service import post_transaction
 from app.ledger_operations import reverse_posting
@@ -33,7 +33,22 @@ def setup():
     return db, user, matter, bank, account, imp, line, leg
 
 
+def save(payload, user, db):
+    # Ordinary scenarios carry a retained synthetic original. Missing-evidence tests
+    # call the actual route directly, rather than weakening the approval policy.
+    if not payload.evidence_ids:
+        from app.statement_evidence_service import retain
+        retained = retain(db, user, payload.firm_bank_account_id, payload.period_end_date,
+            'synthetic-statement.pdf', b'%PDF-1.4\nSynthetic fixture statement\n%%EOF', False)
+        payload = payload.model_copy(update={'evidence_ids': [uuid.UUID(retained['evidence']['id'])]})
+    return save_report(payload, user, db)
+
+
 def opening(db, user, bank, at=BEFORE, cash=0, statement=0, outstanding=None, previous=None):
+    if user.permission_category_id is None and user.role == 'admin':
+        from app.models import UserPermissionCategory
+        category = UserPermissionCategory(name='Synthetic nominated approver '+str(user.id), perm_approve_reconciliations=True, perm_admin=True, perm_reports=True)
+        db.add(category); db.flush(); user.permission_category_id=category.id; db.flush()
     return svc.verify_opening(db, user, OpeningIn(firm_bank_account_id=bank.id, as_of=at,
         cashbook_balance_pence=cash, statement_balance_pence=statement,
         outstanding=outstanding or {}, reference='Verified bank statement and client schedule',
@@ -449,17 +464,21 @@ def test_statement_attachment_approval_archive_and_reopening_preserve_original_b
         assert archive.read(f"statements/{item['id']}/statement.pdf")==content
         assert 'statement.pdf' in archive.read('report.html').decode()
     snapshot=latest_snapshot(db,'bank',row.id)
-    assert verify_snapshot(snapshot)['renderer_version']==3
+    assert verify_snapshot(snapshot)['renderer_version']==4
     with pytest.raises(HTTPException,match='approved'):
         retain(db,user,bank.id,AT,'new.pdf',content+b'new')
     reopen_bank_reconciliation(db,actor=user,row=row,expected_version=row.version,reason='Review evidence')
     payload.expected_version=row.version;payload.evidence_ids=[]
-    save(payload,user,db)
-    approve_bank_reconciliation(db,actor=user,row=row,expected_version=row.version);db.commit()
+    save_report(payload,user,db)
+    with pytest.raises(HTTPException,match='Retain'):
+        approve_bank_reconciliation(db,actor=user,row=row,expected_version=row.version)
     assert verify_snapshot(snapshot)['version']==1
     assert bytes(snapshot.archive_bytes)==first
+    payload.expected_version=row.version;payload.evidence_ids=[item['id']]
+    save_report(payload,user,db)
+    approve_bank_reconciliation(db,actor=user,row=row,expected_version=row.version);db.commit()
     with ZipFile(BytesIO(download_report(row.id,user,db).body)) as archive:
-        assert not any(name.startswith('statements/') for name in archive.namelist())
+        assert archive.read(f"statements/{item['id']}/statement.pdf")==content
 
 
 def test_statement_attachment_rejects_wrong_bank_and_detects_tampering():
@@ -819,3 +838,179 @@ def test_reopened_predecessor_invalidates_new_approval_and_carry_forward():
     with pytest.raises(HTTPException,match='evidence changed'):
         approve_bank_reconciliation(db,actor=user,row=row,expected_version=row.version)
     assert row.status=='draft'
+
+
+def test_new_cashbook_presentation_is_chronological_with_running_and_separate_debit_totals():
+    from app.reconciliation_presentation import presentation
+    db,user,matter,bank,account,_,_,_=setup()
+    payment=new_leg(db,account,bank,user,-3000,datetime(2026,1,22,tzinfo=timezone.utc));evidence(payment)
+    receipt=new_leg(db,account,bank,user,5000,datetime(2026,1,20,tzinfo=timezone.utc));evidence(receipt);db.flush()
+    raw=report(db,user,bank);before=json.dumps(raw,sort_keys=True)
+    display=presentation(db,raw)
+    assert [x['date'] for x in display['cashbook']]==['2026-01-15','2026-01-20','2026-01-22']
+    assert [x['running_balance_pence'] for x in display['cashbook']]==[10000,15000,12000]
+    assert display['closing_balance_pence']==raw['cashbook_balance_pence']==12000
+    assert display['clients'][0]['client_name']==matter.client_name
+    assert json.dumps(raw,sort_keys=True)==before
+    # A diagnostic schedule must display debit balances without hiding/netting them.
+    raw['clients']=[{**raw['clients'][0],'balance_pence':-200}]
+    display=presentation(db,raw)
+    assert display['credit_total_pence']==0 and display['debit_total_pence']==200
+    assert display['debit_clients'][0]['balance_pence']==-200
+
+
+def test_reference_only_approval_is_rejected_but_retained_pdf_can_support_an_empty_period():
+    db,user,_,bank,_,_,line,leg=setup();match(db,user,line,leg)
+    row=save_report(ReportIn(firm_bank_account_id=bank.id,period_end_date=AT,statement_balance_pence=10000,reference='Typed reference'),user,db)
+    from app.models import BankReconciliation
+    record=db.get(BankReconciliation,uuid.UUID(row['id']))
+    with pytest.raises(HTTPException,match='original bank statement'):
+        approve_bank_reconciliation(db,actor=user,row=record,expected_version=record.version)
+    assert record.status=='draft'
+    # An attached PDF is valid evidence even without any selected import IDs.
+    result=save(ReportIn(firm_bank_account_id=bank.id,period_end_date=AT,statement_balance_pence=10000,reference='Retained original',expected_version=record.version),user,db)
+    approve_bank_reconciliation(db,actor=user,row=record,expected_version=result['version']);db.commit()
+    from app.financial_report_snapshots import latest_snapshot,verify_snapshot
+    snapshot=latest_snapshot(db,'bank',record.id)
+    assert verify_snapshot(snapshot)['renderer_version']==4
+    assert b'Running balance' in __import__('zipfile').ZipFile(__import__('io').BytesIO(snapshot.archive_bytes)).read('report.html')
+    empty=FirmBankAccount(name='Empty account',account_kind='client');db.add(empty);db.flush();opening(db,user,empty);db.commit()
+    zero=save(ReportIn(firm_bank_account_id=empty.id,period_end_date=AT,statement_balance_pence=0,reference='Zero-activity bank original'),user,db)
+    zero_record=db.get(BankReconciliation,uuid.UUID(zero['id']))
+    approve_bank_reconciliation(db,actor=user,row=zero_record,expected_version=zero_record.version)
+    assert zero_record.status=='approved'
+
+
+def test_reconciliation_nomination_is_required_even_for_an_administrator():
+    from app.models import UserPermissionCategory
+    from app.permission_checks import user_may_approve_reconciliations
+    db,user,_,bank,_,_,line,leg=setup();match(db,user,line,leg)
+    result=save(ReportIn(firm_bank_account_id=bank.id,period_end_date=AT,statement_balance_pence=10000,reference='Original'),user,db)
+    from app.models import BankReconciliation
+    record=db.get(BankReconciliation,uuid.UUID(result['id']))
+    category=db.get(UserPermissionCategory,user.permission_category_id);category.perm_approve_reconciliations=False;db.commit()
+    assert not user_may_approve_reconciliations(user,db)
+    with pytest.raises(HTTPException,match='nominated'):
+        approve_bank_reconciliation(db,actor=user,row=record,expected_version=record.version)
+    assert record.status=='draft'
+    category.perm_approve_reconciliations=True;db.commit()
+    approve_bank_reconciliation(db,actor=user,row=record,expected_version=record.version);db.commit()
+
+
+def test_saved_preparation_resumes_inputs_and_cannot_bypass_calculation_or_versions():
+    from app.schemas.three_way import PreparationIn
+    from app.reconciliation_preparation import save_preparation
+    from app.routers.three_way import output,report_register
+    db,user,_,bank,_,_,line,leg=setup();match(db,user,line,leg)
+    payload=PreparationIn(firm_bank_account_id=bank.id,period_end_date=AT,balance='not finished',notes='Durable note')
+    row=save_preparation(db,user,payload);db.commit()
+    assert output(db,row)['preparation']['balance']=='not finished'
+    assert output(db,row)['report'] is None
+    assert report_register(user,db)[0]['format']=='three_way_v1'
+    with pytest.raises(HTTPException,match='Complete Review'):
+        approve_bank_reconciliation(db,actor=user,row=row,expected_version=0)
+    with pytest.raises(HTTPException,match='changed'):
+        save_preparation(db,user,payload)
+    payload=payload.model_copy(update={'expected_version':0,'balance':'100'})
+    save_preparation(db,user,payload);db.commit();assert row.version==1
+    result=save(ReportIn(firm_bank_account_id=bank.id,period_end_date=AT,statement_balance_pence=10000,reference='Original',expected_version=1),user,db)
+    assert row.preparation_json is None
+    approve_bank_reconciliation(db,actor=user,row=row,expected_version=result['version']);db.commit()
+    with pytest.raises(HTTPException):save_preparation(db,user,payload.model_copy(update={'expected_version':row.version}))
+
+
+def test_coverage_lists_unreconciled_and_inactive_accounts_and_uses_cutoff_for_due_date():
+    from app.reconciliation_preparation import coverage
+    db,user,_,bank,_,_,line,leg=setup();match(db,user,line,leg)
+    other=FirmBankAccount(name='Never reconciled',account_kind='client',is_active=True);db.add(other);db.commit()
+    saved=save(ReportIn(firm_bank_account_id=bank.id,period_end_date=AT,statement_balance_pence=10000,reference='Original'),user,db)
+    from app.models import BankReconciliation
+    row=db.get(BankReconciliation,uuid.UUID(saved['id']));approve_bank_reconciliation(db,actor=user,row=row,expected_version=row.version);db.commit()
+    result=coverage(db,user,date(2026,3,8));by_id={item['bank_id']:item for item in result['accounts']}
+    assert by_id[str(bank.id)]['state']=='overdue' and by_id[str(bank.id)]['next_due']=='2026-03-07'
+    assert by_id[str(bank.id)]['active'] is False
+    assert by_id[str(other.id)]['state']=='never_reconciled'
+    assert coverage(db,user,date(2026,3,7))['accounts'][0]['state'] in ('due_soon','never_reconciled')
+
+
+def test_older_approved_presentation_and_archive_remain_unchanged_in_new_chain():
+    from app.models import BankReconciliation
+    from app.financial_report_snapshots import latest_snapshot,verify_snapshot
+    db,user,_,bank,_,_,line,leg=setup();match(db,user,line,leg)
+    saved=save(ReportIn(firm_bank_account_id=bank.id,period_end_date=AT,statement_balance_pence=10000,reference='Original'),user,db)
+    row=db.get(BankReconciliation,uuid.UUID(saved['id']))
+    old=json.loads(row.three_way_json);old.pop('presentation');row.three_way_json=svc.encoded(old);db.commit()
+    approve_bank_reconciliation(db,actor=user,row=row,expected_version=row.version);db.commit()
+    snapshot=latest_snapshot(db,'bank',row.id);archive=bytes(snapshot.archive_bytes);old_json=row.three_way_json
+    assert verify_snapshot(snapshot)['renderer_version']==3
+    next_row=save(ReportIn(firm_bank_account_id=bank.id,period_end_date=date(2026,2,28),statement_balance_pence=10000,reference='Next retained original'),user,db)
+    next_record=db.get(BankReconciliation,uuid.UUID(next_row['id']));approve_bank_reconciliation(db,actor=user,row=next_record,expected_version=next_record.version);db.commit()
+    assert bytes(snapshot.archive_bytes)==archive and row.three_way_json==old_json
+    assert next_row['report']['continuity']['id']==str(row.id)
+
+
+def test_unfinished_predecessor_blocks_a_later_reconciliation():
+    from app.schemas.three_way import PreparationIn
+    from app.reconciliation_preparation import save_preparation
+    db,user,_,bank,_,_,_,_=setup()
+    save_preparation(db,user,PreparationIn(firm_bank_account_id=bank.id,period_end_date=AT));db.commit()
+    later=report(db,user,bank,at=date(2026,2,28))
+    assert any('unfinished draft' in issue for issue in later['issues'])
+
+
+def test_reconciliation_nomination_changes_are_audited():
+    from app.models import UserPermissionCategory,AuditEvent
+    from app.routers.admin_permission_categories import patch_category
+    from app.schemas.auth import UserPermissionCategoryPatch
+    from app.auth_principal import AuthPrincipal
+    db,user,_,_,_,_,_,_=setup()
+    category=db.get(UserPermissionCategory,user.permission_category_id)
+    patch_category(category.id,UserPermissionCategoryPatch(perm_approve_reconciliations=False),AuthPrincipal(False,user),db)
+    event=db.scalar(select(AuditEvent).where(AuditEvent.action=='permission_category.update'))
+    assert event is not None and category.perm_approve_reconciliations is False
+
+
+def test_future_cutoff_cannot_close_current_period_or_create_approval(monkeypatch):
+    from datetime import timedelta
+    from app import accounting_dates
+    from app.models import BankReconciliation, FinancialReportSnapshot
+    from app.bank_integrity import require_open_period
+    monkeypatch.setattr(accounting_dates, 'accounting_today', lambda: AT)
+    db,user,_,bank,_,_,line,leg=setup()
+    match(db,user,line,leg)
+    saved=save(ReportIn(firm_bank_account_id=bank.id,period_end_date=AT+timedelta(days=1),statement_balance_pence=10000,reference='Future statement'),user,db)
+    row=db.get(BankReconciliation,uuid.UUID(saved['id']))
+    version=row.version
+    with pytest.raises(HTTPException,match='future reconciliation date'):
+        approve_bank_reconciliation(db,actor=user,row=row,expected_version=version)
+    assert row.status=='draft' and row.version==version and row.approved_at is None
+    assert not list(db.scalars(select(FinancialReportSnapshot)))
+    require_open_period(db,bank.id,AT)
+    # The same cutoff becomes eligible on its actual day; no arbitrary delay.
+    monkeypatch.setattr(accounting_dates,'accounting_today',lambda:AT+timedelta(days=1))
+    approve_bank_reconciliation(db,actor=user,row=row,expected_version=version);db.commit()
+    assert row.status=='approved'
+    from app.reconciliation_preparation import coverage
+    original=row.three_way_json
+    archives=list(db.scalars(select(FinancialReportSnapshot.id)))
+    item=next(item for item in coverage(db,user,AT)['accounts'] if item['bank_id']==str(bank.id))
+    assert item['state']=='future_approval' and item['next_due'] is None
+    assert row.three_way_json==original
+    assert len(list(db.scalars(select(FinancialReportSnapshot))))==len(archives)
+
+
+def test_opening_summary_uses_verified_amounts_and_migration_items():
+    from app.routers.three_way import opening_candidates
+    db,user,_,bank,account,_,line,receipt=setup()
+    db.delete(line)
+    payment=new_leg(db,account,bank,user,-3000,JAN);evidence(payment);db.flush()
+    previous=svc.latest_opening(db,bank.id)
+    opening(db,user,bank,at=AT,cash=7000,statement=0,
+        outstanding={receipt.pair_id:'Receipt in transit',payment.pair_id:'Cheque pending'},previous=previous.id)
+    db.commit()
+    # A later posting changes the live schedule, not the verified opening evidence.
+    later=new_leg(db,account,bank,user,5000,datetime(2026,2,1,tzinfo=timezone.utc));evidence(later);db.commit()
+    result=opening_candidates(bank.id,'2026-02-02',user,db)['previous']
+    assert result['statement_balance_pence']==0
+    assert result['cashbook_balance_pence']==result['client_ledger_total_pence']==result['adjusted_bank_balance_pence']==7000
+    assert result['outstanding_receipts_pence']==10000 and result['outstanding_payments_pence']==3000

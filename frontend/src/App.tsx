@@ -207,7 +207,7 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
   const canAdminConsole = userCanAccessAdminConsole(auth.me)
   const canAdminConsoleRef = useRef(canAdminConsole)
   canAdminConsoleRef.current = canAdminConsole
-  const canAccessAccounts = userCanAccessAccountsWorkspace(auth.me)
+  const canAccessAccounts = userCanAccessAccountsWorkspace(auth.me) || userCanRunReports(auth.me)
   const canAccessAccountsRef = useRef(canAccessAccounts)
   canAccessAccountsRef.current = canAccessAccounts
   const canRunReports = userCanRunReports(auth.me)
@@ -216,9 +216,6 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
   const [portalSummaryEnabled, setPortalSummaryEnabled] = useState<boolean | null>(null)
   const portalSummaryEnabledRef = useRef(portalSummaryEnabled)
   portalSummaryEnabledRef.current = portalSummaryEnabled
-  const [reportsInitialTab, setReportsInitialTab] = useState<
-    'client_account_reconcile' | null
-  >(null)
   const [cashierMainMenuExplicit, setCashierMainMenuExplicit] = useState(false)
   const cashierMainMenuExplicitRef = useRef(cashierMainMenuExplicit)
   cashierMainMenuExplicitRef.current = cashierMainMenuExplicit
@@ -830,10 +827,7 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
           me={auth.me}
           onOpenCase={openCaseView}
           reconciliationWorkspace={reportsWorkspace}
-          onOpenReportsReconcile={() => {
-            setReportsInitialTab('client_account_reconcile')
-            setView('reports')
-          }} />
+ />
         </Suspense>
       )
     }
@@ -846,8 +840,7 @@ function App({ initialTasksCaseFilter }: { initialTasksCaseFilter?: string | nul
           workspace={reportsWorkspace}
           token={token}
           me={auth.me}
-          initialTab={reportsInitialTab ?? undefined}
-          onInitialTabConsumed={() => setReportsInitialTab(null)} />
+ />
         </Suspense>
       )
     }

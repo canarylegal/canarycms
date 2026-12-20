@@ -1,7 +1,7 @@
 """CSV/OFX bank statement import and line-level matching."""
 from __future__ import annotations
 
-from app.reporting_cutoffs import ledger_effective_at, external_client_movement, accounting_cutoff
+from app.reporting_cutoffs import entry_effective_at, ledger_effective_at, external_client_movement, accounting_cutoff
 from app.accounting_periods import period_impact
 
 import hashlib
@@ -348,6 +348,7 @@ def unpresented_client_legs(
                 "case_number": case.case_number,
                 "posted_at": e.posted_at,
                 "recognised_at": e.recognised_at or e.posted_at,
+                "transaction_date": e.transaction_at.date() if e.transaction_at else None,
                 "amount_pence": e.amount_pence,
                 "direction": e.direction.value,
                 "description": e.description,
@@ -479,7 +480,7 @@ def _locked_recon(db: Session, row: BankReconciliation, actor: User, expected_ve
     require_banking(actor, db)
     lock_bank(db, row.firm_bank_account_id)
     db.refresh(row, with_for_update=True)
-    if row.three_way_json:
+    if row.three_way_json or row.preparation_json:
         from app.three_way_service import authorise_report
         authorise_report(db, row, actor)
     if row.version != expected_version:
@@ -502,6 +503,9 @@ def _refresh_totals(db: Session, row: BankReconciliation) -> None:
         if saved.get('selected_statement_imports'):
             from app.reconciliation_matching import selected_imports
             data['selected_statement_imports'] = selected_imports(db, db.get(User, row.prepared_by_user_id), row.firm_bank_account_id, [i['id'] for i in saved['selected_statement_imports']])
+        if saved.get('presentation'):
+            from app.reconciliation_presentation import presentation
+            data['presentation'] = presentation(db, data)
         if data != saved:
             raise HTTPException(409, 'Three-way evidence changed; refresh and save the draft before approval')
         apply_data(row, data)
@@ -517,7 +521,7 @@ def refresh_bank_reconciliation(db: Session, row: BankReconciliation, *, actor: 
     row = _locked_recon(db, row, actor, expected_version)
     if row.status == 'approved':
         raise HTTPException(409, 'Approved reconciliations must be reopened before correction')
-    if row.three_way_json:
+    if row.three_way_json or row.preparation_json:
         raise HTTPException(409, 'Update three-way reports in Reports with their timing evidence')
     before = _recon_snapshot(row)
     if statement_balance_pence is not None:
@@ -534,10 +538,17 @@ def refresh_bank_reconciliation(db: Session, row: BankReconciliation, *, actor: 
 def approve_bank_reconciliation(db: Session, *, actor: User, row: BankReconciliation,
                                 expected_version: int) -> BankReconciliation:
     row = _locked_recon(db, row, actor, expected_version)
-    if not user_may_approve_ledger(actor, db):
-        raise HTTPException(403, 'Not permitted to approve reconciliations')
+    from app.permission_checks import user_may_approve_reconciliations
+    permitted = user_may_approve_reconciliations(actor, db) if row.three_way_json or row.preparation_json else user_may_approve_ledger(actor, db)
+    if not permitted:
+        raise HTTPException(403, 'A nominated reconciliation approver must finalise this report')
     if row.status == 'approved':
         return row
+    from app.accounting_dates import accounting_today
+    if row.period_end_date > accounting_today():
+        raise HTTPException(409, 'A future reconciliation date cannot be finalised. Choose today or an earlier date.')
+    if row.preparation_json:
+        raise HTTPException(409, 'Complete Review and save calculated balances before finalising this draft')
     before = _recon_snapshot(row)
     _refresh_totals(db, row)
     if not row.three_way_json and row.difference_pence != 0 and not (row.notes or '').strip():
@@ -545,6 +556,8 @@ def approve_bank_reconciliation(db: Session, *, actor: User, row: BankReconcilia
     if row.three_way_json:
         import json
         data = json.loads(row.three_way_json)
+        if not data.get('statement_evidence'):
+            raise HTTPException(409, 'Retain an original bank statement in Statement, then recalculate and save before approval')
         if data['issues'] or data['bank_to_cashbook_difference_pence'] or data['cashbook_to_ledger_difference_pence']:
             raise HTTPException(409, 'Resolve the three-way differences and review issues before approval')
     row.status = 'approved'
@@ -561,7 +574,9 @@ def approve_bank_reconciliation(db: Session, *, actor: User, row: BankReconcilia
 def reopen_bank_reconciliation(db: Session, *, actor: User, row: BankReconciliation,
                                expected_version: int, reason: str) -> BankReconciliation:
     row = _locked_recon(db, row, actor, expected_version)
-    if not user_may_approve_ledger(actor, db):
+    from app.permission_checks import user_may_approve_reconciliations
+    permitted = user_may_approve_reconciliations(actor, db) if row.three_way_json or row.preparation_json else user_may_approve_ledger(actor, db)
+    if not permitted:
         raise HTTPException(403, 'Not permitted to reopen reconciliations')
     if not reason.strip() or len(reason.strip()) > 1000:
         raise HTTPException(400, 'A correction reason of at most 1000 characters is required')

@@ -8,37 +8,41 @@ import { BalancesReportBody, useBalancesReport } from './reports/BalancesReport'
 import { BillingReportBody, BillingReportFilters, useBillingReport } from './reports/BillingReport'
 import { CasesOpenedReportBody, CasesOpenedReportFilters, useCasesOpenedReport } from './reports/CasesOpenedReport'
 import { CasesReportBody, CasesReportFilters, useCasesReport } from './reports/CasesReport'
-import { ThreeWayReconciliation, type ReportsWorkspace } from './reports/ThreeWayReconciliation'
+import { type ReportsWorkspace } from './reports/ThreeWayReconciliation'
 import { EventsReportBody, EventsReportFilters, useEventsReport } from './reports/EventsReport'
 import { ExceptionsReportBody, ExceptionsReportFilters, useExceptionsReport } from './reports/ExceptionsReport'
 import { FeeEarnerFilter } from './reports/FeeEarnerFilter'
 import { LedgerActivityReportBody, LedgerActivityReportFilters, useLedgerActivityReport } from './reports/LedgerActivityReport'
 import type { ReportSectionShared } from './reports/sectionTypes'
 import { TimeRecordedReportBody, TimeRecordedReportFilters, useTimeRecordedReport } from './reports/TimeRecordedReport'
-import { REPORT_OPTIONS, type FeeEarnerPick, type ReportTab } from './reports/types'
+import { accountingReportOptions, practiceReportOptions, type FeeEarnerPick, type ReportTab } from './reports/types'
 import { WipReportBody, WipReportFilters, useWipReport } from './reports/WipReport'
 
 export function ReportsPage({
   token,
   me,
+  accounting = false,
   initialTab,
   onInitialTabConsumed,
   workspace: workspaceRef,
 }: {
+  accounting?: boolean
   workspace?: ReportsWorkspace
   token: string
   me: UserPublic | null
   initialTab?: ReportTab
   onInitialTabConsumed?: () => void
 }) {
-  // Restore the last report once on mount; subsequent tab changes use React state.
+  const options = accounting ? accountingReportOptions : practiceReportOptions
+  const validTab = useCallback((value?: ReportTab) => options.some(o => o.value === value) ? value! : options[0].value, [options])
+  // Restore only a report belonging to this workspace.
   // eslint-disable-next-line react-hooks/refs
-  const [tab, setTab] = useState<ReportTab>(() => initialTab ?? workspaceRef?.current.tab ?? 'client_office_balances')
+  const [tab, setTab] = useState<ReportTab>(() => validTab(initialTab ?? workspaceRef?.current.tab))
   useEffect(() => {
     if (!initialTab) return
-    setTab(initialTab)
+    setTab(validTab(initialTab))
     onInitialTabConsumed?.()
-  }, [initialTab, onInitialTabConsumed])
+  }, [initialTab, onInitialTabConsumed, validTab])
 
   useEffect(() => { if (workspaceRef) workspaceRef.current.tab = tab }, [workspaceRef, tab])
 
@@ -139,12 +143,12 @@ export function ReportsPage({
   const accountantPack = useAccountantPackSection(tab === 'accountant_pack')
 
   return (
-    <div className="mainMenuShell mainMenuShell--mainMenu">
-      <div className="card casesTableCard reportsPageShell">
+    <div className={accounting ? "accountsEmbeddedReports" : "mainMenuShell mainMenuShell--mainMenu"}>
+      <div className={accounting ? "reportsPageShell" : "card casesTableCard reportsPageShell"}>
         <div className="reportsPageHeader">
-          <h1 className="reportsPageTitle">Reports</h1>
+          <h2 className="reportsPageTitle">{accounting ? "Accounting reports" : "Reports"}</h2>
           <p className="muted reportsPageLead" style={{ marginBottom: 16 }}>
-            Run firm reports by fee earner. Exports use the same Excel format as merge-code downloads.
+            {accounting ? 'Financial schedules and exports, using your existing reporting permissions.' : 'Practice activity, workload and management reports.'}
             {!isAdmin ? ' You can only include matters where you are the fee earner.' : null}
           </p>
 
@@ -154,7 +158,7 @@ export function ReportsPage({
             <div className="reportsReportSelect">
               <SingleSelectDropdown
                 label="Report"
-                options={REPORT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                options={options.map((o) => ({ value: o.value, label: o.label }))}
                 value={tab}
                 onChange={(v) => {
                   setTab(v as ReportTab)
@@ -213,9 +217,7 @@ export function ReportsPage({
           {tab === 'cases_opened' ? <CasesOpenedReportBody shared={shared} state={casesOpened} /> : null}
           {tab === 'events' ? <EventsReportBody shared={shared} state={events} /> : null}
           {tab === 'accountant_pack' ? <AccountantPackBody shared={shared} state={accountantPack} /> : null}
-          {tab === 'client_account_reconcile' ? (
-            <ThreeWayReconciliation token={token} workspace={workspaceRef} />
-          ) : null}
+
         </div>
       </div>
     </div>

@@ -47,7 +47,7 @@ instructions and bank evidence. Zero differences alone are not proof of correctn
 2. Record migrated client balances using the explicit opening classification, retaining
    the original source schedule and audit evidence. Existing legacy balances can instead
    be covered by a reviewed cutover; they are not retrospectively relabelled.
-3. In **Reports → Client account reconcile**, choose **New reconciliation**, select the bank in **Statement**, open **Review**, and complete **Verify opening
+3. In **Accounts → Reconciliations**, choose **New reconciliation**, select the bank in **Statement**, open **Review**, and complete **Verify opening
    balances and migration outstanding items**. Choose the closing cutover date and review
    the individual client schedule.
 4. Enter the verified cashbook and bank closing balances. Identify outstanding receipts
@@ -71,7 +71,7 @@ through this workflow; they remain a historical-review exercise.
 
 ## Working with the reconciliation screen
 
-**Reports → Client account reconcile** first opens the stored report list, including drafts,
+**Accounts → Reconciliations** first opens the stored report list, including drafts,
 approved three-way reports and original bank/firm-wide records across all banks. Search by
 bank/date/staff, filter by bank or scope and status, and use pagination to reach older records.
 The register has no recent-history cutoff. **Continue** and **View report** use the same button size; Continue remains yellow. **Continue** opens a current three-way draft
@@ -100,7 +100,7 @@ opening, through the selected cutoff. With neither, all imported entries through
 are shown. All statuses are included. Earlier/later entries remain reachable through date
 filters/Show all dates and are still considered by the unchanged reconciliation calculations.
 
-Exact suggestions have an amber **Auto match** label; confirmed matches have a green **Matched** label. Suggestions do
+Exact suggestions have an amber **Suggested match** label; confirmed matches have a green **Matched** label. Suggestions do
 not create a match until confirmed. Bulk confirmation keeps the existing one-to-one checks,
 locks and audit operations and commits atomically across the selected banks: failure for one
 bank rolls back that confirmation batch. Matching never allocates a posting to a different bank.
@@ -110,14 +110,13 @@ Use the bank buttons to switch between them; save and approve each report separa
 multi-bank selection and unfinished upload queue remain in this login's workspace, not a new
 financial database model or a separately stored combined reconciliation report. Saved bank
 reports remain independently accessible in the register.
-Opening and closing balances appear in separate sections in Review. Opening setup remains expanded, including when an existing verified opening is present. Approved
+Opening and closing balances appear in separate sections in Review. An unverified opening shows the setup form. A verified opening shows a summary and an explicit Correct verified opening action for nominated approvers. Approved
 reports show stored opening evidence, without offering live opening setup. Known discrepancies
 disable approval with an explanation; the server still rechecks saved evidence and controls.
 **Back** returns to the list. Current work appears alongside stored reports with Draft status; unsaved work is labelled Not yet saved or Unsaved changes. An edited stored draft appears once, and Continue restores the retained inputs and pending files without discarding them. Choosing another report asks before discarding unsaved inputs.
 
 Unsaved report inputs and the selected report remain in this browser tab's current login
-while visiting another workspace or report. Returning opens the list; choose the yellow **Continue** button on the current Draft row. **Save three-way draft** before closing, refreshing
-or signing out. Reloading is warned about but is not a draft-saving mechanism. Starting a
+while visiting another workspace or report. Returning opens the list; choose the yellow **Continue** button on the current Draft row. **Save progress** before closing, refreshing or signing out. This saves incomplete inputs on the existing reconciliation record; use **Save three-way draft** after calculation before finalising. Reloading is warned about but is not a draft-saving mechanism. Starting a
 new reconciliation or switching bank/date asks before discarding unsaved work. No financial
 draft is written to browser local storage.
 
@@ -133,10 +132,10 @@ Yes/No and empty-schedule labels. Existing approved archives are never reformatt
 ## Legal cashier's reconciliation workflow
 
 The formal workflow requires both Banking access and the existing **Run reports** permission.
-Verification and approval additionally require the existing ledger approval permission.
-Accounts users without Run reports retain the same Statement/Match controls under Accounts → Client account. Their existing import endpoint and permissions remain in use; retained attachments, formal Review and Finalise remain protected. No report access is granted by matching.
+Opening verification, formal approval and reopening require an explicitly assigned reconciliation-approval permission. An administrator must assign it to a category used by the firm’s nominated COFA/manager signatories; payment authority or administrator status alone does not grant it.
+Accounts users without Run reports retain the same Statement/Match controls under Accounts → Reconciliations. Their existing import endpoint and permissions remain in use; retained attachments, formal Review and Finalise remain protected. No report access is granted by matching.
 
-1. Open **Reports → Client account reconcile** (or **Accounts → Client account → Reconcile client account**). Choose the bank and statement closing date. In **Statement**, select an existing import or upload CSV/OFX/QFX. Uploaded originals are retained; exact repeat files link the existing batch. Read bank identity/currency warnings. PDF attachments are supporting evidence only.
+1. Open **Accounts → Reconciliations**. Choose the bank and statement closing date. In **Statement**, select an existing import or upload CSV/OFX/QFX. Uploaded originals are retained; exact repeat files link the existing batch. Read bank identity/currency warnings. PDF attachments are supporting evidence only.
 2. Selection/import opens **Match** with all entries from the selected statements. A proposed exact match requires a unique same-bank, same-day, same signed amount posting and bank entry, explicit external classification and consistent captured bank evidence. Conflicting nonblank payment references, overlapping imports and ambiguous candidates require review. Nothing is matched until **Confirm exact match** or **Confirm all exact matches** is clicked. Bulk confirmation covers the whole selected statement set, including rows hidden by filters; the server rechecks all bank-account competitors and rejects stale evidence atomically.
    Search description, reference or associated matter; filter status, receipt/payment direction, date range, amount and matched/exact matter. Results use one vertically scrolling list. Filters never change financial totals or manufacture uniqueness. Click the row’s match status to open the match menu, which starts with date, direction and amount filters. Confirm an eligible posting or cancel a confirmed match; the menu’s **Audit trail** retains the existing matching history. Amount, direction and bank must agree. Matching retains existing audit, permission, version and period controls.
 3. Review overlapping imports. A duplicate can be confirmed only against an identical,
@@ -168,7 +167,7 @@ Accounts users without Run reports retain the same Statement/Match controls unde
     Previous archives remain accessible. Reopening one bank reconciliation does not bypass
     a separate firm-wide lock.
 
-Existing EOM packs and legacy report APIs retain their previous format; they are not the formal three-way statement. Use the new Reports workflow and its archived schedules for three-way review.
+Existing EOM packs and legacy report APIs retain their previous format; they are not the formal three-way statement. Use the Accounts reconciliation workflow and its archived schedules for three-way review.
 
 Bank statements and matter evidence use an inclusive reconciliation day; ledger recognition
 uses the existing UTC cutoff. A later-clearing match does not remove a timing item from an
@@ -242,20 +241,20 @@ correction procedures. Automated results support that review; they do not establ
 
 The reconciliation date starts at the user's local calendar day. Confirm it against the statement closing date. A new opening has no assumed date: choose the verified cutover date at end of day, on or before the reconciliation date. An existing verified opening date is shown automatically. Opening setup is not repeated for every reconciliation.
 
-Within Reports, select the bank, choose a statement file and its upload purpose:
+Within Accounts → Reconciliations, select the bank, choose a statement file and its upload purpose:
 
 - **Import transactions and retain original:** CSV, OFX or QFX goes through the existing Banking importer. An exact previously imported file links its existing batch without adding rows. Overlapping imports still require duplicate review. Matching remains one-to-one and always requires confirmation.
 - **Attach evidence only:** retain a PDF or data file without creating bank transactions. Upload scanning follows the deployment's existing policy. Files are limited to 10 MB each, with up to 20 selected files and 50 MB per report.
 
 Select the retained files supporting this report. A statement reference is a description identifying the filename, period and relevant page; it is not an upload or payment reference. Confirm the closing balance manually. Imported transaction dates are displayed as a range, not assumed to be the statement period or used to set the balance/date silently.
 
-Continue through **Match → Review → Finalise** without leaving the workflow. Draft inputs and selected files survive navigation in the same login. Accounts → Transfers & exports retains internal matter transfers, EOM and Xero tools; there is no separate Banking matching screen. Recalculate and save after matching or changing evidence; approve only after reviewing discrepancies. Approved ZIP archives include the exact selected originals under `statements/`, with their hashes recorded in the manifest. Older approved archives are never regenerated.
+Continue through **Match → Review → Finalise** without leaving the workflow. Draft inputs and selected files survive navigation in the same login. Accounts → Transfers retains internal matter transfers; Accounting reports → Bank exports contains EOM and Xero tools; there is no separate Banking matching screen. Recalculate and save after matching or changing evidence; approve only after reviewing discrepancies. Approved ZIP archives include the exact selected originals under `statements/`, with their hashes recorded in the manifest. Older approved archives are never regenerated.
 
 Uploads are retained at bank level independently of an unsaved report. Deselecting a file removes it from the draft selection, not from the bank evidence library or earlier approval archives. To correct approved evidence, reopen with a reason, select the replacement file, save and approve a new version. Retained files are append-only. No automatic classification, posting or balance verification is inferred from an attachment.
 
 ## Scope and limitations of exact matching
 
-The workflow reuses existing statement imports, ledger pairs and audited matching services. It adds no accounting table or migration. Every match remains one-to-one. Candidate generation considers all imports for the bank, including unselected and ordinarily ignored competing entries, and all eligible postings through the reconciliation date. Entries after the cutoff are visible but cannot be newly matched in that historical view. Confirmed duplicate entries retain their original record and explanation. Current matching state is operational; an approved formal report and its originals remain immutable.
+The workflow reuses existing statement imports, ledger pairs and audited matching services. It adds no separately maintained cashbook or duplicate posting table. Every match remains one-to-one. Candidate generation considers all imports for the bank, including unselected and ordinarily ignored competing entries, and all eligible postings through the reconciliation date. Entries after the cutoff are visible but cannot be newly matched in that historical view. Confirmed duplicate entries retain their original record and explanation. Current matching state is operational; an approved formal report and its originals remain immutable.
 
 Exact matching is deliberately conservative: a different transaction date, conflicting reference, unclassified legacy posting or inconsistent captured bank evidence needs manual review. It cannot verify the correct client or purpose just from amount/date. Description and matter text aid search/manual review; they do not override ambiguity. Grouped matching remains deferred. The current API loads complete matching candidates before rendering the scrolling list, so very large bank histories need performance evaluation with representative production volumes.
 
@@ -263,7 +262,7 @@ Selected imports identify the workspace and supporting report evidence, not the 
 
 ### Match menu and reconciliation continuity
 
-Each statement row has a clickable match status. **Auto match** is a suggestion awaiting explicit confirmation; **Matched** is a confirmed link. The menu starts with the bank entry's date, direction and amount and shows available postings on that bank. Broaden the filters to investigate date/reference differences. Different amounts or directions remain visible when requested but cannot be matched. Open the matter and use the existing authorised correction/reversal process if a ledger posting is wrong; matching never edits the ledger. Cancel a confirmed match before replacing it. Matching history is available under **Audit trail** inside the menu.
+Each statement row has a clickable match status. **Suggested match** is a suggestion awaiting explicit confirmation; **Matched** is a confirmed link. The menu starts with the bank entry's date, direction and amount and shows available postings on that bank. Broaden the filters to investigate date/reference differences. Different amounts or directions remain visible when requested but cannot be matched. Open the matter and use the existing authorised correction/reversal process if a ledger posting is wrong; matching never edits the ledger. Cancel a confirmed match before replacing it. Matching history is available under **Audit trail** inside the menu.
 
 Review displays the preceding formal reconciliation's closing balances, subsequent cashbook movements and any continuity difference. The cashbook remains calculated from verified opening and posting evidence; the prior report does not replace those records. The saved report records its predecessor's identity, version and evidence hash. Approval rechecks that evidence, and a reopened or inconsistent preceding report prevents the new chain being approved. Older approved reports and archives are not rewritten.
 
@@ -283,3 +282,115 @@ Finalise lists known blockers and links back to Review or matching. Missing calc
 Finalise also shows a Resolved panel for completed statement, opening, saved-calculation and accounting checks. Balance agreement and review checks are reported from the current saved report only; editing inputs removes those completed claims until saved again. The finalise button stays visibly grey and disabled while blockers remain. Opening balances have a blue top border; closing balances retain their contrasting highlight.
 
 The matching confirmation action counts only suggestions awaiting confirmation. With no pending suggestions it is grey and reads All entries matched (when the period is fully matched) or No exact matches to confirm. Previously confirmed matches persist across visits and repeated selection of retained statements. Finalise fetches current matching for its selected bank/date: it explicitly ticks All bank statement entries matched only for a non-empty period with all non-duplicate entries confirmed. Pending suggestions, ambiguous or unexplained entries block finalisation; failed/loading checks cannot report success. Legitimate outstanding cashbook timing items remain separate from bank statement matching.
+
+
+## Preparation, sign-off and account coverage
+
+The register now shows every configured client bank’s last approved cutoff, next due date (35 days later), overdue/never-reconciled position and drafts. Inactive banks remain visible and require a closure/remaining-obligations review; firm-wide historic reports are not silently assigned to individual banks. The dashboard covers configured client bank accounts, not a certification that the firm’s complete account inventory is present. Current means within the cutoff-based interval, not professional approval of the underlying work.
+
+Save progress persists statement selections, closing inputs, notes, timing explanations and unverified opening inputs. It does not verify an opening, calculate final figures or approve a report. Upload queued files before saving: a browser file selection cannot be restored after closing a tab. Each selected bank is saved separately; if a later bank fails, earlier successful saves remain available. The server enforces versions and period locks. An unfinished earlier preparation blocks a later approval chain. Neither the old approval endpoint nor a report download can treat incomplete preparation as a completed financial report.
+
+New approvals require a retained statement original, including a PDF for an empty period. A typed reference or selected transaction import without a retained original is insufficient. Existing approved reports remain accessible unchanged; correcting an old draft or reopening an approval must meet the current requirements. Retaining a file does not authenticate its identity, date coverage or balance: the cashier must check these against the bank source.
+
+New report presentation sorts cashbook movements chronologically, with deterministic same-day ordering, opening and closing figures, and a running balance. Client names/matter descriptions are captured for the report. Negative client balances appear separately with independent debit/credit subtotals and still block approval. The underlying cashbook calculation and stored historical evidence remain unchanged; original approval archives are never regenerated. New archives use presentation renderer version 4; versions 1–3 remain readable and verifiable.
+
+Matching labels now say Suggested match until explicitly confirmed. If bulk confirmation would include suggestions hidden by display filters, the cashier must acknowledge the hidden count before the confirmation request is sent.
+
+The permission migration grants reconciliation approval to nobody automatically, including administrators. In Admin Settings → Users, create/edit a permission category for nominated signatories, enable Approve reconciliations — nominated COFA/manager, and assign the appropriate users. They also need the existing banking/report access necessary to review the complete evidence. Category changes are audited. The controlled disposable test fixture explicitly nominates its synthetic approver; Lab/practice users are not silently nominated.
+
+## Operational acceptance and retention record
+
+Before professional acceptance, record: the complete account inventory and closure reviews; named eligible signatories and tested access; independent opening/closing source verification; timing-item and wrong-matter exercises; representative real bank-file formats; actual workstation/browser and assistive-tool checks; transaction-volume expectations and measured response times; backup ownership, schedule, access restrictions, off-machine copies, and a successful restoration of original approvals and statement files. Record the reviewer, date, evidence location and outcome for each item.
+
+Keep accounting records securely for the applicable retention period (the SRA Accounts Rules require at least six years). There is no automatic evidence deletion in this workflow. Retention remains an operational responsibility: an immutable application archive does not by itself establish secure backups or a working restoration process. Do not claim professional or regulatory sign-off from automated tests alone.
+
+Reconciliation review safeguards:
+
+- New approvals cannot use a cutoff after today's UK accounting date. Previously approved evidence is retained unchanged; any future-dated approval is flagged for investigation in account coverage rather than counted as current.
+- Review loads the preceding reconciliation before Calculate or Save is enabled. Calculation locks remain in place while evidence is assembled and are released before read responses are returned.
+- Save progress checks the server after an interrupted response. It accepts recovery only when the expected next version and all submitted preparation inputs agree. Otherwise local inputs remain available, with explicit check/reload controls; reloading requires confirmation.
+- The report register comes first; account coverage is a secondary expandable panel. The match dialog restores keyboard focus when closed. Verified opening balances and migration outstanding receipts/payments are visible without entering correction mode, using the retained opening evidence rather than today's client totals.
+
+
+### Transaction dates and late entries
+
+For actual ledger postings, enter **Transaction date** as the day the money was
+received or paid. It defaults to today's UK calendar date. A 31 January receipt
+entered on 5 February belongs in the 31 January reconciliation; **Audit dates**
+in the matter ledger still shows the real entry and approval times. Ledger Excel
+exports include the accounting date and separate entry/approval timestamps.
+The two sides of a posting and its bank evidence record the same accounting date
+in the existing atomic transaction. No separate cashbook is maintained.
+
+Only open periods can receive dated postings. Both the existing entry/approval
+period guard and the transaction-date guard apply. Backdating cannot change a
+verified opening balance. A backdated client payment must have sufficient funds
+at each daily closing balance from that date onward, both on the matter overall
+and on the selected bank; a later receipt cannot fund an earlier debit.
+
+For an anticipated payment that has now occurred, use **Amend**, supply the actual
+transaction date and bank details, then approve using the existing controls.
+Leaving the transaction date blank uses the approval date. The anticipated due
+date is never automatically treated as an accounting date. These checks run
+again at approval. Approved dates cannot be edited; reversals retain their
+current correction date and do not silently inherit an original backdated date.
+
+Existing postings are not backfilled or reclassified. Their previous recognition
+cutoffs and approved report archives remain intact. Correcting a historic record
+or verified migration baseline still requires professional review and the
+existing controlled correction/reopening process.
+
+## Self-contained Accounts workspace
+
+The top tabs are Work queue, Exceptions, Office ledger activity, Client cashbook,
+Reconciliations, Transfers and Accounting reports. They use the same light-blue tab
+treatment as User Settings and Admin Settings, within the white content panel,
+and support arrow keys, Home and End. On narrow screens the tabs wrap while the
+selected workspace scrolls vertically.
+
+- **Work queue:** outstanding posting and invoice approvals, with matter lookup.
+- **Exceptions:** shows actual exceptions; empty categories do not occupy the page.
+  Negative balances remain a diagnostic for inconsistent or migrated records even
+  though ordinary posting controls prevent new overdrafts.
+- **Office ledger activity:** office postings with date range, approval status and
+  search controls. Client-only postings are excluded; a linked client/office transfer
+  shows its office side. Open the matter ledger to inspect the complete posting.
+  Individual client ledgers remain within their matters, and the combined ledger
+  activity report remains available under Accounting reports.
+- **Client cashbook:** a read-only schedule derived from verified opening balances
+  and the captured bank-side evidence on approved, non-anticipated postings. No
+  duplicate cashbook posting or new cashbook database model is introduced. Internal
+  matter allocations with zero bank movement are excluded; book corrections remain
+  visible. One bank is selected at a time, defaulting to an active default bank or
+  another active bank when available. Current balance means the recorded cashbook
+  balance as of today, not a live bank balance. Opening and closing rows frame the
+  transaction list. Date filters change the displayed period; search and direction
+  filters hide rows without changing running balances. Clearing filters preserves
+  the selected bank. CSV export contains the displayed entries and their audit dates.
+  Click a transaction description to inspect its accounting and audit details or
+  open its matter ledger. Matching status, statement balances and reconciliation
+  actions belong in Reconciliations and are omitted from the cashbook.
+  Missing opening evidence, ambiguous historical postings, unallocated balances and
+  inconsistencies produce one compact provisional-balance notice. **Review in
+  Exceptions** opens current integrity findings for that bank and period; **Back to
+  cashbook** preserves that selection. Findings can be refreshed after authorised
+  corrections and remain protected by the same complete-bank access checks. Nothing
+  is silently classified or treated as verified.
+- **Reconciliations:** the existing draft and historic register, Statement → Match →
+  Review → Finalise workflow and original immutable archives. Start and continue
+  reconciliations here; visiting other Accounts tabs preserves the existing workspace.
+- **Transfers:** existing internal matter journal controls.
+- **Accounting reports:** client/office balances, billing, aged debt, exceptions,
+  accountant pack and ledger activity. Bank exports contains existing EOM and Xero
+  tools. General Reports retains time, WIP, matters and events reporting.
+
+A cashbook request that includes restricted matters is refused in full; no partial
+firm balance is shown. The bank selector remains available to choose another
+authorised bank.
+
+Navigation does not grant permissions. Report-only users see Accounting reports
+within Accounts with their existing matter/fee-earner scope; they do not receive
+cashbook, banking or approval access. Cashiers without Run reports retain matching
+and their existing export tools, but cannot prepare/view formal three-way reports.
+Reconciliation approval still requires its separate permission. Existing API routes,
+audit records, period locks, corrections and approved snapshots are unchanged.

@@ -36,3 +36,25 @@ it('does not request or submit bank details for an office-only posting', async (
   await waitFor(() => expect(apiFetch).toHaveBeenCalledOnce())
   expect(vi.mocked(apiFetch).mock.calls[0][1]?.json).not.toHaveProperty('firm_bank_account_id')
 })
+
+it('amends an actual transaction date independently from the anticipated due date', async () => {
+  vi.mocked(apiFetch).mockResolvedValue(undefined)
+  render(<EditPendingLedgerModal caseId="case" token="test" pairId="pair" amountPence={1000}
+    description="Received late" reference="" isAnticipated anticipatedForDate="2026-02-10"
+    open onClose={vi.fn()} onSaved={vi.fn()} />)
+  fireEvent.change(screen.getByLabelText(/^Transaction date/), { target: { value: '2026-01-31' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledOnce())
+  expect(vi.mocked(apiFetch).mock.calls[0][1]?.json).toMatchObject({ transaction_date: '2026-01-31', anticipated_for_date: '2026-02-10' })
+})
+
+it('can clear a pending transaction date to use the approval date', async () => {
+  vi.mocked(apiFetch).mockResolvedValue(undefined)
+  render(<EditPendingLedgerModal caseId="case" token="test" pairId="pair" amountPence={1000}
+    description="Received late" reference="" isAnticipated={false} anticipatedForDate="" transactionDate="2026-01-31"
+    open onClose={vi.fn()} onSaved={vi.fn()} />)
+  fireEvent.change(screen.getByLabelText(/^Transaction date/), { target: { value: '' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
+  await waitFor(() => expect(apiFetch).toHaveBeenCalledOnce())
+  expect(vi.mocked(apiFetch).mock.calls[0][1]?.json).toHaveProperty('transaction_date', null)
+})

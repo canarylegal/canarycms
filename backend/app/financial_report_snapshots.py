@@ -105,7 +105,7 @@ def archive_approval(db, kind, row, actor):
         build_commit=os.getenv("CANARY_BUILD_COMMIT")
         or os.getenv("BUILD_COMMIT")
         or "unknown",
-        renderer_version=(3 if evidence else 2) if source.get("three_way_json") else 1,
+        renderer_version=(4 if json.loads(source['three_way_json']).get('presentation') else 3 if evidence else 2) if source.get("three_way_json") else 1,
         period_end_date=source["period_end_date"],
         filters=dict(
             scope="firm" if kind == "firm" else "bank",
@@ -180,10 +180,10 @@ def verify_snapshot(snapshot):
             raise ValueError("hash")
         manifest = json.loads(raw)
         artifact = "report.docx" if snapshot.source_kind == "firm" else "report.html"
-        if manifest["schema_version"] != 1 or not (manifest["renderer_version"] == 1 or (manifest["renderer_version"] in (2, 3) and manifest.get("report_format") == "three_way_v1" and snapshot.source_kind == "bank")):
+        if manifest["schema_version"] != 1 or not (manifest["renderer_version"] == 1 or (manifest["renderer_version"] in (2, 3, 4) and manifest.get("report_format") == "three_way_v1" and snapshot.source_kind == "bank")):
             raise ValueError("unsupported schema")
         expected_files = {"data.json", artifact}
-        if manifest['renderer_version'] == 3:
+        if manifest['renderer_version'] in (3, 4):
             with ZipFile(BytesIO(content)) as archive:
                 if sum(i.file_size for i in archive.infolist()) > MAX_BYTES + len(raw):
                     raise ValueError('size')

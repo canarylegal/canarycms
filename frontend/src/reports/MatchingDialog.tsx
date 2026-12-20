@@ -10,7 +10,11 @@ export function MatchingDialog({token,line,postings,sourceNames,busy,locked,onCl
  const [from,setFrom]=useState(line.date),[to,setTo]=useState(line.date),[amount,setAmount]=useState((Math.abs(line.amount_pence)/100).toFixed(2))
  const [choice,setChoice]=useState(line.exact_pair_id||''),[duplicate,setDuplicate]=useState(line.duplicate_originals.length===1?line.duplicate_originals[0].id:''),[reason,setReason]=useState('')
  const [history,setHistory]=useState<{id:string;action:string;created_at:string;changes:{reason?:string}}[]|null>(null),[historyError,setHistoryError]=useState('')
- useEffect(()=>{const el=dialog.current;if(el&&!el.open){if(el.showModal)el.showModal();else el.setAttribute('open','')}},[])
+ useEffect(()=>{
+  const el=dialog.current,trigger=document.activeElement instanceof HTMLElement?document.activeElement:null
+  if(el&&!el.open){if(el.showModal)el.showModal();else el.setAttribute('open','')}
+  return()=>{if(el?.open&&el.close)el.close();if(trigger?.isConnected)trigger.focus()}
+ },[])
  const filtered=postings.filter(p=>(direction==='all'||(direction==='credit'?p.amount_pence>0:p.amount_pence<0))&&(!from||p.date>=from)&&(!to||p.date<=to)&&(!amount||Math.abs(p.amount_pence)===parsePoundsToPence(amount))&&[p.case_number,p.description,p.reference].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
  const candidate=filtered.find(p=>p.pair_id===choice),canMatch=!busy&&!locked&&!line.matched_pair_id&&!['ignored','duplicate','after_date'].includes(line.status)&&candidate?.amount_pence===line.amount_pence
  function defaults(){setDirection(line.amount_pence>0?'credit':'debit');setFrom(line.date);setTo(line.date);setAmount((Math.abs(line.amount_pence)/100).toFixed(2));setQuery('')}

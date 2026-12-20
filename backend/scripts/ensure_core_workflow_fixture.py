@@ -31,7 +31,7 @@ def main():
         staff_category = UserPermissionCategory(name='Core test poster', perm_fee_earner=True,
                                                perm_post_anticipated=True)
         approver_category = UserPermissionCategory(name='Core test reports approver', perm_fee_earner=True,
-                                                  perm_reports=True, perm_post_anticipated=True)
+                                                  perm_reports=True, perm_post_anticipated=True, perm_approve_reconciliations=True)
         db.add_all([staff_category, approver_category])
         db.flush()
         users = []

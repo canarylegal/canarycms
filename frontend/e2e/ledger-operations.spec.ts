@@ -52,7 +52,7 @@ test('posting and transfer forms retry lost responses once; whole reversals rest
   expect(posted.client.balance_pence).toBe(before.client.balance_pence + 10000)
 
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Accounts', exact: true }).click()
-  await page.getByRole('button', { name: 'Transfers & exports', exact: true }).click()
+  await page.getByRole('tab',{name:'Transfers',exact:true}).click()
   await page.getByRole('combobox', {name:'Client bank',exact:true}).selectOption(bank.id)
   await page.getByPlaceholder('From case id', { exact: true }).fill(id)
   await page.getByPlaceholder('To case id', { exact: true }).fill(destination)

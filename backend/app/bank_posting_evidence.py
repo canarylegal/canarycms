@@ -11,4 +11,4 @@ def capture_bank_evidence(leg, at):
     leg.bank_evidence_account_id = leg.firm_bank_account_id
     leg.bank_evidence_amount_pence = (0 if classification == 'internal' else
         leg.amount_pence if leg.direction == 'credit' else -leg.amount_pence)
-    leg.bank_evidence_at = at
+    leg.bank_evidence_at = leg.transaction_at or at

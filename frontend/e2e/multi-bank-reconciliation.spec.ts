@@ -11,12 +11,13 @@ test('cashier assigns multiple statements, confirms separate bank matches and ap
  for(const letter of ['A','B']){
   const response=await page.request.post('/api/admin/bank-accounts',{data:{name:`Multi-bank ${letter} ${Date.now()}`,account_kind:'client'}});expect(response.status()).toBe(200);const bank=await response.json();banks.push(bank)
   expect((await page.request.post('/api/reports/three-way/openings',{data:{firm_bank_account_id:bank.id,as_of:yesterday,cashbook_balance_pence:0,statement_balance_pence:0,reference:'Verified new bank opening',reason:'Synthetic zero opening verification',outstanding:{}}})).status()).toBe(200)
-  const priorResponse=await page.request.post('/api/reports/three-way',{data:{firm_bank_account_id:bank.id,period_end_date:yesterday,statement_balance_pence:0,reference:'Previous zero closing statement'}});expect(priorResponse.status()).toBe(200)
+  const originalResponse=await page.request.post('/api/reports/three-way/statement-evidence',{multipart:{bank_id:bank.id,reconciliation_date:yesterday,file:{name:'opening.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nSynthetic zero closing statement\n%%EOF')}}});expect(originalResponse.status()).toBe(200);const original=(await originalResponse.json()).evidence
+  const priorResponse=await page.request.post('/api/reports/three-way',{data:{firm_bank_account_id:bank.id,period_end_date:yesterday,statement_balance_pence:0,reference:'Previous zero closing statement',evidence_ids:[original.id]}});expect(priorResponse.status()).toBe(200)
   const prior=await priorResponse.json();expect((await page.request.post(`/api/reports/three-way/${prior.id}/approve`,{data:{expected_version:prior.version}})).status()).toBe(200)
   expect((await page.request.post(`/api/cases/${id}/ledger/post`,{data:{description:`Bank ${letter} receipt`,amount_pence:40300,client_direction:'credit',contact_label:'N/A',firm_bank_account_id:bank.id,payment_method:'bacs',accounting_classification:'external'}})).status()).toBe(204)
  }
- await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Reports',exact:true}).click()
- await page.locator('.reportsReportSelect .singleSelectDropdownTrigger').click();await page.getByRole('option',{name:'Client account reconcile',exact:true}).click()
+ await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Accounts',exact:true}).click()
+ await page.getByRole('tab',{name:'Reconciliations',exact:true}).click()
  await page.getByRole('button',{name:'New reconciliation',exact:true}).click()
  const flow=page.getByRole('region',{name:'Three-way reconciliation',exact:true})
  await flow.getByRole('checkbox',{name:'All active client banks',exact:true}).check()

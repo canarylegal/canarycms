@@ -174,7 +174,7 @@ def suggested_matches(db, *, line_id, actor):
             if exc.status_code in (403, 404, 409):
                 continue
             raise
-        days = abs(((leg.get('recognised_at') or leg['posted_at']).date() - line.statement_date).days)
+        days = abs(((leg.get('transaction_date') or (leg.get('recognised_at') or leg['posted_at']).date()) - line.statement_date).days)
         reasons = ['Same amount and direction']
         score = 50
         if days <= 7:

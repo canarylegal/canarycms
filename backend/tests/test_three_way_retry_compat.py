@@ -9,7 +9,7 @@ from app.schemas.ledger import LedgerPostCreate
 def test_omitted_classification_preserves_original_request_fingerprint():
     payload = LedgerPostCreate(description='Receipt',amount_pence=1200,client_direction='credit')
     context = uuid.uuid4()
-    original = payload.model_dump(mode='json', exclude={'idempotency_key','accounting_classification'})
+    original = payload.model_dump(mode='json', exclude={'idempotency_key','accounting_classification','transaction_date'})
     expected = hashlib.sha256(json.dumps({'kind':'posting','context':str(context),'payload':original},
         sort_keys=True,separators=(',',':')).encode()).hexdigest()
     actual, previous = request_receipt(None,None,'posting',payload,context)

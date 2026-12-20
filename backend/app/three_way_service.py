@@ -14,8 +14,8 @@ from app.bank_accounts_service import get_bank_account
 from app.deps import require_case_access
 from app.models import (BankOpeningBalance, BankStatementLine, LedgerEntry, LedgerAccount,
                         Case, InterMatterJournal, LedgerOperation, BankReconciliation)
-from app.permission_checks import user_may_approve_ledger, user_may_run_reports
-from app.reporting_cutoffs import ledger_effective_at, accounting_cutoff
+from app.permission_checks import user_may_approve_reconciliations, user_may_run_reports
+from app.reporting_cutoffs import entry_effective_at, ledger_effective_at, accounting_cutoff
 
 
 def encoded(value):
@@ -64,14 +64,15 @@ def schedule(db, bank_id, at, actor):
 
 def verify_opening(db, actor, payload):
     require_three_way_access(actor, db)
-    if not user_may_approve_ledger(actor, db):
-        raise HTTPException(403, 'Reconciliation approval permission required')
+    if not user_may_approve_reconciliations(actor, db):
+        raise HTTPException(403, 'A nominated reconciliation approver must verify opening balances')
     lock_periods(db, exclusive=True)
     lock_bank(db, payload.firm_bank_account_id)
     bank = get_bank_account(db, payload.firm_bank_account_id)
     if bank.account_kind != 'client':
         raise HTTPException(400, 'Client bank account required')
-    if payload.as_of > date.today():
+    from app.accounting_dates import accounting_today
+    if payload.as_of > accounting_today():
         raise HTTPException(422, 'An opening balance must be verified at a date that has already occurred')
     previous = latest_opening(db, bank.id)
     if payload.previous_id != (previous.id if previous else None):
@@ -119,7 +120,7 @@ def previous_reconciliation(db, actor, bank_id, at):
     row = db.scalar(select(BankReconciliation).where(
         BankReconciliation.firm_bank_account_id == bank_id,
         BankReconciliation.period_end_date < at,
-        BankReconciliation.three_way_json.is_not(None))
+        or_(BankReconciliation.three_way_json.is_not(None), BankReconciliation.preparation_json.is_not(None)))
         .order_by(BankReconciliation.period_end_date.desc()).limit(1))
     if row:
         authorise_report(db, row, actor)
@@ -130,6 +131,8 @@ def continuity_details(db, actor, bank_id, at, cashbook, cash):
     row = previous_reconciliation(db, actor, bank_id, at)
     if not row:
         return None, []
+    if not row.three_way_json or row.preparation_json:
+        return None, ['The preceding reconciliation is an unfinished draft; complete it before continuing the reconciliation chain.']
     prior = json.loads(row.three_way_json)
     issues = []
     if row.status != 'approved':
@@ -196,7 +199,7 @@ def calculate(db, actor, bank_id, at, statement_balance, statement_reference, ti
     rows = list({leg.id: (leg, account, matter) for leg, account, matter in rows + bank_rows}.values())
     cashbook, candidates = [], {}
     for leg, account, matter in rows:
-        effective = (leg.recognised_at or leg.posted_at).date()
+        effective = entry_effective_at(leg).date()
         relevant = leg.firm_bank_account_id == bank_id and account.account_type == 'client' and start < effective <= at
         bank_relevant = (leg.bank_evidence_account_id == bank_id and leg.bank_evidence_at is not None
                          and start < leg.bank_evidence_at.date() <= at)
@@ -242,7 +245,7 @@ def calculate(db, actor, bank_id, at, statement_balance, statement_reference, ti
     for leg, account, _ in rows:
         if leg.bank_evidence_account_id == bank_id and leg.accounting_classification == 'internal' and leg.pair_id not in links:
             issues.append(f'Internal posting {leg.pair_id} has no linked transfer.')
-        if account.account_type == 'client' and leg.firm_bank_account_id == bank_id and leg.pair_id in links and (leg.recognised_at or leg.posted_at).date() <= at:
+        if account.account_type == 'client' and leg.firm_bank_account_id == bank_id and leg.pair_id in links and entry_effective_at(leg).date() <= at:
             internal[str(links[leg.pair_id])] += signed(leg)
     if any(internal.values()):
         issues.append('An internal matter transfer is incomplete or allocated inconsistently.')
@@ -330,8 +333,11 @@ def apply_data(row, data):
 
 def authorise_report(db, row, actor):
     require_banking(actor, db)
-    if row.three_way_json:
+    if row.three_way_json or row.preparation_json:
         require_three_way_access(actor, db)
+    if row.preparation_json:
+        schedule(db, row.firm_bank_account_id, row.period_end_date, actor)
+    if row.three_way_json:
         data = json.loads(row.three_way_json)
         for item in data['clients'] + data['unallocated'] + data['cashbook'] + (data.get('opening') or {}).get('clients', []):
             require_case_access(uuid.UUID(item['case_id']), actor, db)

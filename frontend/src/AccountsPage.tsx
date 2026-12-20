@@ -7,7 +7,6 @@ import { RejectWithCommentModal } from './RejectWithCommentModal'
 import { EditPendingLedgerModal } from './EditPendingLedgerModal'
 import type {
   CaseOut,
-  ClientAccountReconciliationOut,
   LedgerPermissionsOut,
   ReconciliationPreviewOut,
   UserPublic,
@@ -24,8 +23,13 @@ import type { LedgerOut } from './types'
 import type { PaymentMethod } from './types/bank'
 import { ThreeWayReconciliation, type ReportsWorkspace } from './reports/ThreeWayReconciliation'
 import { AccountsBankingPanel } from './AccountsBankingPanel'
+import { ClientCashbook, type CashbookView } from './ClientCashbook'
+import { CashbookExceptions } from './CashbookExceptions'
+import { ReportsPage } from './ReportsPage'
+import { userCanAccessAccountsWorkspace, userCanRunReports } from './types'
+import { accountingToday } from './ledgerDates'
 
-type AccountsTab = 'queue' | 'exceptions' | 'activity' | 'reconcile' | 'banking'
+type AccountsTab = 'queue' | 'exceptions' | 'activity' | 'cashbook' | 'reconcile' | 'banking' | 'reports'
 
 type FeeEarnerPick = { id: string; display_name: string; email: string }
 
@@ -111,9 +115,11 @@ type LedgerActivityRow = {
 const TAB_OPTIONS: { value: AccountsTab; label: string }[] = [
   { value: 'queue', label: 'Work queue' },
   { value: 'exceptions', label: 'Exceptions' },
-  { value: 'activity', label: 'Ledger activity' },
-  { value: 'reconcile', label: 'Client account' },
-  { value: 'banking', label: 'Transfers & exports' },
+  { value: 'activity', label: 'Office ledger activity' },
+  { value: 'cashbook', label: 'Client cashbook' },
+  { value: 'reconcile', label: 'Reconciliations' },
+  { value: 'banking', label: 'Transfers' },
+  { value: 'reports', label: 'Accounting reports' },
 ]
 
 function formatMoneyPence(p: number): string {
@@ -183,12 +189,22 @@ type Props = {
   token: string
   me: UserPublic | null
   onOpenCase: (caseId: string) => void
-  onOpenReportsReconcile: () => void
   reconciliationWorkspace?: ReportsWorkspace
 }
 
-export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile, reconciliationWorkspace }: Props) {
-  const [tab, setTab] = useState<AccountsTab>('queue')
+export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }: Props) {
+  const operations = userCanAccessAccountsWorkspace(me)
+  const reporting = userCanRunReports(me)
+  const [tab, setTab] = useState<AccountsTab>(() => !operations ? 'reports' : (reconciliationWorkspace?.current.values?.accountsTab as AccountsTab) || 'queue')
+  const activeTab = operations ? tab : 'reports'
+  const options = TAB_OPTIONS.filter(o => operations || (reporting && o.value === 'reports'))
+  const [reportMode,setReportMode] = useState<'financial'|'exports'>(reporting ? 'financial' : 'exports')
+  useEffect(() => { if(reconciliationWorkspace){reconciliationWorkspace.current.values ??= {}; reconciliationWorkspace.current.values.accountsTab=activeTab} },[activeTab,reconciliationWorkspace])
+  const [activityFrom,setActivityFrom] = useState(defaultActivityFrom)
+  const [activityTo,setActivityTo] = useState(defaultActivityTo)
+  const [cashbookReview,setCashbookReview] = useState<CashbookView>()
+  const [activityStatus,setActivityStatus] = useState('all')
+  const [activitySearch,setActivitySearch] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [feeEarnerIds, setFeeEarnerIds] = useState<string[]>([])
@@ -197,7 +213,6 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile, re
   const [recentApprovedInvoices, setRecentApprovedInvoices] = useState<RecentApprovedInvoiceRow[]>([])
   const [activityRows, setActivityRows] = useState<LedgerActivityRow[]>([])
   const [recPreview, setRecPreview] = useState<ReconciliationPreviewOut | null>(null)
-  const [recRows, setRecRows] = useState<ClientAccountReconciliationOut[]>([])
   const [caseSearch, setCaseSearch] = useState('')
   const [caseResults, setCaseResults] = useState<CaseOut[]>([])
   const [caseSearchBusy, setCaseSearchBusy] = useState(false)
@@ -214,6 +229,7 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile, re
     reference: string
     isAnticipated: boolean
     anticipatedForDate: string
+    transactionDate?: string
     clientPosting: boolean
     bankId: string
     paymentMethod: PaymentMethod | ''
@@ -238,6 +254,7 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile, re
   }, [token])
 
   const refreshAll = useCallback(async () => {
+    if (!operations) return
     setBusy(true)
     setErr(null)
     try {
@@ -267,23 +284,19 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile, re
               approved_only: false,
             },
           }),
-          Promise.all([
-            apiFetch<ReconciliationPreviewOut>('/reports/reconciliations/preview-totals', { token }),
-            apiFetch<ClientAccountReconciliationOut[]>('/reports/reconciliations', { token }),
-          ]),
+          apiFetch<ReconciliationPreviewOut>('/reports/reconciliations/preview-totals', { token }),
         ])
         setExceptions(exc)
         setRecentApprovedInvoices(recent.rows ?? [])
         setActivityRows(act.rows ?? [])
-        setRecPreview(rec[0])
-        setRecRows(rec[1])
+        setRecPreview(rec)
       }
     } catch (e) {
       setErr((e as ApiError)?.message ?? 'Could not load accounts data')
     } finally {
       setBusy(false)
     }
-  }, [token, loadFeeEarners, loadLedgerPermissions])
+  }, [token, loadFeeEarners, loadLedgerPermissions, operations])
 
   const reloadQueue = useCallback(async () => {
     if (!feeEarnerIds.length) return
@@ -308,13 +321,13 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile, re
       token,
       json: {
         ...payload,
-        date_from: defaultActivityFrom(),
-        date_to: defaultActivityTo(),
+        date_from: activityFrom || null,
+        date_to: activityTo || null,
         approved_only: false,
       },
     })
     setActivityRows(act.rows ?? [])
-  }, [token, feeEarnerIds])
+  }, [token, feeEarnerIds, activityFrom, activityTo])
 
   useEffect(() => {
     void refreshAll()
@@ -353,7 +366,6 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile, re
     )
   }, [exceptions])
 
-  const latestReconcile = recRows[0] ?? null
 
   const canApproveInvoices = ledgerPerm?.can_approve_invoices ?? false
 
@@ -424,6 +436,7 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile, re
       reference: row.reference ?? '',
       isAnticipated: Boolean(row.is_anticipated),
       anticipatedForDate: row.anticipated_for_date ?? '',
+      transactionDate: ledger.entries.find(entry=>entry.pair_id===row.pair_id)?.transaction_date ?? '',
       })
     } catch (e) {
       setErr((e as ApiError).message ?? 'Could not load posting bank details')
@@ -446,19 +459,19 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile, re
     }
   }
 
+  const filteredActivity = activityRows.filter(r=>Boolean(r.office_direction)&&(activityStatus==='all'||(activityStatus==='approved'?r.is_approved:!r.is_approved))&&[r.case_number,r.client_name,r.description,r.reference].join(' ').toLowerCase().includes(activitySearch.trim().toLowerCase()))
+
   return (
     <div className="mainMenuShell mainMenuShell--mainMenu">
       <div className="card casesTableCard reportsPageShell accountsPageShell">
-        <div className="reportsPageHeader">
-          <h1 className="reportsPageTitle">Accounts</h1>
-          <p className="muted reportsPageLead" style={{ marginBottom: 16 }}>
-            Firm-wide client and office account desk for cashiers. Review approvals, exceptions, and recent ledger
-            activity across all fee earners.
-            {me?.display_name ? ` Signed in as ${me.display_name}.` : null}
-          </p>
-
-          {err ? <div className="error">{err}</div> : null}
-
+        <div className="adminTabStrip accountsTopTabs" role="tablist" aria-label="Accounts sections">{options.map(o=><button key={o.value} type="button" role="tab" id={`accounts-tab-${o.value}`} aria-controls="accounts-content" aria-selected={activeTab===o.value} tabIndex={activeTab===o.value?0:-1} className={`adminTab${activeTab===o.value?' is-active':''}`} onClick={()=>setTab(o.value)} onKeyDown={e=>{
+              const index=options.findIndex(item=>item.value===activeTab)
+              const next=e.key==='ArrowRight'?(index+1)%options.length:e.key==='ArrowLeft'?(index+options.length-1)%options.length:e.key==='Home'?0:e.key==='End'?options.length-1:-1
+              if(next>=0){e.preventDefault();setTab(options[next].value);document.getElementById(`accounts-tab-${options[next].value}`)?.focus()}
+            }}>{o.label}{o.value==='queue'&&pendingLedger.length+pendingInvoices.length>0?` (${pendingLedger.length+pendingInvoices.length})`:o.value==='exceptions'&&exceptionCount>0?` (${exceptionCount})`:''}</button>)}</div>
+        {err ? <div className="error" role="alert">{err}</div> : null}
+        <div className="reportsPageBody accountsPageBody" id="accounts-content" role="tabpanel" aria-labelledby={`accounts-tab-${activeTab}`} tabIndex={0}>
+          {activeTab === 'queue' && <div>{/* Queue-specific overview and matter lookup. */}
           <div className="accountsSummaryGrid">
             <div className="accountsSummaryCard">
               <div className="accountsSummaryLabel">Pending ledger approvals</div>
@@ -533,31 +546,8 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile, re
             ) : null}
           </div>
 
-          <div className="accountsToolbar">
-            <div className="accountsTabSelect">
-              {TAB_OPTIONS.map((o) => (
-                <button
-                  key={o.value}
-                  type="button"
-                  className={`accountsTabBtn${tab === o.value ? ' accountsTabBtn--active' : ''}`}
-                  onClick={() => setTab(o.value)}
-                >
-                  {o.label}
-                  {o.value === 'queue' && pendingLedger.length + pendingInvoices.length > 0
-                    ? ` (${pendingLedger.length + pendingInvoices.length})`
-                    : null}
-                  {o.value === 'exceptions' && exceptionCount > 0 ? ` (${exceptionCount})` : null}
-                </button>
-              ))}
-            </div>
-            <button type="button" className="btn" disabled={busy} onClick={() => void refreshAll()}>
-              Refresh
-            </button>
-          </div>
-        </div>
-
-        <div className="reportsPageBody accountsPageBody">
-          {tab === 'queue' ? (
+<button className="btn" disabled={busy} onClick={()=>void refreshAll()}>Refresh queue</button></div>}
+          {activeTab === 'queue' ? (
             <section className="reportsSection">
               <h2 className="accountsSectionTitle">Pending ledger approvals</h2>
               <p className="muted" style={{ marginTop: 0 }}>
@@ -790,52 +780,62 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile, re
             </section>
           ) : null}
 
-          {tab === 'exceptions' ? (
+          {activeTab === 'exceptions' ? (
             <section className="reportsSection">
-              <ExceptionBlock
-                title="Negative client balance"
+              <button className="btn" disabled={busy} onClick={()=>void refreshAll()}>Refresh exceptions</button>
+              {!exceptionCount&&<p role="status">{cashbookReview?'No other account exceptions requiring attention.':'No exceptions requiring attention.'}</p>}
+              {cashbookReview&&<CashbookExceptions token={token} view={cashbookReview} onBack={()=>setTab('cashbook')} />}
+              {!!exceptions?.negative_client_balance?.length&&<ExceptionBlock
+                title="Negative client balance — investigate accounting integrity"
                 empty={!(exceptions?.negative_client_balance?.length)}
                 rows={exceptions?.negative_client_balance ?? []}
                 onOpenCase={onOpenCase}
-              />
-              <ExceptionBlock
+              />}
+              {!!exceptions?.client_balance_closed_archived?.length&&<ExceptionBlock
                 title="Client balance on closed or archived matters"
                 empty={!(exceptions?.client_balance_closed_archived?.length)}
                 rows={exceptions?.client_balance_closed_archived ?? []}
                 onOpenCase={onOpenCase}
-              />
+              />}
             </section>
           ) : null}
 
-          {tab === 'activity' ? (
+          {activeTab === 'activity' ? (
             <section className="reportsSection">
               <p className="muted" style={{ marginTop: 0 }}>
-                Ledger postings from the last 30 days, newest first (all fee earners).
+                Office postings, including the office side of client-to-office transfers. Open a matter ledger to inspect the full posting.
               </p>
-              {activityRows.length === 0 ? (
-                <p className="muted">No ledger activity in the last 30 days.</p>
+              <div className="cashbookFilters accountsActivityFilters">
+                <label>Activity from<input type="date" value={activityFrom} onChange={e=>setActivityFrom(e.target.value)} /></label>
+                <label>Activity to<input type="date" max={accountingToday()} value={activityTo} onChange={e=>setActivityTo(e.target.value)} /></label>
+                <label>Posting status<select value={activityStatus} onChange={e=>setActivityStatus(e.target.value)}><option value="all">All statuses</option><option value="approved">Approved</option><option value="pending">Pending</option></select></label>
+                <label>Search office ledger activity<input type="search" value={activitySearch} onChange={e=>setActivitySearch(e.target.value)} /></label>
+                <button className="btn" disabled={busy||!!(activityFrom&&activityTo&&activityFrom>activityTo)} onClick={()=>void reloadActivity().catch(e=>setErr(e.message))}>Load activity</button>
+              </div>
+              {filteredActivity.length === 0 ? (
+                <p className="muted">No office ledger activity matches these filters.</p>
               ) : (
-                <table className="reportsTable">
+                <div className="accountsActivityTable" role="region" aria-label="Office ledger activity entries" tabIndex={0}><table className="reportsTable">
                   <thead>
                     <tr>
-                      <th>Posted</th>
+                      <th>Transaction date</th>
                       <th>Reference</th>
                       <th>Client</th>
                       <th>Description</th>
-                      <th>Amount</th>
+                      <th>Account movement</th><th>Amount</th>
                       <th>Status</th>
                       <th>Posted by</th>
                       <th aria-label="Actions" />
                     </tr>
                   </thead>
                   <tbody>
-                    {activityRows.map((r) => (
+                    {filteredActivity.map((r) => (
                       <tr key={`${r.pair_id}-${r.posted_at}`}>
-                        <td>{formatPostedAt(r.posted_at)}</td>
+                        <td>{new Date(r.posted_at).toLocaleDateString('en-GB',{timeZone:'UTC'})}</td>
                         <td>{r.case_number}</td>
                         <td>{r.client_name ?? ''}</td>
                         <td>{r.description}</td>
-                        <td>{formatMoneyPence(r.amount_pence)}</td>
+                        <td>{r.office_direction==='debit'?'Office debit':'Office credit'}</td><td>{formatMoneyPence(r.amount_pence)}</td>
                         <td>{r.is_approved ? 'Approved' : 'Pending'}</td>
                         <td>{r.posted_by_name}</td>
                         <td>
@@ -846,91 +846,31 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile, re
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               )}
             </section>
           ) : null}
 
-          {tab === 'reconcile' ? (
-            <section className="reportsSection">
-              {me?.reports_access===false&&<ThreeWayReconciliation token={token} workspace={reconciliationWorkspace} matchingOnly />}
-              <p className="muted" style={{ marginTop: 0 }}>
-                Legacy firm-wide totals and records are shown below. Use the reconciliation workflow for the formal statement.
-              </p>
-              {recPreview ? (
-                <div className="accountsReconcileTotals">
-                  <div>
-                    <span className="muted">Client ledger total</span>
-                    <strong className={ledgerTotalToneClass(recPreview.ledger_client_total_pence) || undefined}>
-                      {formatMoneyPence(recPreview.ledger_client_total_pence)}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="muted">Office ledger total</span>
-                    <strong className={ledgerTotalToneClass(recPreview.ledger_office_total_pence) || undefined}>
-                      {formatMoneyPence(recPreview.ledger_office_total_pence)}
-                    </strong>
-                  </div>
-                </div>
-              ) : null}
-              {latestReconcile ? (
-                <p style={{ marginTop: 12 }}>
-                  Latest reconciliation: <strong>{latestReconcile.period_end_date}</strong> -{' '}
-                  {latestReconcile.status === 'approved' ? 'Approved' : 'Draft'} - difference{' '}
-                  {formatMoneyPence(latestReconcile.difference_pence)}
-                </p>
-              ) : (
-                <p className="muted" style={{ marginTop: 12 }}>
-                  No reconciliations recorded yet.
-                </p>
-              )}
-              {me?.reports_access !== false ? (
-                <div className="row" style={{ gap: 8, marginTop: 16 }}>
-                  <button type="button" className="btn primary" onClick={onOpenReportsReconcile}>
-                    Reconcile client account
-                  </button>
-                </div>
-              ) : null}
-              {recRows.length > 0 ? (
-                <>
-                  <h3 className="accountsSectionTitle">Recent reconciliations</h3>
-                  <table className="reportsTable">
-                    <thead>
-                      <tr>
-                        <th>Period end</th>
-                        <th>Status</th>
-                        <th>Client ledger</th>
-                        <th>Bank statement</th>
-                        <th>Difference</th>
-                        <th>Prepared by</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {recRows.slice(0, 12).map((r) => (
-                        <tr key={r.id}>
-                          <td>{r.period_end_date}</td>
-                          <td>{r.status === 'approved' ? 'Approved' : 'Draft'}</td>
-                          <td>{formatMoneyPence(r.ledger_client_total_pence)}</td>
-                          <td>{formatMoneyPence(r.bank_statement_balance_pence)}</td>
-                          <td>{formatMoneyPence(r.difference_pence)}</td>
-                          <td>{r.prepared_by_name ?? '-'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </>
-              ) : null}
-            </section>
-          ) : null}
+          {activeTab === 'cashbook' && <ClientCashbook token={token} onOpenCase={openLedgerWindow} initialView={cashbookReview} onReviewIssues={view=>{setCashbookReview(view);setTab('exceptions')}} />}
+          {activeTab === 'reconcile' && <div className="accountsReconciliation" role="region" aria-label="Reconciliation content" tabIndex={0}>
+            {!reporting&&<p>You can import statements and match transactions. Preparing and viewing formal reconciliations requires report access; approval retains its separate permission.</p>}
+            <ThreeWayReconciliation token={token} workspace={reconciliationWorkspace} matchingOnly={!reporting} />
+          </div>}
+          {activeTab === 'reports' && <section className="accountsReportWorkspace" aria-label="Accounting reports">
+            {operations&&reporting&&<div className="row"><button className={`btn ${reportMode==='financial'?'btn--selected':''}`} onClick={()=>setReportMode('financial')}>Financial reports</button><button className={`btn ${reportMode==='exports'?'btn--selected':''}`} onClick={()=>setReportMode('exports')}>Bank exports</button></div>}
+            {reporting&&(!operations||reportMode==='financial')&&<ReportsPage token={token} me={me} accounting />}
+            {operations&&(!reporting||reportMode==='exports')&&<AccountsBankingPanel token={token} busy={busy} setBusy={setBusy} setErr={setErr} active section="exports" />}
+          </section>}
 
-          {tab === 'banking' ? (
+          {activeTab === 'banking' ? (
             <section className="reportsSection">
               <AccountsBankingPanel
+                section="transfers"
                 token={token}
                 busy={busy || actionKey !== null}
                 setBusy={setBusy}
                 setErr={setErr}
-                active={tab === 'banking'}
+                active={activeTab === 'banking'}
               />
             </section>
           ) : null}
@@ -974,6 +914,7 @@ export function AccountsPage({ token, me, onOpenCase, onOpenReportsReconcile, re
           reference={editLedger.reference}
           isAnticipated={editLedger.isAnticipated}
           anticipatedForDate={editLedger.anticipatedForDate}
+          transactionDate={editLedger.transactionDate}
           clientPosting={editLedger.clientPosting}
           bankId={editLedger.bankId}
           paymentMethod={editLedger.paymentMethod}

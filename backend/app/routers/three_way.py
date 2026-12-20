@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import BankReconciliation, User, LedgerEntry, LedgerAccount, Case
-from app.schemas.three_way import OpeningIn, ReportIn
+from app.schemas.three_way import OpeningIn, ReportIn, PreparationIn
 from app import three_way_service as service
 from app import bank_recon_service as recon
 from app.schemas.bank import BankVersionIn, BankCorrectionIn
@@ -25,10 +25,11 @@ def output(db, row):
         prepared_by=_user_label(db, row.prepared_by_user_id), prepared_at=row.prepared_at,
         approved_by=_user_label(db, row.approved_by_user_id), approved_at=row.approved_at,
         report=json.loads(row.three_way_json) if row.three_way_json else None,
+        preparation=json.loads(row.preparation_json) if row.preparation_json else None,
         balances=dict(statement_balance_pence=row.statement_balance_pence, ledger_total_pence=row.ledger_total_pence,
             unpresented_total_pence=row.unpresented_total_pence, unmatched_statement_total_pence=row.unmatched_statement_total_pence,
             difference_pence=row.difference_pence),
-        format='three_way_v1' if row.three_way_json else 'legacy_bank_reconciliation')
+        format='three_way_v1' if row.three_way_json or row.preparation_json else 'legacy_bank_reconciliation')
 
 
 def get_row(db, identity):
@@ -65,7 +66,7 @@ def report_register(user: User = Depends(get_current_user), db: Session = Depend
         authorised(db, row, user)
         result.append(dict(id=str(row.id), source='bank', bank_id=str(row.firm_bank_account_id),
             bank_name=banks[row.firm_bank_account_id], date=str(row.period_end_date), status=row.status,
-            format='three_way_v1' if row.three_way_json else 'legacy_bank_reconciliation',
+            format='three_way_v1' if row.three_way_json or row.preparation_json else 'legacy_bank_reconciliation',
             prepared_by=_user_label(db, row.prepared_by_user_id), prepared_at=row.prepared_at,
             approved_by=_user_label(db, row.approved_by_user_id), approved_at=row.approved_at))
     for row in db.scalars(select(ClientAccountReconciliation)):
@@ -74,6 +75,20 @@ def report_register(user: User = Depends(get_current_user), db: Session = Depend
             prepared_by=_user_label(db, row.prepared_by_user_id), prepared_at=row.prepared_at,
             approved_by=_user_label(db, row.approved_by_user_id), approved_at=row.approved_at))
     return sorted(result, key=lambda r: (r['date'], str(r['prepared_at']), r['source'], r['id']), reverse=True)
+
+
+@router.get('/coverage')
+def reconciliation_coverage(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.reconciliation_preparation import coverage
+    return coverage(db, user)
+
+
+@router.post('/preparations')
+def save_progress(payload: 'PreparationIn', user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.reconciliation_preparation import save_preparation
+    row = save_preparation(db, user, payload)
+    db.commit()
+    return output(db, row)
 
 
 @router.get('/opening-candidates')
@@ -93,9 +108,19 @@ def opening_candidates(bank_id: uuid.UUID, as_of: str, user: User = Depends(get_
     if previous:
         for item in json.loads(previous.evidence_json).get('clients', []):
             require_case_access(uuid.UUID(item['case_id']), user, db)
+    summary = None
+    if previous:
+        evidence = json.loads(previous.evidence_json)
+        amounts = [item['amount_pence'] for item in evidence.get('outstanding', [])]
+        summary = dict(date=str(previous.as_of), reference=evidence['reference'],
+            statement_balance_pence=previous.statement_balance_pence,
+            cashbook_balance_pence=previous.cashbook_balance_pence,
+            client_ledger_total_pence=sum(item['balance_pence'] for item in evidence['clients']),
+            outstanding_receipts_pence=sum(value for value in amounts if value > 0),
+            outstanding_payments_pence=-sum(value for value in amounts if value < 0),
+            adjusted_bank_balance_pence=previous.statement_balance_pence + sum(amounts))
     return dict(clients=clients, unallocated=unallocated, outstanding=legs,
-                previous_id=str(previous.id) if previous else None,
-                previous=dict(date=str(previous.as_of), reference=json.loads(previous.evidence_json)['reference']) if previous else None)
+                previous_id=str(previous.id) if previous else None, previous=summary)
 
 
 @router.post('/openings')
@@ -114,6 +139,8 @@ def compute(db, user, payload):
     if payload.statement_import_ids:
         from app.reconciliation_matching import selected_imports
         data['selected_statement_imports'] = selected_imports(db, user, payload.firm_bank_account_id, payload.statement_import_ids)
+    from app.reconciliation_presentation import presentation
+    data['presentation'] = presentation(db, data)
     return data
 
 
@@ -176,20 +203,25 @@ def review_context(bank_id: uuid.UUID, as_of: date, user: User = Depends(get_cur
     current = service.calculate(db, user, bank_id, as_of, 0, '', {})
     row = service.previous_reconciliation(db, user, bank_id, as_of)
     carried = {}
-    if row and row.status == 'approved' and not any('preceding' in issue or 'roll forward' in issue for issue in current['issues']):
+    if row and row.three_way_json and not row.preparation_json and row.status == 'approved' and not any('preceding' in issue or 'roll forward' in issue for issue in current['issues']):
         old = {item['pair_id']: item for item in json.loads(row.three_way_json)['outstanding']}
         for item in current['outstanding']:
             earlier = old.get(item['pair_id'])
             if earlier and earlier['amount_pence'] == item['amount_pence'] and earlier.get('confirmed') and earlier.get('reason', '').strip():
                 carried[item['pair_id']] = earlier['reason']
-    return dict(previous=current['continuity'], carried_timing=carried,
+    result = dict(previous=current['continuity'], carried_timing=carried,
         cashbook_balance_pence=current['cashbook_balance_pence'], client_ledger_total_pence=current['client_ledger_total_pence'],
         issues=[issue for issue in current['issues'] if 'preceding' in issue or 'roll forward' in issue])
+    # Release calculation locks before the response can trigger another request.
+    db.commit()
+    return result
 
 
 @router.post('/preview')
 def preview(payload: ReportIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return compute(db, user, payload)
+    result = compute(db, user, payload)
+    db.commit()
+    return result
 
 
 @router.post('')
@@ -215,6 +247,7 @@ def save(payload: ReportIn, user: User = Depends(get_current_user), db: Session 
     row.notes = payload.notes
     row.prepared_by_user_id = user.id
     row.prepared_at = datetime.now(timezone.utc)
+    row.preparation_json = None
     service.apply_data(row, data)
     db.flush()
     from app.audit import log_event
@@ -249,6 +282,8 @@ def reopen(identity: uuid.UUID, payload: BankCorrectionIn, user: User = Depends(
 def report(identity: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db), printable: bool = False):
     row = get_row(db, identity)
     authorised(db, row, user)
+    if row.preparation_json:
+        raise HTTPException(409, 'Complete Review and save calculated balances before downloading the current report')
     if row.status == 'approved':
         from app.financial_report_snapshots import latest_snapshot, download_snapshot
         saved = latest_snapshot(db, 'bank', row.id)

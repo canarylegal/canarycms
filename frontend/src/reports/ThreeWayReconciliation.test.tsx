@@ -14,7 +14,7 @@ const opening={clients:[],unallocated:[],outstanding:[],previous_id:'opening' as
 const emptyPlan={token:'token',lines:[],postings:[],imports:[],totals:{total:0,matched:0,exact:0,duplicates:0,needs_attention:0}}
 function mock(saved=[row], candidates=opening) {
   vi.mocked(apiFetch).mockImplementation(path => Promise.resolve(path.includes('bank-accounts')?[{id:'bank',name:'Test bank'},{id:'other',name:'Other bank'}]
-    :path==='/reports/three-way/register'?saved.map(r=>({...r,source:'bank',bank_name:r.bank_id==='bank'?'Test bank':'Other bank'}))
+    :path==='/reports/three-way/coverage'?{as_of:'2026-01-31',can_approve:true,accounts:[]}:path==='/reports/three-way/register'?saved.map(r=>({...r,source:'bank',bank_name:r.bank_id==='bank'?'Test bank':'Other bank'}))
     :path.includes('review-context')?{previous:null,carried_timing:{},issues:[]}:path.includes('opening-candidates')?candidates:path.includes('/matching?')?emptyPlan:path.includes('statement-evidence')?[existingFile]:path.includes('/statements?')?[existingImport]:saved.find(r=>path===`/reports/three-way/${r.id}`)) as never)
 }
 function step(n:number){fireEvent.click(screen.getByRole('button',{name:new RegExp(`^${n}\\. `)}))}
@@ -40,7 +40,9 @@ it('separates opening and closing sections and lists the work required before fi
 })
 it('blocks finalisation while opening evidence has unsaved changes',async()=>{
   mock();render(<ThreeWayReconciliation token="fixture" />);await openDraft()
+  fireEvent.click(await screen.findByRole('button',{name:'Correct verified opening'}))
   await waitFor(()=>expect(screen.getByRole('button',{name:'Review opening client schedule'})).toBeEnabled())
+  if(screen.queryByRole('button',{name:'Correct verified opening'}))fireEvent.click(screen.getByRole('button',{name:'Correct verified opening'}))
   fireEvent.click(screen.getByRole('button',{name:'Review opening client schedule'}))
   fireEvent.change(await screen.findByLabelText('Opening evidence reference'),{target:{value:'Pending correction'}});step(4)
   expect(screen.getByLabelText('Finalisation checks')).toHaveTextContent('Verify or clear the unsaved opening balance changes')
@@ -99,6 +101,7 @@ it('lists all banks and blocks draft approval when discrepancies remain',async()
 })
 it('focuses opening validation next to the action in Review',async()=>{
   mock();render(<ThreeWayReconciliation token="fixture" />);await newDraft();step(3);await screen.findByText(/Verified opening:/)
+  if(screen.queryByRole('button',{name:'Correct verified opening'}))fireEvent.click(screen.getByRole('button',{name:'Correct verified opening'}))
   fireEvent.click(screen.getByRole('button',{name:'Review opening client schedule'}))
   fireEvent.click(await screen.findByRole('button',{name:'Verify opening balances'}));const error=await screen.findByRole('alert')
   expect(error).toHaveTextContent('Enter valid opening balances');await waitFor(()=>expect(error).toHaveFocus())
@@ -106,6 +109,7 @@ it('focuses opening validation next to the action in Review',async()=>{
 it('prevents opening verification for unallocated balances and links to the matter',async()=>{
   mock([row],{...opening,unallocated:[{case_id:'matter',case_number:'900001',balance_pence:1000}]} as typeof opening)
   render(<ThreeWayReconciliation token="fixture" />);await newDraft();step(3);await screen.findByText(/Verified opening:/)
+  if(screen.queryByRole('button',{name:'Correct verified opening'}))fireEvent.click(screen.getByRole('button',{name:'Correct verified opening'}))
   fireEvent.click(screen.getByRole('button',{name:'Review opening client schedule'}))
   expect(await screen.findByRole('button',{name:'Verify opening balances'})).toBeDisabled()
   expect(screen.getByRole('link',{name:/900001/})).toHaveAttribute('href','/case/matter')
@@ -286,4 +290,109 @@ it('does not claim completion or permit finalisation if current matching cannot 
  await waitFor(()=>expect(screen.getByLabelText('Finalisation checks')).toHaveTextContent('Matching status could not be verified'))
  expect(screen.getByRole('button',{name:'Finalise reconciliation'})).toBeDisabled()
  expect(screen.getByLabelText('Resolved reconciliation checks')).not.toHaveTextContent('All bank statement entries matched')
+})
+it('shows a verified opening summary until an authorised correction is requested',async()=>{
+ mock();render(<ThreeWayReconciliation token="fixture" />);await openDraft()
+ const correct=await screen.findByRole('button',{name:'Correct verified opening'})
+ expect(screen.queryByLabelText('Verified starting balance date (end of day)')).toBeNull()
+ fireEvent.click(correct)
+ expect(screen.getByLabelText('Verified starting balance date (end of day)')).toBeVisible()
+})
+it('blocks finalisation without nomination or a retained statement original',async()=>{
+ mock([{...row,report:{...report,statement_evidence:[]}}]);const original=vi.mocked(apiFetch).getMockImplementation()!
+ vi.mocked(apiFetch).mockImplementation((path,options)=>path==='/reports/three-way/coverage'?Promise.resolve({as_of:'2026-01-31',can_approve:false,accounts:[]}) as never:original(path,options))
+ render(<ThreeWayReconciliation token="fixture" />);await openDraft();step(4)
+ expect(await screen.findByLabelText('Finalisation checks')).toHaveTextContent('nominated reconciliation approver')
+ expect(screen.getByLabelText('Finalisation checks')).toHaveTextContent('Retain an original bank statement')
+ expect(screen.getByRole('button',{name:'Finalise reconciliation'})).toBeDisabled()
+})
+it('saves preparation before a closing balance exists and restores it after a fresh mount',async()=>{
+ mock([]);const original=vi.mocked(apiFetch).getMockImplementation()!
+ let stored:unknown
+ vi.mocked(apiFetch).mockImplementation((path,options)=>{
+  if(path==='/reports/three-way/preparations'){stored={...row,report:null,preparation:{...(options?.json as Record<string,unknown>),evidence:[existingFile]}};return Promise.resolve(stored) as never}
+  if(path==='/reports/three-way/register'&&stored)return Promise.resolve([{...row,source:'bank',bank_name:'Test bank',report:null}]) as never
+  if(path==='/reports/three-way/record'&&stored)return Promise.resolve(stored) as never
+  return original(path,options)
+ })
+ const view=render(<ThreeWayReconciliation token="fixture" />);await newDraft()
+ fireEvent.click(screen.getByRole('button',{name:'Save progress'}))
+ await screen.findByText(/Progress saved for the selected banks/)
+ expect(apiFetch).toHaveBeenCalledWith('/reports/three-way/preparations',expect.objectContaining({json:expect.objectContaining({balance:'',statement_import_ids:['existing-import']})}))
+ view.unmount();render(<ThreeWayReconciliation token="fixture" />);await openDraft();step(4)
+ expect(await screen.findByLabelText('Finalisation checks')).toHaveTextContent('Calculate and save')
+ expect(screen.getByRole('button',{name:'Finalise reconciliation'})).toBeDisabled()
+})
+it('waits for Review context before calculating and exposes a retry after a failed check',async()=>{
+ mock();const original=vi.mocked(apiFetch).getMockImplementation()!
+ let rejectContext!:(error:Error)=>void
+ vi.mocked(apiFetch).mockImplementation((path,options)=>path.includes('review-context')?new Promise((_,reject)=>{rejectContext=reject}) as never:original(path,options))
+ render(<ThreeWayReconciliation token="fixture" />);await openDraft()
+ await screen.findByText(/Loading previous reconciliation/)
+ expect(screen.getByRole('button',{name:'Calculate three-way balances'})).toBeDisabled()
+ expect(screen.getByRole('button',{name:'Save three-way draft'})).toBeDisabled()
+ expect(screen.getByRole('button',{name:'Save progress'})).toBeDisabled()
+ rejectContext(new Error('Temporary interruption'))
+ await screen.findByRole('button',{name:'Retry review details'})
+ expect(screen.getByRole('button',{name:'Calculate three-way balances'})).toBeDisabled()
+ vi.mocked(apiFetch).mockImplementation(original)
+ fireEvent.click(screen.getByRole('button',{name:'Retry review details'}))
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Calculate three-way balances'})).toBeEnabled())
+})
+it('blocks a future saved cutoff in Finalise and limits the date picker',async()=>{
+ mock([{...row,date:'2026-02-01'}]);render(<ThreeWayReconciliation token="fixture" />);await openDraft();step(4)
+ expect(screen.getByLabelText('Finalisation checks')).toHaveTextContent('A future reconciliation date cannot be finalised')
+ expect(screen.getByRole('button',{name:'Finalise reconciliation'})).toBeDisabled()
+ step(1);expect(screen.getByLabelText('Reconciliation date')).toHaveAttribute('max','2026-01-31')
+})
+it('shows verified opening amounts without entering correction mode',async()=>{
+ mock([row],{...opening,previous:{...opening.previous,statement_balance_pence:50000,cashbook_balance_pence:57000,client_ledger_total_pence:57000,outstanding_receipts_pence:10000,outstanding_payments_pence:3000,adjusted_bank_balance_pence:57000}} as typeof opening)
+ render(<ThreeWayReconciliation token="fixture" />);await openDraft()
+ const table=await screen.findByRole('table',{name:'Verified opening amounts'})
+ expect(within(table).getByRole('row',{name:'Verified opening bank statement balance £500.00'})).toBeVisible()
+ expect(within(table).getByRole('row',{name:'Outstanding opening payments £30.00'})).toBeVisible()
+ expect(within(table).getByRole('row',{name:'Verified opening client ledger total £570.00'})).toBeVisible()
+ expect(screen.queryByLabelText('Opening cashbook balance (£)')).toBeNull()
+})
+it.each([false,true])('recovers a lost Save progress response by verifying the saved inputs (existing=%s)',async(existing)=>{
+ mock(existing?[row]:[]);const original=vi.mocked(apiFetch).getMockImplementation()!
+ let stored:Record<string,unknown>|null=null
+ vi.mocked(apiFetch).mockImplementation((path,options)=>{
+  if(path==='/reports/three-way/preparations'){
+   stored={...row,version:existing?1:0,report:null,preparation:{...(options?.json as Record<string,unknown>),evidence:[existingFile]}}
+   return Promise.reject(new Error('Connection interrupted'))
+  }
+  if(stored&&path==='/reports/three-way/register')return Promise.resolve([{...stored,source:'bank'}]) as never
+  if(stored&&path==='/reports/three-way/record')return Promise.resolve(stored) as never
+  return original(path,options)
+ })
+ render(<ThreeWayReconciliation token="fixture" />)
+ if(existing)await openDraft();else {await newDraft(false);step(1);fireEvent.change(screen.getByLabelText('Reconciliation date'),{target:{value:'2026-01-31'}});await chooseStatement()}
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Save progress'})).toBeEnabled())
+ fireEvent.click(screen.getByRole('button',{name:'Save progress'}))
+ expect(await screen.findByText(/saved draft was retrieved and its version and inputs verified/)).toBeVisible()
+ expect(vi.mocked(apiFetch).mock.calls.filter(([path])=>path==='/reports/three-way/preparations')).toHaveLength(1)
+ expect(screen.queryByRole('region',{name:'Draft recovery'})).toBeNull()
+})
+it('retains different local inputs after a stale save and requires confirmation before reloading',async()=>{
+ mock();const original=vi.mocked(apiFetch).getMockImplementation()!
+ let failed=false
+ const newer={...row,version:1,notes:'Other cashier',preparation:{balance:'200',reference:'Other statement',notes:'Other cashier',timing:{},evidence:[existingFile],evidence_ids:['existing-file'],statement_import_ids:['existing-import'],opening:{date:null,cash:'',statement:'',reference:'',reason:'',items:{}}}}
+ vi.mocked(apiFetch).mockImplementation((path,options)=>{
+  if(path==='/reports/three-way/preparations'){failed=true;return Promise.reject(new Error('Reconciliation changed'))}
+  if(failed&&path==='/reports/three-way/record')return Promise.resolve(newer) as never
+  return original(path,options)
+ })
+ render(<ThreeWayReconciliation token="fixture" />);await openDraft()
+ fireEvent.change(screen.getByLabelText('Verified statement closing balance (£)'),{target:{value:'123'}})
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Save progress'})).toBeEnabled())
+ fireEvent.click(screen.getByRole('button',{name:'Save progress'}))
+ expect(await screen.findByRole('alert')).toHaveTextContent('Your inputs are retained')
+ expect(screen.getByLabelText('Verified statement closing balance (£)')).toHaveValue('123')
+ const confirm=vi.spyOn(window,'confirm').mockReturnValue(false)
+ fireEvent.click(screen.getByRole('button',{name:'Reload saved draft'}));expect(confirm).toHaveBeenCalled()
+ expect(screen.getByLabelText('Verified statement closing balance (£)')).toHaveValue('123')
+ confirm.mockReturnValue(true);fireEvent.click(screen.getByRole('button',{name:'Reload saved draft'}))
+ await waitFor(()=>expect(screen.getByLabelText('Verified statement closing balance (£)')).toHaveValue('200'))
+ expect(screen.queryByRole('region',{name:'Draft recovery'})).toBeNull()
 })

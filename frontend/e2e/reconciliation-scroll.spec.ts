@@ -10,9 +10,8 @@ for(const viewport of [{width:1280,height:720},{width:1024,height:600},{width:39
     await page.setViewportSize(viewport);await page.goto('/')
     await page.getByLabel('Email address',{exact:true}).fill(email);await page.getByLabel('Password',{exact:true}).fill(password)
     await page.getByRole('button',{name:'Sign in',exact:true}).click()
-    await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Reports',exact:true}).click()
-    await page.locator('.reportsReportSelect .singleSelectDropdownTrigger').click()
-    await page.getByRole('option',{name:'Client account reconcile',exact:true}).click()
+    await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Accounts',exact:true}).click()
+    await page.getByRole('tab',{name:'Reconciliations',exact:true}).click()
     const register=page.getByRole('region',{name:'Stored reconciliation reports',exact:true})
     await expect(register).toBeVisible()
     const stored=await (await page.request.get('/api/reports/three-way/register')).json()
@@ -55,7 +54,7 @@ for(const viewport of [{width:1280,height:720},{width:1024,height:600},{width:39
       const last=stage==='1. Statement'?flow.getByRole('button',{name:'Continue to matching',exact:true}):stage==='2. Match'?flow.getByRole('button',{name:'Review balances and differences',exact:true}):stage==='3. Review'?flow.getByRole('button',{name:'Save three-way draft',exact:true}):flow.getByRole('button',{name:'Finalise reconciliation',exact:true})
       // Rounded scroll offsets and two fractional DOM edges can differ by up to two CSS pixels.
       await expect(last).toBeInViewport({ratio:0.95})
-      const bounds=await last.evaluate(e=>{const r=e.getBoundingClientRect(),p=e.closest('.reportsPageBody')!.getBoundingClientRect();return {top:r.top-p.top,bottom:r.bottom-p.bottom}})
+      const bounds=await last.evaluate(e=>{const r=e.getBoundingClientRect(),p=e.closest('.accountsReconciliation')!.getBoundingClientRect();return {top:r.top-p.top,bottom:r.bottom-p.bottom}})
       expect(bounds.top).toBeGreaterThanOrEqual(-2);expect(bounds.bottom).toBeLessThanOrEqual(2)
       // No scrollIntoView/click on the bottom control: the user's scrolling must expose it.
       expect(await last.evaluate(e=>{const r=e.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return hit===e||e.contains(hit)})).toBe(true)
@@ -63,8 +62,7 @@ for(const viewport of [{width:1280,height:720},{width:1024,height:600},{width:39
       await page.keyboard.press('Control+Home');await expect.poll(()=>content.evaluate(e=>e.scrollTop)).toBe(0)
     }
     await page.screenshot({path:test.info().outputPath('scrollbar-and-workflow.png')})
-    await page.locator('.reportsReportSelect .singleSelectDropdownTrigger').click()
-    await page.getByRole('option',{name:'Client & office balances',exact:true}).click()
+    await page.getByRole('tab',{name:'Accounting reports',exact:true}).click()
     await expect(content).toHaveCount(0)
   })
 }

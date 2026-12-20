@@ -7,7 +7,11 @@ from app.models import LedgerEntry
 
 def ledger_effective_at():
     # Legacy rows without approval evidence retain their recorded posting date.
-    return func.coalesce(LedgerEntry.recognised_at, LedgerEntry.posted_at)
+    return func.coalesce(LedgerEntry.transaction_at, LedgerEntry.recognised_at, LedgerEntry.posted_at)
+
+
+def entry_effective_at(entry):
+    return entry.transaction_at or entry.recognised_at or entry.posted_at
 
 
 def accounting_cutoff(as_of: date):

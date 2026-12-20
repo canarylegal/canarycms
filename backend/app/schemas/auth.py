@@ -283,6 +283,7 @@ class UserPermissionCategoryOut(BaseModel):
     perm_post_client: bool
     perm_post_office: bool
     perm_post_anticipated: bool
+    perm_approve_reconciliations: bool
     perm_approve_payments: bool
     perm_approve_invoices: bool
     perm_reports: bool
@@ -299,6 +300,7 @@ class UserPermissionCategoryCreate(BaseModel):
     perm_post_client: bool = False
     perm_post_office: bool = False
     perm_post_anticipated: bool = False
+    perm_approve_reconciliations: bool = False
     perm_approve_payments: bool = False
     perm_approve_invoices: bool = False
     perm_reports: bool = False
@@ -310,6 +312,7 @@ class UserPermissionCategoryPatch(BaseModel):
     perm_post_client: bool | None = None
     perm_post_office: bool | None = None
     perm_post_anticipated: bool | None = None
+    perm_approve_reconciliations: bool | None = None
     perm_approve_payments: bool | None = None
     perm_approve_invoices: bool | None = None
     perm_reports: bool | None = None

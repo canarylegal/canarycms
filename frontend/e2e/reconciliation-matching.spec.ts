@@ -12,8 +12,8 @@ test('single workflow confirms a unique payment, requires ambiguous receipt sele
   for(const [description,amount,direction] of [['Working funds',60000,'credit'],['First receipt',10000,'credit'],['Second receipt',10000,'credit'],['Unique payment',40300,'debit']] as const){
     expect((await page.request.post(`/api/cases/${id}/ledger/post`,{data:{description,amount_pence:amount,client_direction:direction,contact_label:'N/A',firm_bank_account_id:bank.id,payment_method:'bacs',accounting_classification:'external'}})).status()).toBe(204)
   }
-  await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Reports',exact:true}).click()
-  await page.locator('.reportsReportSelect .singleSelectDropdownTrigger').click();await page.getByRole('option',{name:'Client account reconcile',exact:true}).click()
+  await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Accounts',exact:true}).click()
+  await page.getByRole('tab',{name:'Reconciliations',exact:true}).click()
   await page.getByRole('button',{name:'New reconciliation',exact:true}).click()
   const s=page.getByRole('region',{name:'Three-way reconciliation'});await selectReconciliationBank(page,bank)
   await s.getByLabel('Statement files',{exact:true}).setInputFiles({name:'matching.csv',mimeType:'text/csv',buffer:Buffer.from(`Date,Description,Amount\n${today},Unique payment,-403.00\n${today},Generic receipt,100.00\n${today},Unexplained credit,25.00\n`)})
@@ -75,8 +75,8 @@ test('long statement scrolls continuously, filters stay aligned and finalisation
   await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible()
   const response=await page.request.post('/api/admin/bank-accounts',{data:{name:`Scrolling exercise ${Date.now()}`,account_kind:'client'}})
   expect(response.status()).toBe(200);const bank=await response.json()
-  await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Reports',exact:true}).click()
-  await page.locator('.reportsReportSelect .singleSelectDropdownTrigger').click();await page.getByRole('option',{name:'Client account reconcile',exact:true}).click()
+  await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Accounts',exact:true}).click()
+  await page.getByRole('tab',{name:'Reconciliations',exact:true}).click()
   await page.getByRole('button',{name:'New reconciliation',exact:true}).click()
   const flow=page.getByRole('region',{name:'Three-way reconciliation',exact:true});await selectReconciliationBank(page,bank)
   const csv='Date,Description,Amount\n'+Array.from({length:120},(_,i)=>`${today},Scrolling entry ${i+1},${i%2?'-':''}${i+1}.00`).join('\n')
@@ -111,7 +111,13 @@ test('long statement scrolls continuously, filters stay aligned and finalisation
   const opening=flow.getByRole('region',{name:'Opening balances',exact:true}),closing=flow.getByRole('region',{name:'Closing balances',exact:true})
   await expect(opening.locator('details')).toHaveCount(0)
   await expect(opening.getByLabel('Verified starting balance date (end of day)')).toBeVisible()
-  const start=await opening.boundingBox(),end=await closing.boundingBox();expect(end!.y-start!.y-start!.height).toBeGreaterThanOrEqual(20)
+  // Review context can arrive between two separate boundingBox calls. Measure both
+  // panels in one frame and wait for the asynchronous layout to settle.
+  await expect.poll(()=>flow.evaluate(el=>{
+    const start=el.querySelector('[aria-label="Opening balances"]')!.getBoundingClientRect()
+    const end=el.querySelector('[aria-label="Closing balances"]')!.getBoundingClientRect()
+    return end.top-start.bottom
+  })).toBeGreaterThanOrEqual(20)
   expect(await opening.evaluate(e=>getComputedStyle(e).borderTopWidth)).toBe('4px')
   expect(await opening.evaluate(e=>getComputedStyle(e).borderTopColor)).not.toBe(await closing.evaluate(e=>getComputedStyle(e).borderTopColor))
   await flow.getByRole('button',{name:'3. Review',exact:true}).scrollIntoViewIfNeeded()
