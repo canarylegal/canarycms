@@ -52,6 +52,11 @@ def format_audit_summary(
 ) -> str:
     m = meta or {}
 
+    if action == "accounts.document.preview":
+        return "Viewed a retained accounting document"
+    if action == "accounts.document.download":
+        return f"Downloaded retained accounting document {_s(m.get('filename'))}"
+
     if action == "accounts.cashbook_warning.dismiss":
         return f"Dismissed provisional cashbook warning for {_s(m.get('bank_name'))}: {_s(m.get('reason'))}"
 

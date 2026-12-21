@@ -1,9 +1,10 @@
+import type {SetupBank} from './AccountsSetup'
 import {SortCodeInput} from './SortCodeInput'
 import { useEffect, useState } from 'react'
 import { apiFetch, type ApiError } from './api'
 import type { FirmBankAccountOut } from './types/bank'
 
-export function AdminBankAccounts({ token, onChanged, readOnly = false }: { token: string; onChanged?: () => void; readOnly?: boolean }) {
+export function AdminBankAccounts({ token, onChanged, readOnly = false, openingBanks, onOpening }: { token: string; onChanged?: () => void; readOnly?: boolean; openingBanks?:SetupBank[]; onOpening?:(id:string)=>void }) {
   const [rows, setRows] = useState<FirmBankAccountOut[]>([])
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -105,7 +106,7 @@ export function AdminBankAccounts({ token, onChanged, readOnly = false }: { toke
             <th>Name</th>
             <th>Kind</th>
             <th>Sort code</th>
-            <th>Account number</th>
+            <th>Account number</th>{openingBanks&&<th>Opening balance</th>}
             {!readOnly && <th />}
           </tr>
         </thead>
@@ -120,6 +121,7 @@ export function AdminBankAccounts({ token, onChanged, readOnly = false }: { toke
               <td>{r.account_kind}</td>
               <td>{r.sort_code || '-'}</td>
               <td>{r.account_number || '-'}</td>
+              {openingBanks&&<td>{r.account_kind==='client'?<div className="stack" style={{gap:6}}><span>{openingBanks.find(b=>b.id===r.id)?.state==='ready'?'Verified':'Awaiting verification'}</span>{onOpening&&<button className="btn" onClick={()=>onOpening(r.id)}>Opening balances</button>}</div>:'Not required'}</td>}
               {!readOnly && <td className="row" style={{ gap: 8 }}>
                 {!r.is_default && r.is_active ? (
                   <button type="button" className="btn" disabled={busy} onClick={() => void makeDefault(r)}>
@@ -134,7 +136,7 @@ export function AdminBankAccounts({ token, onChanged, readOnly = false }: { toke
           ))}
           {rows.length === 0 ? (
             <tr>
-              <td colSpan={readOnly ? 4 : 5} className="muted">
+              <td colSpan={(readOnly ? 4 : 5)+(openingBanks?1:0)} className="muted">
                 {readOnly ? 'No bank accounts yet.' : 'No bank accounts yet - add a client account below.'}
               </td>
             </tr>

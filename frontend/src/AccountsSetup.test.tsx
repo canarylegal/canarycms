@@ -1,6 +1,6 @@
 import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
-import {AccountsSetup,type SetupStatus} from './AccountsSetup'
+import {AccountsSetup,BankOpeningReview,type SetupStatus} from './AccountsSetup'
 import {apiFetch} from './api'
 vi.mock('./api',()=>({apiFetch:vi.fn()}))
 afterEach(()=>{cleanup();vi.restoreAllMocks()})
@@ -117,4 +117,26 @@ it('formats sort-code digits before saving and Escape cancels the styled dialog'
  fireEvent.click(screen.getByRole('button',{name:'Add account',exact:true}));confirmAccount()
  await screen.findByText(/Awaiting verification/)
  expect(apiFetch).toHaveBeenCalledWith('/admin/bank-accounts',expect.objectContaining({json:expect.objectContaining({sort_code:'01-23-45'})}))
+})
+
+
+it('returns verified banks to correction review without offering prohibited migration entries',async()=>{
+ const bank={id:'old',name:'Verified client bank',kind:'client' as const,active:true,default:false,last4:null,sort_code:null,state:'ready' as const,opening_date:'2026-01-01',last_approved:null}
+ const base=vi.mocked(apiFetch).getMockImplementation()!
+ vi.mocked(apiFetch).mockImplementation(async(path,...args)=>path==='/reports/three-way/statement-evidence'&&args[0]?.method==='POST'?{evidence:{id:'ev1',filename:'opening.pdf'}}:base(path,...args))
+ render(<BankOpeningReview token="test" bank={bank} status={{...status,banks:[bank],can_migrate:true}} {...callbacks} />)
+ fireEvent.change(screen.getByLabelText('Balance as at'),{target:{value:'2026-01-01'}});fireEvent.change(screen.getByLabelText('Bank balance (£)'),{target:{value:'0'}});upload()
+ fireEvent.click(screen.getByRole('button',{name:'Check opening balances'}));await screen.findByText('Individual client balances at this date')
+ expect(screen.getByText(/new migration entries are not available after verification/)).toBeVisible()
+ expect(screen.queryByText('Record a missing opening or outstanding entry')).toBeNull()
+ expect(screen.getByRole('button',{name:'Review opening reconciliation'})).toBeVisible()
+})
+
+
+it('opens first-use setup on internal HTTP origins without randomUUID support',()=>{
+ vi.spyOn(crypto,'randomUUID').mockImplementation(()=>{throw Error('Unavailable on HTTP origin')})
+ render(<AccountsSetup token="test" status={status} {...callbacks} />)
+ expect(screen.getByRole('heading',{name:'Get started'})).toBeVisible()
+ fireEvent.click(screen.getByRole('button',{name:'Add another bank account'}))
+ expect(screen.getAllByLabelText('Account name')).toHaveLength(2)
 })

@@ -21,8 +21,8 @@ it('gives report-only staff their financial reports without requesting operation
 it('puts consistent tabs first, retains cashier-only matching, and hides empty exception panels',async()=>{
  mock();render(<AccountsPage token="test" me={me(true,false)} onOpenCase={vi.fn()} />)
  await waitFor(()=>expect(apiFetch).toHaveBeenCalledWith('/reports/exceptions',expect.anything()))
- const tab=screen.getByRole('tab',{name:'Exceptions'});expect(tab).toHaveClass('adminTab');fireEvent.click(tab);expect(tab).toHaveClass('is-active')
- expect(await screen.findByText('No other account exceptions requiring attention.')).toBeVisible()
+ const tab=await screen.findByRole('tab',{name:'Exceptions'});expect(tab).toHaveClass('adminTab');fireEvent.click(tab);expect(tab).toHaveClass('is-active')
+ expect(await screen.findByText('No account exceptions requiring attention.')).toBeVisible()
  expect(screen.queryByText(/Negative client balance/)).toBeNull()
  fireEvent.click(screen.getByRole('tab',{name:'Reconciliations'}));expect(screen.getByText('Matching only')).toBeVisible()
  fireEvent.click(screen.getByRole('tab',{name:'Accounting reports'}));expect(screen.queryByText('Financial report workspace')).toBeNull();expect(screen.getByText('exports tools')).toBeVisible()
@@ -167,7 +167,46 @@ it('loads provisional cashbook findings when Exceptions is opened directly',asyn
  mock();const base=vi.mocked(apiFetch).getMockImplementation()!
  vi.mocked(apiFetch).mockImplementation(async(path,...args)=>path.startsWith('/accounts/banking/cashbook')?{banks:[{bank_id:'b1',bank_name:'Client bank',verified:false,issues:['Opening not verified'],warning_key:'key'}]}:base(path,...args))
  render(<AccountsPage token="test" me={me(true,true)} onOpenCase={vi.fn()} />)
- fireEvent.click(await screen.findByRole('tab',{name:'Exceptions'}))
+ fireEvent.click(await screen.findByRole('tab',{name:/^Exceptions(?: \(\d+\))?$/}))
  expect(await screen.findByText('Opening not verified')).toBeVisible()
  expect(screen.getByRole('button',{name:'Dismiss warning'})).toBeVisible()
+})
+
+it('offers bank-specific verification after Continue without restoring Get started',async()=>{
+ mock();localStorage.setItem('canary.accounts.entered.u1','1');const base=vi.mocked(apiFetch).getMockImplementation()!
+ const bank={id:'b1',name:'Awaiting bank',kind:'client',active:true,state:'needs_opening'}
+ vi.mocked(apiFetch).mockImplementation(async(path,...args)=>path==='/accounts/setup'?{banks:[bank],initial_setup_required:true,needs_setup:true,can_manage:false,can_prepare:true,can_verify:true,can_migrate:true}:path.startsWith('/accounts/banking/bank-accounts')?[{id:'b1',name:bank.name,account_kind:'client',is_active:true}]:base(path,...args))
+ render(<AccountsPage token="test" me={me(true,true)} onOpenCase={vi.fn()} />)
+ fireEvent.click(await screen.findByRole('tab',{name:'Bank accounts'}))
+ expect(await screen.findByText('Awaiting verification')).toBeVisible()
+ fireEvent.click(screen.getByRole('button',{name:'Opening balances'}))
+ expect(screen.getByRole('region',{name:'Bank opening balances'})).toBeVisible()
+ expect(screen.getByText(/including office postings and invoice approval/)).toBeVisible()
+ expect(screen.queryByRole('heading',{name:'Get started'})).toBeNull()
+ expect(screen.queryByRole('button',{name:'Add account',exact:true})).toBeNull()
+ fireEvent.click(screen.getByRole('button',{name:'Back to bank accounts'}))
+ expect(await screen.findByRole('button',{name:'Opening balances'})).toBeVisible()
+})
+it('counts active cashbook warnings before opening Exceptions and uses one refresh',async()=>{
+ mock();const base=vi.mocked(apiFetch).getMockImplementation()!
+ let dismissed=false
+ vi.mocked(apiFetch).mockImplementation(async(path,...args)=>path==='/accounts/banking/cashbook'?{banks:[{bank_id:'b1',bank_name:'Bank',verified:false,issues:['Needs evidence'],warning_dismissed:dismissed},{bank_id:'b2',verified:false,issues:['Dismissed'],warning_dismissed:true}]}:base(path,...args))
+ render(<AccountsPage token="test" me={me(true,true)} onOpenCase={vi.fn()} />)
+ fireEvent.click(await screen.findByRole('tab',{name:'Exceptions (1)',exact:true}))
+ expect(await screen.findByText('Needs evidence')).toBeVisible()
+ expect(screen.queryByRole('button',{name:'Refresh cashbook checks'})).toBeNull()
+ dismissed=true;fireEvent.click(screen.getByRole('button',{name:'Refresh exceptions'}))
+ await screen.findByRole('tab',{name:'Exceptions',exact:true})
+ expect(await screen.findByText('Dismissed cashbook warnings (2)')).toBeVisible()
+})
+
+
+it('refreshes readiness when returning to Bank accounts after verification elsewhere',async()=>{
+ mock();const base=vi.mocked(apiFetch).getMockImplementation()!;let ready=false
+ vi.mocked(apiFetch).mockImplementation(async(path,...args)=>path==='/accounts/setup'?{banks:[{id:'b1',name:'Client bank',kind:'client',active:true,state:ready?'ready':'needs_opening'}],needs_setup:!ready,initial_setup_required:false,can_manage:false,can_prepare:true,can_verify:true}:path.startsWith('/accounts/banking/bank-accounts')?[{id:'b1',name:'Client bank',account_kind:'client',is_active:true}]:base(path,...args))
+ render(<AccountsPage token="test" me={me(true,true)} onOpenCase={vi.fn()} />)
+ fireEvent.click(await screen.findByRole('tab',{name:'Bank accounts'}));await screen.findByText('Awaiting verification')
+ fireEvent.click(screen.getByRole('tab',{name:'Reconciliations'}));ready=true
+ fireEvent.click(screen.getByRole('tab',{name:'Bank accounts'}));expect(await screen.findByText('Verified',{exact:true})).toBeVisible()
+ expect(screen.queryByText('Awaiting verification',{exact:true})).toBeNull()
 })

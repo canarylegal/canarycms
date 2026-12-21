@@ -1,3 +1,4 @@
+import {requestKey} from './requestKey'
 import {ConfirmModal} from './ConfirmModal'
 import {SortCodeInput} from './SortCodeInput'
 import {OpeningMigrationForm} from './OpeningMigrationForm'
@@ -16,7 +17,7 @@ export function AccountsSetup(props:Props){
  const {status}=props
  const [accounts,setAccounts]=useState<{key:string;bank?:SetupBank}[]>(()=>{
   const pending=status.banks.filter(b=>b.kind==='client'&&b.active&&b.state!=='ready')
-  return pending.length?pending.map(bank=>({key:bank.id,bank})):status.can_manage?[{key:crypto.randomUUID()}]:[]
+  return pending.length?pending.map(bank=>({key:bank.id,bank})):status.can_manage?[{key:requestKey()}]:[]
  })
  const [created,setCreated]=useState<string[]>(status.banks.filter(b=>b.kind==='client'&&b.active).map(b=>b.id))
  const [finishing,setFinishing]=useState(false),[finishError,setFinishError]=useState('')
@@ -29,14 +30,22 @@ export function AccountsSetup(props:Props){
    <OpeningBankSetup {...props} initialBank={account.bank} onCreated={id=>setCreated(old=>Array.from(new Set([...old,id])))} onVerified={props.onComplete} onRemove={()=>setAccounts(old=>old.filter(a=>a.key!==account.key))} />
   </div>)}
   <div className="row">
-   {status.can_manage&&<button className="btn" onClick={()=>setAccounts(old=>[...old,{key:crypto.randomUUID()}])}>Add another bank account</button>}
+   {status.can_manage&&<button className="btn" onClick={()=>setAccounts(old=>[...old,{key:requestKey()}])}>Add another bank account</button>}
    <button className="btn primary" disabled={!created.length||finishing} onClick={()=>void continueToAccounts()}>Continue</button>
   </div>
   {finishError&&<p role="alert">{finishError}</p>}
  </section>
 }
-function OpeningBankSetup({token,status,initialBank,onCreated,onVerified,onRemove,onOpenCase}:Props&{initialBank?:SetupBank;onCreated:(id:string)=>void;onVerified:()=>void;onRemove:()=>void}){
+export function BankOpeningReview(props:Props&{bank:SetupBank}){
+ return <section className="stack accountsStartCard" aria-label="Bank opening balances">
+  <h2>Opening balances · {props.bank.name}</h2>
+  <p>{props.bank.state==='ready'?'Review or correct the verified opening. Existing versions are retained and period locks still apply.':'This account can be viewed, but client transactions require a verified opening. Record any missing migration entries below before verification.'}</p>
+  <OpeningBankSetup {...props} initialBank={props.bank} existingOnly onCreated={()=>{}} onVerified={props.onComplete} onRemove={()=>{}} />
+ </section>
+}
+function OpeningBankSetup({token,status,initialBank,onCreated,onVerified,onRemove,onOpenCase,existingOnly=false}:Props&{initialBank?:SetupBank;onCreated:(id:string)=>void;onVerified:()=>void;onRemove:()=>void;existingOnly?:boolean}){
  const [bank,setBank]=useState<SetupBank|undefined>(initialBank)
+ const hasVerifiedOpening=(status.banks.find(b=>b.id===bank?.id)||bank)?.state==='ready'
  const [added,setAdded]=useState(Boolean(initialBank))
  const [confirmAdd,setConfirmAdd]=useState(false)
  const [name,setName]=useState(''),[sortCode,setSortCode]=useState(''),[number,setNumber]=useState(''),[verified,setVerified]=useState(false)
@@ -76,7 +85,7 @@ function OpeningBankSetup({token,status,initialBank,onCreated,onVerified,onRemov
  })
  const saveAccount=()=>{setConfirmAdd(false);void run(async()=>{await saveBank();setAdded(true)})}
  const addAccount=()=>{if(!verified){setConfirmAdd(true);return}saveAccount()}
- if(verified)return <div className="stack"><p role="status">✓ {bank?.name} — opening verified. Your statement and opening record are retained in Documents.</p><button className="btn" disabled={busy||added} onClick={addAccount}>{added?'Account added':'Add account'}</button></div>
+ if(verified)return <div className="stack"><p role="status">✓ {bank?.name} — opening verified. Your statement and opening record are retained in Documents.</p>{!existingOnly&&<button className="btn" disabled={busy||added} onClick={addAccount}>{added?'Account added':'Add account'}</button>}</div>
  return <div className="stack">
   <ConfirmModal open={confirmAdd} title="Add account without verification?" message="Opening balance has not been verified, continue?" confirmLabel="Add account" cancelLabel="Cancel" onConfirm={saveAccount} onCancel={()=>setConfirmAdd(false)} />
   {!bank&&<button type="button" className="btn accountsStartRemove" aria-label="Remove this account" title="Remove this account" disabled={busy} onClick={onRemove}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6" /></svg></button>}
@@ -89,7 +98,7 @@ function OpeningBankSetup({token,status,initialBank,onCreated,onVerified,onRemov
     {bank?<p><strong>{bank.name}</strong>{bank.sort_code?` · ${bank.sort_code}`:''}{bank.last4?` · Account ending ${bank.last4}`:''}</p>:<>
      {status.can_manage?<div className="accountsStartGrid"><label>Account name<input value={name} maxLength={200} onChange={e=>setName(e.target.value)} /></label><label>Sort code<SortCodeInput value={sortCode} onChange={setSortCode} /></label><label>Account number<input value={number} onChange={e=>setNumber(e.target.value)} inputMode="numeric" autoComplete="off" /></label></div>:<p>An administrator must add this bank account.</p>}
     </>}
-    {bank&&<p role="status">Awaiting verification. You can continue to Accounts; posting and reconciliation still require a verified balance.</p>}
+    {bank&&!hasVerifiedOpening&&<p role="status">Awaiting verification. Continue opens Accounts for review; it does not verify this balance. New accounting activity, including office postings and invoice approval, requires at least one verified client opening. Client transactions also require verification for their selected bank.</p>}
     {status.can_prepare&&<>
     <div className="accountsStartGrid">
      <label>Balance as at<input aria-label="Balance as at" type="date" max={accountingToday()} value={date} onChange={e=>{setDate(e.target.value);setCandidates(null)}} /><small>Use the date of your last completed reconciliation. The balance is measured at the end of that day.</small></label>
@@ -101,7 +110,7 @@ function OpeningBankSetup({token,status,initialBank,onCreated,onVerified,onRemov
     </>}
     <div className="row accountsStartActions">
      {status.can_prepare&&<button className="btn primary" disabled={!date||statementPence===null||(!file&&!selected.length)||(!bank&&!name.trim())} onClick={()=>void begin()}>Check opening balances</button>}
-     {(status.can_manage||bank)&&<button className="btn" disabled={added||(!bank&&!name.trim())} onClick={addAccount}>{added?'Account added':'Add account'}</button>}
+     {!existingOnly&&(status.can_manage||bank)&&<button className="btn" disabled={added||(!bank&&!name.trim())} onClick={addAccount}>{added?'Account added':'Add account'}</button>}
     </div>
    </fieldset>}
    {step>1&&bank&&<p><strong>{bank.name}</strong> · Balance as at {new Date(`${date}T12:00:00`).toLocaleDateString('en-GB')} · Bank balance {money(statementPence||0)}</p>}
@@ -109,10 +118,10 @@ function OpeningBankSetup({token,status,initialBank,onCreated,onVerified,onRemov
     <fieldset disabled={busy} className="stack"><label>Supporting bank statement<input aria-label="Supporting bank statement" type="file" accept=".pdf,.csv,.ofx,.qfx" onChange={e=>setFile(e.target.files?.[0]||null)} /></label><small>Retained permanently. Uploading here keeps the original only; import transactions in Reconciliations if needed.</small><button className="btn" disabled={!file} onClick={()=>void run(()=>retain(bank))}>Retain statement</button>
     {evidence.map(e=><label key={e.id} className="row"><input type="checkbox" checked={selected.includes(e.id)} onChange={event=>setSelected(old=>event.target.checked?[...old,e.id]:old.filter(id=>id!==e.id))} />{e.filename}</label>)}
     <label>Statement evidence reference<input value={reference} maxLength={1000} onChange={e=>setReference(e.target.value)} /></label>
-    <h3>Individual client balances at this date</h3><p>Use the controlled migration form below for missing opening balances and outstanding items. Inspect existing matter ledgers before adding anything. Opening entries must be explicitly classified; outstanding receipts/payments must already exist and must not be posted twice.</p>
+    <h3>Individual client balances at this date</h3>{hasVerifiedOpening?<p>This bank already has a verified opening. Inspect the matter ledgers and use their authorised correction controls; new migration entries are not available after verification.</p>:<p>Use the controlled migration form below for missing opening balances and outstanding items. Inspect existing matter ledgers before adding anything. Opening entries must be explicitly classified; outstanding receipts/payments must already exist and must not be posted twice.</p>}
     <div className="threeWaySchedule"><table className="reportsTable"><thead><tr><th>Matter</th><th>Client balance</th><th /></tr></thead><tbody>{[...(candidates?.clients||[]),...(candidates?.unallocated||[])].map((c,i)=><tr key={`${c.case_id}-${i}`}><td>{c.case_number}{i>=(candidates?.clients.length||0)?' · Unallocated':''}</td><td>{money(c.balance_pence)}</td><td><button className="btn" onClick={()=>onOpenCase(c.case_id)}>Open ledger</button></td></tr>)}</tbody></table></div><p>Client ledger total: <strong>{money(total)}</strong></p>
     <button className="btn" onClick={()=>void review()}>Refresh client balances</button>
-    {status.can_migrate&&<OpeningMigrationForm token={token} bankId={bank.id} asOf={date} onPosted={()=>void review()} />}
+    {status.can_migrate&&!hasVerifiedOpening&&<OpeningMigrationForm token={token} bankId={bank.id} asOf={date} onPosted={()=>void review()} />}
     <h3>Outstanding receipts and payments</h3>{!candidates?.outstanding.length&&<p>No eligible outstanding postings.</p>}{candidates?.outstanding.map(e=><label key={e.pair_id}>{e.case_number} · {e.description} · {money(e.direction==='debit'?-e.amount_pence:e.amount_pence)}<input value={items[e.pair_id]||''} maxLength={1000} placeholder="Explain to include; leave blank to exclude" onChange={event=>setItems({...items,[e.pair_id]:event.target.value})} /></label>)}
     <label>Opening cashbook balance (£)<input inputMode="decimal" value={cash} onChange={e=>setCash(e.target.value)} /></label>
     <label>Verification reason<textarea value={reason} maxLength={2000} onChange={e=>setReason(e.target.value)} /></label>

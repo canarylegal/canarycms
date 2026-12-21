@@ -15,16 +15,38 @@ if os.getenv('CANARY_TEST_FIXTURE') != '1' or not (engine.url.database or '').en
 with SessionLocal() as db:
     case_id = str(db.scalar(select(Case.id).where(Case.case_number == '900001')))
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-def request(path, data, content_type='application/json'):
+def request(path, data, content_type='application/json', *, decode=False):
     if content_type == 'application/json': data = json.dumps(data).encode()
     with opener.open(urllib.request.Request('http://frontend/api' + path, data=data,
                                            headers={'Content-Type':content_type}), timeout=20) as response:
-        return response.status
+        return json.load(response) if decode else response.status
 request('/auth/login', {'email':os.environ['E2E_APPROVER_EMAIL'], 'password':os.environ['E2E_APPROVER_PASSWORD']})
 payload = (b'--canary-fixture\r\nContent-Disposition: form-data; name="upload"; filename="recovery.txt"\r\n'
            b'Content-Type: text/plain\r\n\r\nSynthetic recovery document.\r\n--canary-fixture--\r\n')
 assert request(f'/cases/{case_id}/files',payload,'multipart/form-data; boundary=canary-fixture') == 201
-assert request(f'/cases/{case_id}/ledger/post',{'description':'Synthetic recovery receipt','amount_pence':12345,'client_direction':'credit'}) == 204
+# Exercise the same bank/opening controls as an actual installation. Do not
+# bypass readiness or infer a bank allocation for the recovery receipt.
+from datetime import timedelta
+from app.accounting_dates import accounting_today
+bank = request('/admin/bank-accounts', {'name':'Synthetic recovery client bank',
+    'account_kind':'client','is_active':True,'is_default':True}, decode=True)
+opening_date = (accounting_today() - timedelta(days=1)).isoformat()
+boundary = 'canary-opening-fixture'
+parts = []
+for key, value in {'bank_id':bank['id'],'reconciliation_date':opening_date,'import_transactions':'false'}.items():
+    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
+parts.append((f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="recovery-opening.pdf"\r\n'
+    'Content-Type: application/pdf\r\n\r\n%PDF-1.4\nSynthetic zero opening statement\n%%EOF\r\n'
+    f'--{boundary}--\r\n').encode())
+evidence = request('/reports/three-way/statement-evidence', b''.join(parts),
+    f'multipart/form-data; boundary={boundary}', decode=True)['evidence']
+assert request('/reports/three-way/openings', {'firm_bank_account_id':bank['id'],
+    'as_of':opening_date,'evidence_ids':[evidence['id']],'cashbook_balance_pence':0,
+    'statement_balance_pence':0,'reference':'Synthetic recovery opening statement',
+    'reason':'Verified empty recovery fixture bank','outstanding':{}}) == 200
+assert request(f'/cases/{case_id}/ledger/post',{'description':'Synthetic recovery receipt',
+    'amount_pence':12345,'client_direction':'credit','firm_bank_account_id':bank['id'],
+    'payment_method':'bacs','contact_label':'N/A','transaction_date':accounting_today().isoformat()}) == 204
 print('Synthetic document and nonzero ledger balance created.')
 
 # Backup must authenticate pre-existing primary and legacy secrets after JWT rotation.

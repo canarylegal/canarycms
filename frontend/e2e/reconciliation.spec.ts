@@ -87,7 +87,7 @@ const description = `Bank recovery receipt ${Date.now()}`
   expect(firm.status()).toBe(201)
   await stored.getByRole('button',{name:'Back to reports',exact:true}).click()
   await register.getByRole('combobox',{name:'Bank or scope',exact:true}).selectOption('firm')
-  await register.getByRole('button',{name:'View report',exact:true}).click()
+  await register.getByRole('row').filter({has:page.getByRole('cell',{name:'31/01/2000',exact:true})}).getByRole('button',{name:'View report',exact:true}).click()
   await expect(stored.getByText('Original firm format browser fixture',{exact:true})).toBeVisible()
   await expect(stored.getByText(/This draft uses the previous reporting format/)).toBeVisible()
   const originalDownload=page.waitForEvent('download');await stored.getByRole('button',{name:'Download original report',exact:true}).click()

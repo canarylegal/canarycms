@@ -49,7 +49,7 @@ def test_all_inactive_banks_and_legacy_approvals_do_not_bypass_setup():
     assert status['banks'][0]['state']=='needs_opening'
     assert old.status=='approved' and old.three_way_json is None
     assert document_rows(db,user,bank.id)
-    with pytest.raises(HTTPException,match='Opening setup'):require_accounts_ready(db)
+    with pytest.raises(HTTPException,match='Opening balances'):require_accounts_ready(db)
 
 
 @pytest.mark.parametrize('kind',['client','office','anticipated','opening_classification'])
@@ -59,7 +59,7 @@ def test_normal_posting_cannot_bypass_initial_setup(kind):
     if kind=='office':p=p.model_copy(update=dict(client_direction=None,office_direction='credit',firm_bank_account_id=None))
     if kind=='anticipated':p=p.model_copy(update=dict(anticipated=True,anticipated_for_date=date(2026,12,31)))
     before=count(db,LedgerEntry)
-    with pytest.raises(HTTPException,match='Opening setup'):post_transaction(matter.id,p,user,db)
+    with pytest.raises(HTTPException,match='Opening balances'):post_transaction(matter.id,p,user,db)
     assert count(db,LedgerEntry)==before
 
 
@@ -190,3 +190,36 @@ def test_legacy_invoice_backfill_is_honest_idempotent_and_never_regenerates(tmp_
     assert any('approval original not verified' in row['status'] for row in rows)
     # The historical files are neither edited nor rendered again.
     assert path.read_bytes()==body
+
+
+def test_document_preview_retains_saved_values_versions_and_permissions():
+    from app.accounts_workspace import document_preview,group_documents
+    from app.models import AccountReconciliationDocument,CaseLockMode,UserRole
+    from datetime import datetime,timezone,timedelta
+    db,user,matter,bank,*_=fixture()
+    source=uuid.uuid4()
+    docs=[]
+    for n,status in enumerate(['draft','approved']):
+        record=dict(firm_bank_account_id=str(bank.id),period_end_date='2026-01-31',status=status,
+                    three_way_json=json.dumps(dict(cashbook_balance_pence=12345+n,clients=[dict(case_id=str(matter.id),balance_pence=12345+n)])))
+        body=json.dumps(record,sort_keys=True)
+        row=AccountReconciliationDocument(source_kind='bank',source_id=source,bank_id=bank.id,bank_name=bank.name,period_end_date=date(2026,1,31),status=status,record_json=body,sha256=hashlib.sha256(body.encode()).hexdigest(),created_at=datetime.now(timezone.utc)+timedelta(seconds=n))
+        db.add(row);db.flush();docs.append(row)
+    db.commit()
+    group=next(r for r in group_documents(document_rows(db,user)) if r['kind']=='record')
+    assert group['version_count']==2 and group['versions'][0]['status']=='approved' and group['versions'][1]['status']=='draft'
+    # Filtering must preserve the original version number.
+    assert group_documents([group['versions'][0]])[0]['version']==2
+    for n,row in enumerate(docs):
+        result=document_preview(db,user,'record:'+str(row.id))['record']
+        assert json.loads(result['three_way_json'])['cashbook_balance_pence']==12345+n
+        assert result['status']==row.status
+        assert document_content(db,user,'record:'+str(row.id))[0]==row.record_json.encode()
+    from tests.ledger_test_helpers import add_user
+    category=UserPermissionCategory(name='Preview reviewer '+str(uuid.uuid4()),perm_reports=True,perm_post_client=True,perm_approve_payments=True,perm_admin=False,perm_fee_earner=False)
+    db.add(category);db.flush()
+    restricted=add_user(db,role=UserRole.user,permission_category_id=category.id)
+    matter.lock_mode=CaseLockMode.allow_list;db.commit()
+    with pytest.raises(HTTPException) as error:document_preview(db,restricted,'record:'+str(docs[0].id))
+    assert error.value.status_code in (403,404)
+    assert document_preview(db,user,'record:'+str(docs[0].id))['record']['status']=='draft'

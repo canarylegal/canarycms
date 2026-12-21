@@ -3,6 +3,7 @@ import {credentials,caseId} from './core-helpers'
 
 test('first-use gate, controlled opening migration, invoice preview/archive and submitted search',async({page})=>{
  test.setTimeout(180000)
+ await page.addInitScript(()=>{Reflect.deleteProperty(Crypto.prototype,'randomUUID')})
  const user=credentials('APPROVER');await page.goto('/')
  await page.getByLabel('Email address',{exact:true}).fill(user.email);await page.getByLabel('Password',{exact:true}).fill(user.password)
  await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible()

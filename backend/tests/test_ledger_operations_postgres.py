@@ -31,7 +31,10 @@ def test_concurrent_movements(db, race):
     uid, first_id, second_id = user.id, first.id, second.id
     original_id = original.pair_id if original else None
     journal_id = journal.id if journal else None
+    from tests.ledger_test_helpers import configured_accounts
+    bank = configured_accounts(db, user)
     receipt = LedgerPostCreate(description='Concurrent posting', amount_pence=8000,
+        firm_bank_account_id=bank.id, payment_method='bacs',
         client_direction='debit' if race == 'shared_funds' else 'credit', idempotency_key=uuid.uuid4())
     journal_payload = transfer_payload(first, second)
     reverse_payload = reversal()
@@ -157,6 +160,8 @@ def test_posting_serializes_with_period_approval(db):
     _, user, matter, _ = fixture(db)
     bank = create_bank_account(db, name=f'Period race {uuid.uuid4()}', account_kind='client', sort_code=None,
         account_number=None, is_default=False, is_active=True)
+    from tests.ledger_test_helpers import ready_bank
+    ready_bank(db, bank, user)
     post(db, user, matter, firm_bank_account_id=bank.id, payment_method='bacs')
     report = create_bank_reconciliation(db, actor=user, firm_bank_account_id=bank.id,
         period_end_date=utcnow().date(), statement_balance_pence=0, notes='Synthetic period race')
