@@ -15,7 +15,7 @@ from tests.test_invoice_allocation import allocation_fixture,allocate
 def fixture(db=None):
     db,user,case,inv,pair=allocation_fixture(db)
     db.add(CaseInvoiceLine(invoice_id=inv.id,line_type='fee',description='Private client description',amount_pence=10000,tax_pence=0))
-    charge=post_transaction(case.id,LedgerPostCreate(description='Invoice charge',amount_pence=10000,office_direction='debit'),user,db)
+    charge=post_transaction(case.id,LedgerPostCreate(payment_method='bacs', description='Invoice charge',amount_pence=10000,office_direction='debit'),user,db)
     inv.ledger_pair_id=charge.pair_id
     db.commit()
     return db,user,case,inv,pair

@@ -348,3 +348,7 @@ from app.models.commercial_connection import CommercialConnection, CommercialCre
 from app.models.bank import BankOpeningBalance
 
 from app.models.bank_evidence import BankStatementEvidence
+
+from app.models.invoice_document import AccountInvoiceDocument
+from app.models.account_document import AccountReconciliationDocument, register_guards
+register_guards()

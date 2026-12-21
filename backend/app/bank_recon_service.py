@@ -289,6 +289,8 @@ def import_statement(
     db.flush()
     log_event(db, actor_user_id=actor.id, action='bank.statement.import', entity_type='bank_statement_import',
               entity_id=str(imp.id), meta={'bank_id': str(firm_bank_account_id), 'line_count': len(parsed)})
+    from app.statement_evidence_service import retain_original
+    retain_original(db, actor, firm_bank_account_id, filename or 'statement.csv', content)
     imp.validation_warnings = warnings
     return imp
 
@@ -544,6 +546,8 @@ def approve_bank_reconciliation(db: Session, *, actor: User, row: BankReconcilia
         raise HTTPException(403, 'A nominated reconciliation approver must finalise this report')
     if row.status == 'approved':
         return row
+    from app.accounts_readiness import require_accounts_ready
+    require_accounts_ready(db, row.firm_bank_account_id)
     from app.accounting_dates import accounting_today
     if row.period_end_date > accounting_today():
         raise HTTPException(409, 'A future reconciliation date cannot be finalised. Choose today or an earlier date.')

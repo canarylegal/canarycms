@@ -1,3 +1,4 @@
+import {verifyEmptyTestBank} from './reconciliation-helpers'
 import { expect, test } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { caseId, credentials } from './core-helpers'
@@ -12,7 +13,9 @@ test('posting and transfer forms retry lost responses once; whole reversals rest
   const bankResponse = await page.request.post('/api/admin/bank-accounts', {data:{name:`Ledger retry bank ${Date.now()}`,account_kind:'client'}})
   expect(bankResponse.status()).toBe(200)
   const bank = await bankResponse.json()
-  const id = await caseId(page.request)
+
+  await verifyEmptyTestBank(page,bank.id)
+const id = await caseId(page.request)
   const destination = await caseId(page.request, '900002')
   const before = await (await page.request.get(`/api/cases/${id}/ledger`)).json()
   const otherBefore = await (await page.request.get(`/api/cases/${destination}/ledger`)).json()

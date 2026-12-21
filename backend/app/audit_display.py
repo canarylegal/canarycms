@@ -52,6 +52,9 @@ def format_audit_summary(
 ) -> str:
     m = meta or {}
 
+    if action == "accounts.cashbook_warning.dismiss":
+        return f"Dismissed provisional cashbook warning for {_s(m.get('bank_name'))}: {_s(m.get('reason'))}"
+
     if action == "access.denied":
         return f"Access denied: {_s(m.get('method'))} {_s(m.get('route'))}"
     if action == "case.file.read":

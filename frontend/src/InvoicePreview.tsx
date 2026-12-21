@@ -1,0 +1,10 @@
+import {useEffect,useRef,useState} from 'react'
+import {apiFetch} from './api'
+import {formatMoneyPence} from './reports/utils'
+type Invoice={id:string;invoice_number:string;status:string;payee_name:string|null;total_pence:number;lines:{id:string;line_type:string;description:string;amount_pence:number;tax_pence:number}[]}
+export function InvoicePreview({token,caseId,invoiceId,onClose}:{token:string;caseId:string;invoiceId:string;onClose:()=>void}){
+ const dialog=useRef<HTMLDialogElement>(null),[invoice,setInvoice]=useState<Invoice|null>(null),[error,setError]=useState('')
+ useEffect(()=>{const element=dialog.current;element?.showModal();return()=>element?.close()},[])
+ useEffect(()=>{let active=true;apiFetch<{invoices:Invoice[]}>(`/cases/${caseId}/invoices`,{token}).then(result=>{if(active){const item=result.invoices.find(i=>i.id===invoiceId);if(!item)throw Error('Invoice no longer available');setInvoice(item)}}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[token,caseId,invoiceId])
+ return <dialog ref={dialog} className="card invoicePreview" aria-labelledby="invoice-preview-title" onCancel={onClose} onClose={onClose}><div className="cashbookHeader"><h2 id="invoice-preview-title">Invoice preview</h2><button className="btn" onClick={onClose} autoFocus>Close</button></div>{error?<p role="alert">{error}</p>:!invoice?<p role="status">Loading invoice…</p>:<><p><strong>{invoice.invoice_number}</strong> · {invoice.status}</p><p>{invoice.payee_name}</p>{invoice.status==='pending'&&<p>This invoice is awaiting approval. Review its lines and total before approving in the work queue.</p>}<div className="threeWaySchedule"><table className="reportsTable"><thead><tr><th>Type</th><th>Description</th><th>Amount</th><th>Tax</th></tr></thead><tbody>{invoice.lines.map(line=><tr key={line.id}><td>{line.line_type}</td><td>{line.description}</td><td>{formatMoneyPence(line.amount_pence)}</td><td>{formatMoneyPence(line.tax_pence)}</td></tr>)}</tbody></table></div><p>Total: <strong>{formatMoneyPence(invoice.total_pence)}</strong></p></>}</dialog>
+}

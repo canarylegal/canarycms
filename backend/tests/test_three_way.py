@@ -15,7 +15,10 @@ from app.bank_recon_service import approve_bank_reconciliation, reopen_bank_reco
 from app.ledger_service import post_transaction
 from app.ledger_operations import reverse_posting
 from app.schemas.ledger import LedgerPostCreate, LedgerReversalCreate
-from tests.test_bank_integrity import fixture, new_leg, new_line
+from tests.test_bank_integrity import fixture as bank_fixture, new_leg, new_line
+
+def fixture(db=None):
+    return bank_fixture(db, ready=False)
 from tests.ledger_test_helpers import add_case
 
 AT = date(2026, 1, 31)
@@ -49,7 +52,9 @@ def opening(db, user, bank, at=BEFORE, cash=0, statement=0, outstanding=None, pr
         from app.models import UserPermissionCategory
         category = UserPermissionCategory(name='Synthetic nominated approver '+str(user.id), perm_approve_reconciliations=True, perm_admin=True, perm_reports=True)
         db.add(category); db.flush(); user.permission_category_id=category.id; db.flush()
-    return svc.verify_opening(db, user, OpeningIn(firm_bank_account_id=bank.id, as_of=at,
+    from app.statement_evidence_service import retain
+    retained=retain(db,user,bank.id,at,'opening-statement.pdf',b'%PDF-1.4\nSynthetic opening statement\n%%EOF',False)
+    return svc.verify_opening(db, user, OpeningIn(evidence_ids=[uuid.UUID(retained['evidence']['id'])],firm_bank_account_id=bank.id, as_of=at,
         cashbook_balance_pence=cash, statement_balance_pence=statement,
         outstanding=outstanding or {}, reference='Verified bank statement and client schedule',
         reason='Professional cutover verification', previous_id=previous))
@@ -508,11 +513,12 @@ def test_invalid_statement_upload_does_not_leave_imports_or_evidence(name,conten
     from app.models import BankStatementEvidence, BankStatementImport
     db,user,_,bank,_,_,_,_=setup();db.commit()
     before=list(db.scalars(select(BankStatementImport.id)))
+    before_evidence=list(db.scalars(select(BankStatementEvidence.id)))
     with pytest.raises(HTTPException):
         retain(db,user,bank.id,AT,name,content,import_it)
     db.rollback()
     assert list(db.scalars(select(BankStatementImport.id)))==before
-    assert not list(db.scalars(select(BankStatementEvidence)))
+    assert list(db.scalars(select(BankStatementEvidence.id)))==before_evidence
 
 
 def test_statement_upload_scanning_and_permissions_are_enforced(monkeypatch):
@@ -523,11 +529,12 @@ def test_statement_upload_scanning_and_permissions_are_enforced(monkeypatch):
     from app.statement_evidence_service import retain
     from app.models import BankStatementEvidence
     db,user,_,bank,_,_,_,_=setup()
+    before_evidence=list(db.scalars(select(BankStatementEvidence.id)))
     async def reject(_): raise HTTPException(503,'Security scan unavailable')
     monkeypatch.setattr('app.upload_scanning.scan_upload_async',reject)
     with pytest.raises(HTTPException,match='Security scan'):
         asyncio.run(upload_statement_evidence(bank.id,str(AT),False,UploadFile(filename='statement.csv',file=BytesIO(b'Date,Amount\n2026-01-31,100\n')),user,db))
-    assert not list(db.scalars(select(BankStatementEvidence)))
+    assert list(db.scalars(select(BankStatementEvidence.id)))==before_evidence
     item=retain(db,user,bank.id,AT,'statement.csv',b'Date,Amount\n2026-01-31,100\n')['evidence']
     user.is_active=False
     for action in (lambda:list_statement_evidence(bank.id,user,db),lambda:download_statement_evidence(uuid.UUID(item['id']),user,db),lambda:retain(db,user,bank.id,AT,'statement.csv',b'CSV')):
@@ -715,6 +722,7 @@ def multi_bank_matching_fixture():
     from app.reconciliation_matching import workspace
     db,user,_,bank,account,imp,line,leg=matching_setup()
     other=FirmBankAccount(name='Second matching bank',account_kind='client');db.add(other);db.flush()
+    opening(db,user,other)
     second_import=BankStatementImport(firm_bank_account_id=other.id,line_count=1);db.add(second_import);db.flush()
     second_leg=new_leg(db,account,other,user,10000,JAN);evidence(second_leg)
     second_line=new_line(db,second_import,10000,JAN.date());db.commit()
@@ -1014,3 +1022,106 @@ def test_opening_summary_uses_verified_amounts_and_migration_items():
     assert result['statement_balance_pence']==0
     assert result['cashbook_balance_pence']==result['client_ledger_total_pence']==result['adjusted_bank_balance_pence']==7000
     assert result['outstanding_receipts_pence']==10000 and result['outstanding_payments_pence']==3000
+
+
+def test_accounts_setup_recognises_existing_openings_and_keeps_inactive_history():
+    from app.accounts_workspace import setup_status
+    db,user,_,bank,_,_,_,_=setup()
+    bank.is_active=True;db.flush()
+    status=setup_status(db,user)
+    assert not status['needs_setup']
+    assert status['banks'][0]['state']=='ready'
+    assert status['can_manage'] and status['can_verify']
+    added=FirmBankAccount(name='New client bank',account_kind='client',is_active=True)
+    office=FirmBankAccount(name='Office bank',account_kind='office',is_active=True)
+    db.add_all([added,office]);db.flush()
+    status=setup_status(db,user)
+    assert status['needs_setup']
+    assert next(b for b in status['banks'] if b['id']==str(office.id))['state']=='not_required'
+    added.is_active=False;db.flush()
+    status=setup_status(db,user)
+    assert not status['needs_setup']
+    assert any(b['id']==str(added.id) and not b['active'] for b in status['banks'])
+
+
+def test_accounts_setup_preserves_legacy_approval_without_resetting_bank():
+    from app.accounts_workspace import setup_status,document_rows
+    from app.models import BankReconciliation
+    db,user,_,bank,_,_,_,_=setup()
+    added=FirmBankAccount(name='Historic client bank',account_kind='client',is_active=True)
+    db.add(added);db.flush()
+    row=BankReconciliation(firm_bank_account_id=added.id,period_end_date=AT,statement_balance_pence=0,status='approved',prepared_by_user_id=user.id,approved_by_user_id=user.id)
+    db.add(row);db.commit()
+    assert next(b for b in setup_status(db,user)['banks'] if b['id']==str(added.id))['state']=='needs_opening'
+    assert setup_status(db,user)['needs_setup']
+    assert not setup_status(db,user)['initial_setup_required']
+    assert any(r['kind']=='record' and r['status']=='approved' for r in document_rows(db,user,added.id))
+    assert row.three_way_json is None
+
+
+def test_opening_requires_matching_retained_original_without_changing_balances():
+    from app.models import BankOpeningBalance,BankStatementEvidence
+    from app.statement_evidence_service import retain
+    db,user,_,bank,_,_,_,_=setup();db.commit()
+    before=list(db.scalars(select(BankOpeningBalance.id)))
+    original=db.get(BankOpeningBalance,before[0])
+    payload=OpeningIn(firm_bank_account_id=bank.id,as_of=BEFORE,cashbook_balance_pence=0,
+        statement_balance_pence=0,reference='Confirmed original',reason='Correct opening evidence',previous_id=original.id)
+    with pytest.raises(HTTPException,match='Attach the bank statement'):
+        svc.verify_opening(db,user,payload)
+    other=FirmBankAccount(name='Other bank',account_kind='client');db.add(other);db.flush()
+    item=retain(db,user,other.id,BEFORE,'other.csv',b'Date,Amount\n2025-12-31,0\n')['evidence']
+    with pytest.raises(HTTPException,match='selected bank'):
+        svc.verify_opening(db,user,payload.model_copy(update={'evidence_ids':[uuid.UUID(item['id'])]}))
+    assert list(db.scalars(select(BankOpeningBalance.id)))==before
+    attached=db.scalar(select(BankStatementEvidence).where(BankStatementEvidence.firm_bank_account_id==bank.id))
+    corrected=svc.verify_opening(db,user,payload.model_copy(update={'evidence_ids':[attached.id]}));db.commit()
+    assert corrected.previous_id==original.id
+    assert json.loads(corrected.evidence_json)['statement_evidence'][0]['id']==str(attached.id)
+    assert original.cashbook_balance_pence==0
+
+
+def test_account_documents_retain_draft_approval_reopening_and_originals():
+    from app.models import AccountReconciliationDocument,BankReconciliation,BankStatementEvidence
+    from app.accounts_workspace import document_rows,document_content
+    from app.routers.accounts_workspace import documents
+    db,user,_,bank,_,_,line,leg=setup();match(db,user,line,leg)
+    saved=save(ReportIn(firm_bank_account_id=bank.id,period_end_date=AT,statement_balance_pence=10000,reference='Statement'),user,db)
+    row=db.get(BankReconciliation,uuid.UUID(saved['id']))
+    draft=db.scalar(select(AccountReconciliationDocument).where(AccountReconciliationDocument.source_id==row.id))
+    original=draft.record_json
+    approve_bank_reconciliation(db,actor=user,row=row,expected_version=row.version);db.commit()
+    reopen_bank_reconciliation(db,actor=user,row=row,expected_version=row.version,reason='Review only');db.commit()
+    versions=list(db.scalars(select(AccountReconciliationDocument).where(AccountReconciliationDocument.source_id==row.id)))
+    assert len(versions)>=3
+    assert draft.record_json==original and json.loads(original)['status']=='draft'
+    for version in versions:
+        content,kind,_=document_content(db,user,f'record:{version.id}')
+        assert kind=='application/json' and content.decode()==version.record_json
+    records=document_rows(db,user,bank.id)
+    assert {'statement','opening','record','approval','missing_original'}<={r['kind'] for r in records}
+    result=documents(bank_id=bank.id,q='',kind='record',date_from='',date_to='',offset=0,limit=50,user=user,db=db)
+    assert result['total']==len(versions)
+    for record in records:
+        if record['download']:assert document_content(db,user,record['id'])[0]
+    with pytest.raises(ValueError,match='immutable'):
+        with db.begin_nested():draft.status='changed';db.flush()
+    retained=db.scalar(select(BankStatementEvidence))
+    with pytest.raises(ValueError,match='immutable'):
+        with db.begin_nested():db.delete(retained);db.flush()
+
+
+def test_account_documents_require_reports_and_preserve_imported_original_bytes():
+    from app.models import BankStatementEvidence,UserPermissionCategory
+    from app.accounts_workspace import document_rows,document_content,setup_status
+    db,user,_,bank,_,_,_,_=setup()
+    raw=b'Date,Description,Amount\n2026-01-31,New import,12.34\n'
+    import_statement(db,firm_bank_account_id=bank.id,filename='original.csv',content=raw,actor=user);db.commit()
+    item=db.scalar(select(BankStatementEvidence).where(BankStatementEvidence.filename=='original.csv'))
+    assert document_content(db,user,f'statement:{item.id}')[0]==raw
+    category=db.get(UserPermissionCategory,user.permission_category_id)
+    user.role='user';category.perm_admin=False;category.perm_approve_payments=True;category.perm_reports=False;db.flush()
+    assert not setup_status(db,user)['can_manage']
+    assert document_rows(db,user)==[]
+    with pytest.raises(HTTPException) as error:document_content(db,user,f'statement:{item.id}')
+    assert error.value.status_code==403

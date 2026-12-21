@@ -6,7 +6,7 @@ import { accountingToday } from './ledgerDates'
 import { formatMoneyPence as money } from './reports/utils'
 
 type Entry = { pair_id:string;case_id:string;case_number:string;client_name:string;description:string;reference:string|null;date:string;amount_pence:number;running_balance_pence:number;matching_status:string;classification:string|null;entered_at:string;approved_at:string|null }
-type BankBook = {bank_id:string;bank_name:string;last4:string|null;is_active:boolean;current_balance_pence:number;current_as_of:string;opening_date:string|null;opening_balance_pence:number;closing_balance_pence:number;receipts_pence:number;payments_pence:number;verified:boolean;issues:string[];last_reconciled_date:string|null;last_statement_balance_pence:number|null;entries:Entry[]}
+type BankBook = {warning_key?:string|null;warning_dismissed?:boolean;warning_dismissal?:{at:string;by:string;reason:string}|null;bank_id:string;bank_name:string;last4:string|null;is_active:boolean;current_balance_pence:number;current_as_of:string;opening_date:string|null;opening_balance_pence:number;closing_balance_pence:number;receipts_pence:number;payments_pence:number;verified:boolean;issues:string[];last_reconciled_date:string|null;last_statement_balance_pence:number|null;entries:Entry[]}
 export type CashbookData = {as_of:string;date_from:string|null;date_to:string;banks:BankBook[]}
 const day = (s:string) => new Date(`${s}T12:00:00`).toLocaleDateString('en-GB')
 export type CashbookView = {bankId:string;dateFrom:string;dateTo:string}
@@ -68,7 +68,7 @@ export function ClientCashbook({token,onOpenCase,onReviewIssues,initialView}:{to
       {!busy&&!error&&!bankOptions.length&&<p>No client bank accounts configured.</p>}
       {!busy&&!error&&bankId&&!book&&<p role="alert">No cashbook available for this bank. Refresh or choose another bank.</p>}
       {book&&<>
-        {(!book.verified||book.issues.length>0)&&<p className="cashbookProvisional" role="note"><strong>Cashbook balance is provisional.</strong>{' '}<button type="button" className="cashbookEntryButton" onClick={()=>onReviewIssues({bankId:book.bank_id,dateFrom:from,dateTo:to})}>Review in Exceptions</button></p>}
+        {(!book.verified||book.issues.length>0)&&!book.warning_dismissed&&<p className="cashbookProvisional" role="note"><strong>Cashbook balance is provisional.</strong>{' '}<button type="button" className="cashbookEntryButton" onClick={()=>onReviewIssues({bankId:book.bank_id,dateFrom:from,dateTo:to})}>Review in Exceptions</button></p>}
         <p className="cashbookEntryCount">{visible(book).length} of {book.entries.length} entries in the selected period.{(search||direction)&&' Balances include entries hidden by these filters.'}</p>
         <div className="threeWaySchedule cashbookSchedule" role="region" aria-label={`${book.bank_name} cashbook entries`} tabIndex={0}><table className="reportsTable"><thead><tr><th>Transaction date</th><th>Matter / client</th><th>Description / reference</th><th>Money in (£)</th><th>Money out (£)</th><th>Running balance</th></tr></thead><tbody>
           <tr className="cashbookBalanceRow"><th scope="row" colSpan={5}>Opening balance for displayed period{data!.date_from&&<small>Before {day(data!.date_from)}</small>}</th><td>{money(book.opening_balance_pence)}</td></tr>

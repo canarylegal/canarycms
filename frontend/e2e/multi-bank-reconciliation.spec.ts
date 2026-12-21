@@ -1,3 +1,4 @@
+import {openingStatement} from './reconciliation-helpers'
 import {expect,test} from '@playwright/test'
 import {credentials,caseId} from './core-helpers'
 import {selectReconciliationBank} from './reconciliation-helpers'
@@ -10,7 +11,7 @@ test('cashier assigns multiple statements, confirms separate bank matches and ap
  const banks=[]
  for(const letter of ['A','B']){
   const response=await page.request.post('/api/admin/bank-accounts',{data:{name:`Multi-bank ${letter} ${Date.now()}`,account_kind:'client'}});expect(response.status()).toBe(200);const bank=await response.json();banks.push(bank)
-  expect((await page.request.post('/api/reports/three-way/openings',{data:{firm_bank_account_id:bank.id,as_of:yesterday,cashbook_balance_pence:0,statement_balance_pence:0,reference:'Verified new bank opening',reason:'Synthetic zero opening verification',outstanding:{}}})).status()).toBe(200)
+  expect((await page.request.post('/api/reports/three-way/openings',{data:{firm_bank_account_id:bank.id,as_of:yesterday,evidence_ids:await openingStatement(page,bank.id,yesterday),cashbook_balance_pence:0,statement_balance_pence:0,reference:'Verified new bank opening',reason:'Synthetic zero opening verification',outstanding:{}}})).status()).toBe(200)
   const originalResponse=await page.request.post('/api/reports/three-way/statement-evidence',{multipart:{bank_id:bank.id,reconciliation_date:yesterday,file:{name:'opening.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nSynthetic zero closing statement\n%%EOF')}}});expect(originalResponse.status()).toBe(200);const original=(await originalResponse.json()).evidence
   const priorResponse=await page.request.post('/api/reports/three-way',{data:{firm_bank_account_id:bank.id,period_end_date:yesterday,statement_balance_pence:0,reference:'Previous zero closing statement',evidence_ids:[original.id]}});expect(priorResponse.status()).toBe(200)
   const prior=await priorResponse.json();expect((await page.request.post(`/api/reports/three-way/${prior.id}/approve`,{data:{expected_version:prior.version}})).status()).toBe(200)

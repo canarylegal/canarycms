@@ -1,3 +1,4 @@
+import {verifyEmptyTestBank} from './reconciliation-helpers'
 import {selectReconciliationBank} from './reconciliation-helpers'
 import { expect, test } from '@playwright/test'
 import { credentials } from './core-helpers'
@@ -12,7 +13,9 @@ test('cashier retains unsaved reconciliation across navigation and can use narro
   const response=await page.request.post('/api/admin/bank-accounts',{data:{name:`UX review ${Date.now()}`,account_kind:'client'}})
   expect(response.status()).toBe(200)
   const bank=await response.json()
-  const nav=page.getByRole('navigation',{name:'Primary'})
+
+  await verifyEmptyTestBank(page,bank.id)
+const nav=page.getByRole('navigation',{name:'Primary'})
   await nav.getByRole('button',{name:'Accounts',exact:true}).click()
   await page.getByRole('tab',{name:'Reconciliations',exact:true}).click()
   await page.getByRole('button',{name:'New reconciliation',exact:true}).click()
@@ -22,7 +25,7 @@ test('cashier retains unsaved reconciliation across navigation and can use narro
   await report.getByRole('button',{name:'Upload statements',exact:true}).click()
   await expect(report.getByRole('button',{name:'3. Review',exact:true})).toBeEnabled()
   await report.getByRole('button',{name:'3. Review',exact:true}).click()
-  await expect(report.getByText(/Opening not verified/)).toBeVisible()
+  await expect(report.getByText(/Verified opening:/)).toBeVisible()
   await report.getByRole('button',{name:'Calculate three-way balances',exact:true}).click()
   await expect(report.getByRole('alert')).toBeFocused()
   await expect(report.getByRole('alert')).toContainText('Enter a verified statement')
@@ -50,7 +53,7 @@ test('cashier retains unsaved reconciliation across navigation and can use narro
   await page.getByRole('region',{name:'Reconciliation report list',exact:true}).getByRole('row').filter({hasText:bank.name}).getByRole('button',{name:'Continue',exact:true}).click()
   await expect(report.getByLabel('Verified statement closing balance (£)')).toHaveValue('321.00')
   await report.getByRole('button',{name:'Calculate three-way balances',exact:true}).click()
-  await expect(report.getByText('Review required',{exact:true})).toBeVisible()
+  await expect(report.getByRole('row').filter({hasText:'Bank to cashbook difference'})).toContainText('£321.00')
   await page.setViewportSize({width:390,height:844})
   const clipped=await report.evaluate(el=>Array.from(el.querySelectorAll('fieldset,input,select,textarea,button'))
     .filter(e=>!e.closest('.threeWaySchedule')&&e.getBoundingClientRect().width>0)

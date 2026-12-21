@@ -1,3 +1,4 @@
+import {verifyEmptyTestBank} from './reconciliation-helpers'
 import {selectReconciliationBank} from './reconciliation-helpers'
 import {expect,test} from '@playwright/test'
 import {credentials,caseId} from './core-helpers'
@@ -9,7 +10,9 @@ test('single workflow confirms a unique payment, requires ambiguous receipt sele
   const id=await caseId(page.request),today=new Date().toISOString().slice(0,10)
   const response=await page.request.post('/api/admin/bank-accounts',{data:{name:`Matching exercise ${Date.now()}`,account_kind:'client'}})
   expect(response.status()).toBe(200);const bank=await response.json()
-  for(const [description,amount,direction] of [['Working funds',60000,'credit'],['First receipt',10000,'credit'],['Second receipt',10000,'credit'],['Unique payment',40300,'debit']] as const){
+
+  await verifyEmptyTestBank(page,bank.id)
+for(const [description,amount,direction] of [['Working funds',60000,'credit'],['First receipt',10000,'credit'],['Second receipt',10000,'credit'],['Unique payment',40300,'debit']] as const){
     expect((await page.request.post(`/api/cases/${id}/ledger/post`,{data:{description,amount_pence:amount,client_direction:direction,contact_label:'N/A',firm_bank_account_id:bank.id,payment_method:'bacs',accounting_classification:'external'}})).status()).toBe(204)
   }
   await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Accounts',exact:true}).click()
@@ -75,7 +78,9 @@ test('long statement scrolls continuously, filters stay aligned and finalisation
   await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible()
   const response=await page.request.post('/api/admin/bank-accounts',{data:{name:`Scrolling exercise ${Date.now()}`,account_kind:'client'}})
   expect(response.status()).toBe(200);const bank=await response.json()
-  await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Accounts',exact:true}).click()
+
+  await verifyEmptyTestBank(page,bank.id)
+await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Accounts',exact:true}).click()
   await page.getByRole('tab',{name:'Reconciliations',exact:true}).click()
   await page.getByRole('button',{name:'New reconciliation',exact:true}).click()
   const flow=page.getByRole('region',{name:'Three-way reconciliation',exact:true});await selectReconciliationBank(page,bank)
@@ -110,7 +115,7 @@ test('long statement scrolls continuously, filters stay aligned and finalisation
   await flow.getByRole('button',{name:'3. Review',exact:true}).click()
   const opening=flow.getByRole('region',{name:'Opening balances',exact:true}),closing=flow.getByRole('region',{name:'Closing balances',exact:true})
   await expect(opening.locator('details')).toHaveCount(0)
-  await expect(opening.getByLabel('Verified starting balance date (end of day)')).toBeVisible()
+  await expect(opening.getByRole('table',{name:'Verified opening amounts',exact:true})).toBeVisible()
   // Review context can arrive between two separate boundingBox calls. Measure both
   // panels in one frame and wait for the asynchronous layout to settle.
   await expect.poll(()=>flow.evaluate(el=>{

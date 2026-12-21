@@ -1,3 +1,4 @@
+import {openingStatement} from './reconciliation-helpers'
 import {expect,test,type Page} from '@playwright/test'
 import {credentials,caseId} from './core-helpers'
 const today=()=>new Date().toISOString().slice(0,10)
@@ -7,7 +8,7 @@ async function setup(page:Page,at=today()){
  await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible()
  await caseId(page.request) // Refuse to exercise financial mutations outside the synthetic fixture.
  const created=await page.request.post('/api/admin/bank-accounts',{data:{name:`Reconciliation recovery ${Date.now()}`,account_kind:'client'}});expect(created.status()).toBe(200);const bank=await created.json()
- const opening=await page.request.post('/api/reports/three-way/openings',{data:{firm_bank_account_id:bank.id,as_of:today(),cashbook_balance_pence:0,statement_balance_pence:0,reference:'Synthetic zero opening',reason:'Verified empty synthetic account',outstanding:{}}});expect(opening.status()).toBe(200)
+ const opening=await page.request.post('/api/reports/three-way/openings',{data:{firm_bank_account_id:bank.id,as_of:today(),evidence_ids:await openingStatement(page,bank.id,today()),cashbook_balance_pence:0,statement_balance_pence:0,reference:'Synthetic zero opening',reason:'Verified empty synthetic account',outstanding:{}}});expect(opening.status()).toBe(200)
  const retained=await page.request.post('/api/reports/three-way/statement-evidence',{multipart:{bank_id:bank.id,reconciliation_date:at,import_transactions:'false',file:{name:'synthetic-statement.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nSynthetic bank statement\n%%EOF')}}});expect(retained.status()).toBe(200)
  const evidence=(await retained.json()).evidence
  return {bank,evidence}

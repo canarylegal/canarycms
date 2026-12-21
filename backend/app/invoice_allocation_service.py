@@ -68,6 +68,11 @@ def allocate_to_invoice(db: Session, *, invoice_id: uuid.UUID, ledger_pair_id: u
                 raise HTTPException(409, "This allocation request ID was already used for different details")
             return previous
 
+    from app.accounts_readiness import require_accounts_ready
+    require_accounts_ready(db)
+    for leg, account in zip(legs, accounts):
+        if account.account_type == 'client':
+            require_accounts_ready(db, leg.firm_bank_account_id)
     from app.ledger_integrity import require_external_receipt
     require_external_receipt(db, ledger_pair_id)
     if inv.status != "approved":

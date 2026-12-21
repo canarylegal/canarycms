@@ -208,6 +208,7 @@ def post_transaction(
     force_unapproved: bool = False,
     effective_at=None,
     accounting_classification=None,
+    opening_migration=None,
 ) -> LedgerPostResult:
     """
     Create a double-entry posting.
@@ -249,6 +250,14 @@ def post_transaction(
             payment_method=payment_method,
         )
 
+    from app.accounts_readiness import require_accounts_ready
+    from app.opening_migration import validate_migration_capability
+    if payload.client_direction and not is_anticipated and bank_id is None:
+        raise HTTPException(422, 'Select an active client bank before posting client money')
+    if opening_migration is None:
+        require_accounts_ready(db, bank_id if payload.client_direction else None)
+    else:
+        validate_migration_capability(opening_migration, db, user, case_id, payload)
     from app.ledger_transaction_dates import transaction_at, require_transaction_period, require_historical_funds
     accounting_at = transaction_at(payload.transaction_date)
     now = effective_at or utcnow()
@@ -635,6 +644,11 @@ def approve_ledger_pair(
             detail="Posting is already approved",
         )
 
+    from app.accounts_readiness import require_accounts_ready
+    require_accounts_ready(db)
+    for entry in legs:
+        if entry.account_id == accounts["client"].id:
+            require_accounts_ready(db, entry.firm_bank_account_id)
     was_anticipated = any(e.is_anticipated for e in legs)
     poster_user_id = legs[0].posted_by_user_id
     snap_description = (legs[0].description or "").strip()

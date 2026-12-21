@@ -28,16 +28,16 @@ def close_period(db, user, day=date(2099,1,31), *, approved=True):
 def test_all_ledger_paths_obey_firm_period(operation):
     db,user,first,second=fixture()
     post(db,user,first);db.commit()
-    pending=ledger_service.post_transaction(first.id,LedgerPostCreate(description='Draft',amount_pence=100,
+    pending=ledger_service.post_transaction(first.id,LedgerPostCreate(payment_method='bacs',description='Draft',amount_pence=100,
         **({'client_direction':'credit'} if operation=='approve_client' else {'office_direction':'credit'})),user,db,force_unapproved=True)
-    office=ledger_operations.post_ledger_operation(first.id,LedgerPostCreate(description='Office',amount_pence=100,
+    office=ledger_operations.post_ledger_operation(first.id,LedgerPostCreate(payment_method='bacs',description='Office',amount_pence=100,
         office_direction='credit',idempotency_key=uuid.uuid4()),user,db)
     journal=transfers.create_inter_matter_journal(db,payload=transfer_payload(first,second),user=user)
     db.commit();close_period(db,user)
     count=db.scalar(select(func.count()).select_from(LedgerEntry))
     with pytest.raises(HTTPException) as error:
         if operation in ('client','office'):
-            ledger_operations.post_ledger_operation(first.id,LedgerPostCreate(description='Closed',amount_pence=100,
+            ledger_operations.post_ledger_operation(first.id,LedgerPostCreate(payment_method='bacs',description='Closed',amount_pence=100,
                 **{operation+'_direction':'credit'}),user,db)
         elif operation.startswith('approve'):ledger_service.approve_ledger_pair(first.id,pending.pair_id,user,db)
         elif operation=='reverse_office':ledger_operations.reverse_posting(db,case_id=first.id,pair_id=office.pair_id,payload=reversal(),user=user)
@@ -90,7 +90,7 @@ def test_exact_utc_boundary_and_shared_timestamp(monkeypatch):
     ledger_service._get_or_create_accounts(matter.id,db);db.commit()
     instants=iter([datetime(2026,1,31,23,59,59,tzinfo=timezone.utc),datetime(2026,2,1,tzinfo=timezone.utc)])
     monkeypatch.setattr(ledger_service,'utcnow',lambda:next(instants))
-    payload=LedgerPostCreate(description='Boundary',amount_pence=10,office_direction='credit')
+    payload=LedgerPostCreate(payment_method='bacs',description='Boundary',amount_pence=10,office_direction='credit')
     with pytest.raises(HTTPException):ledger_service.post_transaction(matter.id,payload,user,db)
     db.rollback()
     result=ledger_service.post_transaction(matter.id,payload,user,db);db.commit()
@@ -101,7 +101,7 @@ def test_exact_utc_boundary_and_shared_timestamp(monkeypatch):
 
 def test_receipt_retries_after_closure_do_not_repost():
     db,user,matter,_=fixture()
-    payload=LedgerPostCreate(description='Retry',amount_pence=100,office_direction='credit',idempotency_key=uuid.uuid4())
+    payload=LedgerPostCreate(payment_method='bacs',description='Retry',amount_pence=100,office_direction='credit',idempotency_key=uuid.uuid4())
     result=ledger_operations.post_ledger_operation(matter.id,payload,user,db);db.commit()
     close_period(db,user)
     assert ledger_operations.post_ledger_operation(matter.id,payload,user,db)==result
@@ -176,7 +176,7 @@ def test_later_approvals_voids_allocations_transfers_and_reversals_preserve_clos
     pending=invoice_service.create_case_invoice(first.id,_invoice_payload(credit_user_id=user.id),user,db)
     assert approved.id != pending.id  # Equal creation timestamps must not return the previous invoice.
     invoice_service.approve_case_invoice(first.id,approved.id,user,db)
-    receipt=ledger_operations.post_ledger_operation(first.id,LedgerPostCreate(description='Receipt',amount_pence=12000,
+    receipt=ledger_operations.post_ledger_operation(first.id,LedgerPostCreate(payment_method='bacs',description='Receipt',amount_pence=12000,
         office_direction='credit',idempotency_key=uuid.uuid4()),user,db)
     client=post(db,user,first)
     allocation=invoice_allocation_service.allocate_to_invoice(db,invoice_id=approved.id,ledger_pair_id=receipt.pair_id,amount_pence=6000,actor=user)
@@ -224,7 +224,7 @@ def test_failed_closure_audit_does_not_leave_a_closed_period(monkeypatch):
         with pytest.raises(RuntimeError):service.approve_reconciliation(db,actor=user,row=row)
         db.rollback()
     assert row.status==ReconciliationStatus.draft
-    ledger_service.post_transaction(matter.id,LedgerPostCreate(description='Open after rollback',amount_pence=1,office_direction='credit'),user,db)
+    ledger_service.post_transaction(matter.id,LedgerPostCreate(payment_method='bacs',description='Open after rollback',amount_pence=1,office_direction='credit'),user,db)
     db.commit();db.close()
 
 

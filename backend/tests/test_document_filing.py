@@ -187,6 +187,8 @@ def test_invoice_render_failure_rolls_back_financial_approval(tmp_path, monkeypa
     from app.models import CaseInvoice, LedgerEntry
 
     db, user, case, _ = fixture(tmp_path, monkeypatch)
+    from tests.ledger_test_helpers import configured_accounts
+    configured_accounts(db,user)
     created = create_case_invoice(
         case.id, _invoice_payload(credit_user_id=user.id), user, db
     )
@@ -251,7 +253,7 @@ def test_missing_saved_invoice_is_not_silently_regenerated(tmp_path, monkeypatch
     db, user, case, row = fixture(tmp_path, monkeypatch)
     monkeypatch.setattr("app.invoice_document_service.FILES_ROOT", tmp_path)
     (tmp_path / row.storage_path).unlink()
-    invoice = SimpleNamespace(invoice_number="TEST", document_file_id=row.id)
+    invoice = SimpleNamespace(id=uuid.uuid4(),invoice_number="TEST", document_file_id=row.id)
     with pytest.raises(HTTPException) as error:
         read_invoice_document_bytes(invoice, case, db)
     assert error.value.status_code == 409

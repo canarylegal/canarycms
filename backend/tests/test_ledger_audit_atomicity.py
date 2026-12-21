@@ -36,7 +36,7 @@ def _count_audit(db, *, action: str, pair_id) -> int:
 def _office_pending(db, case_id, user, *, amount_pence: int, description: str):
     return post_transaction(
         case_id,
-        LedgerPostCreate(
+        LedgerPostCreate(payment_method='bacs',
             description=description,
             amount_pence=amount_pence,
             client_direction=None,
@@ -50,11 +50,11 @@ def _office_pending(db, case_id, user, *, amount_pence: int, description: str):
 
 def test_ledger_post_and_audit_roll_back_together() -> None:
     """If anything fails before commit, neither posting nor audit may persist."""
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
-    payload = LedgerPostCreate(
+    payload = LedgerPostCreate(payment_method='bacs',
         description="Atomic post",
         amount_pence=5_000,
         client_direction="credit",
@@ -79,11 +79,11 @@ def test_ledger_post_and_audit_roll_back_together() -> None:
 
 
 def test_ledger_post_and_audit_commit_together() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
-    payload = LedgerPostCreate(
+    payload = LedgerPostCreate(payment_method='bacs',
         description="Committed post",
         amount_pence=7_500,
         client_direction="credit",
@@ -106,11 +106,11 @@ def test_ledger_post_and_audit_commit_together() -> None:
 
 def test_legacy_commit_before_audit_leaves_posting_without_audit() -> None:
     """Regression baseline: the old router order (commit then log) can strand money."""
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
-    payload = LedgerPostCreate(
+    payload = LedgerPostCreate(payment_method='bacs',
         description="Split commit",
         amount_pence=1_000,
         client_direction="credit",
@@ -126,7 +126,7 @@ def test_legacy_commit_before_audit_leaves_posting_without_audit() -> None:
 
 
 def test_ledger_approve_audit_rolls_back_with_approval() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
@@ -145,7 +145,7 @@ def test_ledger_approve_audit_rolls_back_with_approval() -> None:
 
 
 def test_ledger_edit_audit_rolls_back_with_edit() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
@@ -165,7 +165,7 @@ def test_ledger_edit_audit_rolls_back_with_edit() -> None:
 
 
 def test_ledger_reject_audit_rolls_back_with_delete() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 

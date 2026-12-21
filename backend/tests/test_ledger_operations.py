@@ -20,15 +20,18 @@ from tests.ledger_test_helpers import add_case, add_cashier_category, add_user, 
 
 
 def fixture(db=None):
-    db = db if db is not None else ledger_test_session()
+    db = db if db is not None else ledger_test_session(opening_ready=True)
     actor = add_user(db)
+    from tests.ledger_test_helpers import configured_accounts
+    configured_accounts(db,actor)
     first = add_case(db, fee_earner_user_id=actor.id)
     second = add_case(db, fee_earner_user_id=actor.id)
     return db, actor, first, second
 
 
 def post(db, actor, matter, amount=10000, direction='credit', **kw):
-    payload = LedgerPostCreate(description='Synthetic integrity test', amount_pence=amount,
+    kw.setdefault('payment_method','bacs')
+    payload = LedgerPostCreate( description='Synthetic integrity test', amount_pence=amount,
         client_direction=direction, idempotency_key=uuid.uuid4(), **kw)
     return operations.post_ledger_operation(matter.id, payload, actor, db)
 
@@ -52,14 +55,14 @@ def count(db, model):
 
 @pytest.mark.parametrize('amount', [True, 1.5, '100', 0, -1, 2147483648])
 def test_money_is_bounded_integer(amount):
-    with pytest.raises(ValidationError): LedgerPostCreate(description='x', amount_pence=amount)
+    with pytest.raises(ValidationError): LedgerPostCreate(payment_method='bacs', description='x', amount_pence=amount)
     with pytest.raises(ValidationError): InterMatterJournalCreate(from_case_id=uuid.uuid4(),
         to_case_id=uuid.uuid4(), description='x', amount_pence=amount)
 
 
 def test_post_lost_response_retry_and_changed_request():
     db, user, first, _ = fixture()
-    payload = LedgerPostCreate(description='Receipt', amount_pence=10000, client_direction='credit', idempotency_key=uuid.uuid4())
+    payload = LedgerPostCreate(payment_method='bacs', description='Receipt', amount_pence=10000, client_direction='credit', idempotency_key=uuid.uuid4())
     result = operations.post_ledger_operation(first.id, payload, user, db)
     db.commit()
     assert operations.post_ledger_operation(first.id, payload, user, db) == result
@@ -115,6 +118,8 @@ def test_selected_bank_funds_cannot_borrow_from_other_bank():
     def bank(name): return create_bank_account(db, name=name, account_kind='client', sort_code=None,
         account_number=None, is_default=False, is_active=True)
     a, b = bank('A'), bank('B')
+    from tests.ledger_test_helpers import ready_bank
+    ready_bank(db,a,user);ready_bank(db,b,user)
     post(db, user, first, firm_bank_account_id=a.id, payment_method='bacs'); db.commit()
     with pytest.raises(HTTPException) as error:
         transfers.create_inter_matter_journal(db, payload=transfer_payload(first, second, firm_bank_account_id=b.id), user=user)
@@ -198,7 +203,7 @@ def test_allocations_and_reversals_exclude_each_other():
         operations.reverse_posting(db, case_id=first.id, pair_id=pair, payload=reversal(), user=user)
     db.rollback()
     # An unallocated receipt can be reversed, but neither original nor compensation is a new receipt.
-    receipt = operations.post_ledger_operation(first.id, LedgerPostCreate(description='Other receipt', amount_pence=10000,
+    receipt = operations.post_ledger_operation(first.id, LedgerPostCreate(payment_method='bacs', description='Other receipt', amount_pence=10000,
         office_direction='credit', idempotency_key=uuid.uuid4()), user, db)
     result = operations.reverse_posting(db, case_id=first.id, pair_id=receipt.pair_id, payload=reversal(), user=user)
     db.commit()
@@ -226,7 +231,7 @@ def test_replay_after_reversal_does_not_recreate_money_and_rechecks_permissions(
     db, _, first, _ = fixture()
     category = add_cashier_category(db)
     user = add_user(db, role=UserRole.user, permission_category_id=category.id)
-    payload = LedgerPostCreate(description='Receipt', amount_pence=10000, client_direction='credit', idempotency_key=uuid.uuid4())
+    payload = LedgerPostCreate(payment_method='bacs', description='Receipt', amount_pence=10000, client_direction='credit', idempotency_key=uuid.uuid4())
     result = operations.post_ledger_operation(first.id, payload, user, db)
     undo = reversal()
     operations.reverse_posting(db, case_id=first.id, pair_id=result.pair_id, payload=undo, user=user); db.commit()
@@ -247,6 +252,8 @@ def test_closed_period_blocks_post_approval_and_reversal():
     db, user, first, _ = fixture()
     bank = create_bank_account(db, name='Closed period bank', account_kind='client', sort_code=None,
         account_number=None, is_default=False, is_active=True)
+    from tests.ledger_test_helpers import ready_bank
+    ready_bank(db,bank,user)
     original = post(db, user, first, firm_bank_account_id=bank.id, payment_method='bacs')
     pending = post(db, user, first, amount=100, firm_bank_account_id=bank.id, payment_method='bacs', anticipated=True, anticipated_for_date=date.today())
     db.add(BankReconciliation(firm_bank_account_id=bank.id, period_end_date=utcnow().date(), status='approved',

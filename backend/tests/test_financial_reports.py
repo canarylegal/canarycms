@@ -204,7 +204,7 @@ def test_invoice_and_ledger_share_the_same_approval_and_void_instant(monkeypatch
     from app.invoice_service import create_case_invoice,approve_case_invoice,void_case_invoice
     from tests.test_invoice_service import _invoice_payload
     from tests.ledger_test_helpers import ledger_test_session,add_user,add_case
-    db=ledger_test_session(); user=add_user(db); case=add_case(db,fee_earner_user_id=user.id)
+    db=ledger_test_session(opening_ready=True); user=add_user(db); case=add_case(db,fee_earner_user_id=user.id)
     inv=create_case_invoice(case.id,_invoice_payload(credit_user_id=user.id),user,db)
     from app.models import CaseInvoice
     inv=db.get(CaseInvoice,inv.id)

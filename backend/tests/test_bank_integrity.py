@@ -15,12 +15,15 @@ from tests.ledger_test_helpers import ledger_test_session, add_user, add_case, a
 PERIOD = date(2026, 1, 31)
 
 
-def fixture(db=None):
+def fixture(db=None, *, ready=True):
     db = db or ledger_test_session()
     user = add_user(db)
     matter = add_case(db, fee_earner_user_id=user.id)
     bank = FirmBankAccount(name=f'Test bank {uuid.uuid4().hex}', account_kind='client', is_active=False)
     db.add(bank); db.flush()
+    if ready:
+        from tests.ledger_test_helpers import ready_bank
+        ready_bank(db, bank, user)
     account = LedgerAccount(case_id=matter.id, account_type=LedgerAccountType.client)
     db.add(account); db.flush()
     imp = BankStatementImport(firm_bank_account_id=bank.id, imported_by_user_id=user.id, line_count=1)

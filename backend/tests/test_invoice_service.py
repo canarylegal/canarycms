@@ -36,7 +36,7 @@ def _invoice_payload(*, credit_user_id, fee_pence: int = 10_000, vat_pence: int 
 
 
 def test_create_invoice_posts_pending_office_debit_without_affecting_balance() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
@@ -56,7 +56,7 @@ def test_create_invoice_posts_pending_office_debit_without_affecting_balance() -
 
 
 def test_approve_invoice_applies_office_debit() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
@@ -72,7 +72,7 @@ def test_approve_invoice_applies_office_debit() -> None:
 
 
 def test_approve_invoice_saves_document_file() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     db.add(FirmSettings(id=1, trading_name="Test Firm"))
@@ -87,7 +87,7 @@ def test_approve_invoice_saves_document_file() -> None:
 
 
 def test_void_pending_invoice_removes_ledger_posting() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
@@ -101,7 +101,7 @@ def test_void_pending_invoice_removes_ledger_posting() -> None:
 
 
 def test_void_approved_invoice_reverses_office_debit_when_balance_allows() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
@@ -124,7 +124,7 @@ def test_void_approved_invoice_reverses_office_debit_when_balance_allows() -> No
 
 
 def test_void_approved_invoice_blocked_when_reversal_would_over_credit_office() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
@@ -139,7 +139,7 @@ def test_void_approved_invoice_blocked_when_reversal_would_over_credit_office() 
 
     post_transaction(
         case.id,
-        LedgerPostCreate(
+        LedgerPostCreate(payment_method='bacs',
             description="Partial payment",
             amount_pence=2_000,
             office_direction="credit",
@@ -160,7 +160,7 @@ def test_void_approved_invoice_blocked_when_reversal_would_over_credit_office() 
 
 
 def test_approve_invoice_is_idempotent() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
@@ -180,7 +180,7 @@ def test_ledger_cannot_approve_pending_invoice_pair() -> None:
     from app.models import UserRole
     from tests.ledger_test_helpers import add_payment_approver_category
 
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     cat = add_payment_approver_category(db)
@@ -203,7 +203,7 @@ def test_invoice_approver_without_payment_perm_can_approve_invoice() -> None:
     from app.models import UserRole
     from tests.ledger_test_helpers import add_invoice_approver_category
 
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     cat = add_invoice_approver_category(db)
@@ -224,7 +224,7 @@ def test_approve_finishes_when_ledger_pair_already_approved() -> None:
     from app.models import LedgerEntry
     from sqlalchemy import select
 
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 

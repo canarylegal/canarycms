@@ -96,6 +96,8 @@ def match_line(db: Session, *, line_id: uuid.UUID, ledger_pair_id: uuid.UUID,
         raise HTTPException(409, 'Unmatch the current posting before choosing a different one')
     if line.ignored:
         raise HTTPException(409, 'Restore the ignored statement line before matching it')
+    from app.accounts_readiness import require_accounts_ready
+    require_accounts_ready(db, line.firm_bank_account_id)
     _eligible_pair(db, line, ledger_pair_id, actor)
     return _change(db, line, actor, pair_id=ledger_pair_id, ignored=False, action='match')
 

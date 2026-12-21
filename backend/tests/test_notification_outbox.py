@@ -341,6 +341,8 @@ def test_invoice_approval_and_notice_roll_back_together(monkeypatch):
     from app.ledger_service import get_ledger
 
     db, admin, recipient, case = fixture()
+    from tests.ledger_test_helpers import configured_accounts
+    configured_accounts(db,admin)
     inv = invoices.create_case_invoice(
         case.id, _invoice_payload(credit_user_id=recipient.id), admin, db
     )

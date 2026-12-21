@@ -95,3 +95,12 @@ it('routes provisional cashbooks to Exceptions with the selected bank and dates'
  expect(review).toHaveBeenCalledWith({bankId:'b1',dateFrom:'2026-01-01',dateTo:'2026-01-31'})
  expect(screen.queryByText('Missing opening evidence')).toBeNull()
 })
+
+it('hides a dismissed warning without changing the displayed balance',async()=>{
+ const incomplete={...data,banks:[{...data.banks[0],verified:false,issues:['Missing opening evidence'],warning_dismissed:true}]}
+ vi.mocked(apiFetch).mockImplementation(async path=>path.includes('/bank-accounts')?[{id:'b1',name:'Client bank',is_active:true}]:incomplete)
+ render(<ClientCashbook token="test" onOpenCase={vi.fn()} onReviewIssues={vi.fn()} />)
+ await screen.findByText('Receipt',{exact:true})
+ expect(screen.queryByText('Cashbook balance is provisional.')).toBeNull()
+ expect(screen.getByText(/Current cashbook balance/).parentElement).toHaveTextContent('£80.00')
+})

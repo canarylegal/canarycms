@@ -207,6 +207,8 @@ def save_invoice_document_to_case(
     # Flush the File row before linking: CaseInvoice has a bare FK (no relationship),
     # so SQLAlchemy may otherwise UPDATE document_file_id before INSERT into file.
     db.flush()
+    from app.invoice_archive import retain_invoice
+    retain_invoice(db, inv, row, src_bytes, provenance='approval_original')
     inv.document_file_id = file_id
     db.add(inv)
     db.flush()
@@ -215,6 +217,10 @@ def save_invoice_document_to_case(
 
 def read_invoice_document_bytes(inv: CaseInvoice, case: Case, db: Session) -> tuple[bytes, str]:
     """Return (bytes, download_filename). Regenerates if no saved file."""
+    from app.invoice_archive import retained_invoice, checked_invoice_content
+    retained = retained_invoice(db, inv.id)
+    if retained is not None:
+        return checked_invoice_content(retained), retained.filename
     filename = _invoice_filename(inv.invoice_number)
     if inv.document_file_id:
         row = db.get(DbFile, inv.document_file_id)

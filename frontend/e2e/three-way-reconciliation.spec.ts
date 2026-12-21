@@ -1,4 +1,4 @@
-import {selectReconciliationBank} from './reconciliation-helpers'
+import {selectReconciliationBank,verifyEmptyTestBank} from './reconciliation-helpers'
 import { expect, test } from '@playwright/test'
 import { credentials, caseId } from './core-helpers'
 
@@ -7,9 +7,9 @@ test('cashier verifies opening, reviews matching suggestions, approves and reope
   await page.getByLabel('Email address',{exact:true}).fill(user.email);await page.getByLabel('Password',{exact:true}).fill(user.password)
   await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible()
   const id=await caseId(page.request), today=new Date().toISOString().slice(0,10)
-  const yesterday=new Date(Date.now()-86400000).toISOString().slice(0,10)
   const b=await page.request.post('/api/admin/bank-accounts',{data:{name:`Three-way review ${Date.now()}`,account_kind:'client'}})
   expect(b.status()).toBe(200);const bank=await b.json()
+  await verifyEmptyTestBank(page,bank.id)
   // The synthetic fixture has no client money predating yesterday.
   await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Accounts',exact:true}).click()
   await page.getByRole('tab',{name:'Reconciliations',exact:true}).click()
@@ -28,15 +28,6 @@ test('cashier verifies opening, reviews matching suggestions, approves and reope
   await page.getByRole('button',{name:'Continue',exact:true}).click()
   await expect(section.getByLabel('Verified statement closing balance (£)')).toHaveValue('')
   await section.getByRole('button',{name:'3. Review',exact:true}).click()
-  await expect(section.getByText('Opening not verified.',{exact:false})).toBeVisible()
-  await section.getByLabel('Verified starting balance date (end of day)',{exact:true}).fill(yesterday)
-  await section.getByRole('button',{name:'Review opening client schedule',exact:true}).click()
-  await section.getByLabel('Opening cashbook balance (£)',{exact:true}).fill('0')
-  await section.getByLabel('Opening bank statement balance (£)',{exact:true}).fill('0')
-  await section.getByLabel('Opening evidence reference',{exact:true}).fill('New account zero statement')
-  await section.getByLabel('Opening verification or correction reason').fill('Confirmed zero opening and empty client schedule')
-  await section.getByRole('button',{name:'Verify opening balances',exact:true}).click()
-  await expect(section.getByRole('status')).toContainText('Opening evidence verified')
   const description=`Three-way receipt ${Date.now()}`
   expect((await page.request.post(`/api/cases/${id}/ledger/post`,{data:{description,amount_pence:10000,client_direction:'credit',contact_label:'N/A',firm_bank_account_id:bank.id,payment_method:'bacs',accounting_classification:'external'}})).status()).toBe(204)
   await section.getByRole('button',{name:'1. Statement',exact:true}).click()

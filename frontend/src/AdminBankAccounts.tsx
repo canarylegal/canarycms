@@ -1,8 +1,9 @@
+import {SortCodeInput} from './SortCodeInput'
 import { useEffect, useState } from 'react'
 import { apiFetch, type ApiError } from './api'
 import type { FirmBankAccountOut } from './types/bank'
 
-export function AdminBankAccounts({ token }: { token: string }) {
+export function AdminBankAccounts({ token, onChanged, readOnly = false }: { token: string; onChanged?: () => void; readOnly?: boolean }) {
   const [rows, setRows] = useState<FirmBankAccountOut[]>([])
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -15,7 +16,7 @@ export function AdminBankAccounts({ token }: { token: string }) {
   async function load() {
     setErr(null)
     try {
-      const data = await apiFetch<FirmBankAccountOut[]>('/admin/bank-accounts', { token })
+      const data = await apiFetch<FirmBankAccountOut[]>(readOnly ? '/accounts/banking/bank-accounts?kind=&active_only=false' : '/admin/bank-accounts', { token })
       setRows(data)
     } catch (e) {
       setErr((e as ApiError).message ?? 'Failed to load bank accounts')
@@ -24,8 +25,8 @@ export function AdminBankAccounts({ token }: { token: string }) {
 
   useEffect(() => {
     void load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when token changes
-  }, [token])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when token or permissions change
+  }, [token, readOnly])
 
   async function create() {
     setBusy(true)
@@ -45,6 +46,7 @@ export function AdminBankAccounts({ token }: { token: string }) {
       })
       setAccountNumber('')
       await load()
+      onChanged?.()
     } catch (e) {
       setErr((e as ApiError).message ?? 'Could not create bank account')
     } finally {
@@ -61,6 +63,7 @@ export function AdminBankAccounts({ token }: { token: string }) {
         json: { is_active: !row.is_active },
       })
       await load()
+      onChanged?.()
     } catch (e) {
       setErr((e as ApiError).message ?? 'Could not update')
     } finally {
@@ -77,6 +80,7 @@ export function AdminBankAccounts({ token }: { token: string }) {
         json: { is_default: true },
       })
       await load()
+      onChanged?.()
     } catch (e) {
       setErr((e as ApiError).message ?? 'Could not update')
     } finally {
@@ -85,7 +89,7 @@ export function AdminBankAccounts({ token }: { token: string }) {
   }
 
   return (
-    <div className="stack" style={{ gap: 16, maxWidth: 820 }}>
+    <div className="stack" style={{ gap: 16, width: '100%', minWidth: 0 }}>
       <div>
         <h3 style={{ margin: 0 }}>Bank accounts</h3>
         <p className="muted" style={{ margin: '8px 0 0' }}>
@@ -95,14 +99,14 @@ export function AdminBankAccounts({ token }: { token: string }) {
       </div>
       {err ? <div className="err">{err}</div> : null}
 
-      <table className="table" style={{ width: '100%' }}>
+      <div className="threeWaySchedule" role="region" aria-label="Bank accounts list" tabIndex={0}><table className="reportsTable" style={{ width: '100%' }}>
         <thead>
           <tr>
             <th>Name</th>
             <th>Kind</th>
             <th>Sort code</th>
-            <th>Account</th>
-            <th />
+            <th>Account number</th>
+            {!readOnly && <th />}
           </tr>
         </thead>
         <tbody>
@@ -115,8 +119,8 @@ export function AdminBankAccounts({ token }: { token: string }) {
               </td>
               <td>{r.account_kind}</td>
               <td>{r.sort_code || '-'}</td>
-              <td>{r.account_number_last4 ? `•••• ${r.account_number_last4}` : '-'}</td>
-              <td className="row" style={{ gap: 8 }}>
+              <td>{r.account_number || '-'}</td>
+              {!readOnly && <td className="row" style={{ gap: 8 }}>
                 {!r.is_default && r.is_active ? (
                   <button type="button" className="btn" disabled={busy} onClick={() => void makeDefault(r)}>
                     Default
@@ -125,20 +129,20 @@ export function AdminBankAccounts({ token }: { token: string }) {
                 <button type="button" className="btn" disabled={busy} onClick={() => void toggleActive(r)}>
                   {r.is_active ? 'Deactivate' : 'Activate'}
                 </button>
-              </td>
+              </td>}
             </tr>
           ))}
           {rows.length === 0 ? (
             <tr>
-              <td colSpan={5} className="muted">
-                No bank accounts yet - add a client account below.
+              <td colSpan={readOnly ? 4 : 5} className="muted">
+                {readOnly ? 'No bank accounts yet.' : 'No bank accounts yet - add a client account below.'}
               </td>
             </tr>
           ) : null}
         </tbody>
-      </table>
+      </table></div>
 
-      <div className="stack" style={{ gap: 10, maxWidth: 480 }}>
+      {readOnly ? <p className="muted">An administrator can add or deactivate bank accounts.</p> : <div className="stack" style={{ gap: 10, maxWidth: 480 }}>
         <h4 style={{ margin: 0 }}>Add account</h4>
         <label className="stack" style={{ gap: 4 }}>
           <span>Name</span>
@@ -153,7 +157,7 @@ export function AdminBankAccounts({ token }: { token: string }) {
         </label>
         <label className="stack" style={{ gap: 4 }}>
           <span>Sort code</span>
-          <input className="input" value={sortCode} onChange={(e) => setSortCode(e.target.value)} />
+          <SortCodeInput className="input" value={sortCode} onChange={setSortCode} />
         </label>
         <label className="stack" style={{ gap: 4 }}>
           <span>Account number</span>
@@ -161,12 +165,12 @@ export function AdminBankAccounts({ token }: { token: string }) {
         </label>
         <label className="row" style={{ gap: 8 }}>
           <input type="checkbox" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} />
-          <span>Default for this kind</span>
+          <span>Default</span>
         </label>
         <button type="button" className="btn primary" disabled={busy || !name.trim()} onClick={() => void create()}>
           {busy ? 'Saving…' : 'Add bank account'}
         </button>
-      </div>
+      </div>}
     </div>
   )
 }

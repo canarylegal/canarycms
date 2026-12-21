@@ -15,13 +15,15 @@ from tests.ledger_test_helpers import add_case, add_cashier_category, add_user, 
 
 
 def test_allocate_marks_paid_when_full() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     cat = add_cashier_category(db)
     user = add_user(db, permission_category_id=cat.id)
+    from tests.ledger_test_helpers import configured_accounts
+    configured_accounts(db,user)
     case = add_case(db, fee_earner_user_id=user.id)
     result = post_transaction(
         case.id,
-        LedgerPostCreate(
+        LedgerPostCreate(payment_method='bacs',
             description="Office receipt",
             amount_pence=12_000,
             office_direction="credit",
@@ -58,13 +60,15 @@ def test_allocate_marks_paid_when_full() -> None:
 
 
 def test_allocate_rejects_over_remaining() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     cat = add_cashier_category(db)
     user = add_user(db, permission_category_id=cat.id)
+    from tests.ledger_test_helpers import configured_accounts
+    configured_accounts(db,user)
     case = add_case(db, fee_earner_user_id=user.id)
     result = post_transaction(
         case.id,
-        LedgerPostCreate(
+        LedgerPostCreate(payment_method='bacs',
             description="Office receipt",
             amount_pence=5_000,
             office_direction="credit",
@@ -99,14 +103,16 @@ def test_allocate_rejects_over_remaining() -> None:
 
 
 def allocation_fixture(db=None):
-    db = db or ledger_test_session()
+    db = db or ledger_test_session(opening_ready=True)
     from app.models import UserPermissionCategory
     cat = UserPermissionCategory(name=f"Allocation cashier {uuid.uuid4()}", perm_approve_payments=True)
     db.add(cat)
     db.flush()
     user = add_user(db, permission_category_id=cat.id)
+    from tests.ledger_test_helpers import configured_accounts
+    configured_accounts(db,user)
     case = add_case(db, fee_earner_user_id=user.id)
-    receipt = post_transaction(case.id, LedgerPostCreate(description='Receipt', amount_pence=10000,
+    receipt = post_transaction(case.id, LedgerPostCreate(payment_method='bacs', description='Receipt', amount_pence=10000,
         office_direction='credit', contact_label='N/A'), user, db)
     inv = new_invoice(db, case.id, user.id)
     db.commit()

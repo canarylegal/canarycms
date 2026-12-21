@@ -227,6 +227,8 @@ def preview(payload: ReportIn, user: User = Depends(get_current_user), db: Sessi
 @router.post('')
 def save(payload: ReportIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     data = compute(db, user, payload)
+    from app.accounts_readiness import require_accounts_ready
+    require_accounts_ready(db, payload.firm_bank_account_id)
     from app.bank_integrity import require_open_period
     require_open_period(db, payload.firm_bank_account_id, payload.period_end_date)
     row = db.scalar(select(BankReconciliation).where(BankReconciliation.firm_bank_account_id == payload.firm_bank_account_id,

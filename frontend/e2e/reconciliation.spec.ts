@@ -1,3 +1,4 @@
+import {verifyEmptyTestBank} from './reconciliation-helpers'
 import {selectReconciliationBank} from './reconciliation-helpers'
 import { expect, test } from '@playwright/test'
 import { credentials, caseId } from './core-helpers'
@@ -13,7 +14,9 @@ test('bank matching recovers a lost response and audited corrections preserve re
   const bankResponse = await page.request.post('/api/admin/bank-accounts', { data: { name: `CI bank ${Date.now()}`, account_kind: 'client' } })
   expect(bankResponse.status()).toBe(200)
   const bank = await bankResponse.json()
-  const description = `Bank recovery receipt ${Date.now()}`
+
+  await verifyEmptyTestBank(page,bank.id)
+const description = `Bank recovery receipt ${Date.now()}`
   expect((await page.request.post(`/api/cases/${id}/ledger/post`, { data: {
     description, amount_pence: 10000, client_direction: 'credit', contact_label: 'N/A',
     firm_bank_account_id: bank.id, payment_method: 'bacs',

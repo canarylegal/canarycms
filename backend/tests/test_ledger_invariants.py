@@ -45,6 +45,9 @@ def _post(
         bank = FirmBankAccount(name='Ledger test client bank', account_kind='client', is_active=True)
         db.add(bank)
         db.flush()
+    if bank is not None:
+        from tests.ledger_test_helpers import ready_bank
+        ready_bank(db, bank, user)
     anticipated_for_date = date(2026, 6, 15) if anticipated else None
     return post_transaction(
         case_id,
@@ -71,7 +74,7 @@ def test_unique_constraint_on_ledger_account_model() -> None:
 
 
 def test_get_or_create_accounts_idempotent() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
@@ -86,7 +89,7 @@ def test_get_or_create_accounts_idempotent() -> None:
 
 
 def test_balance_sql_sum_matches_manual_iteration() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     _post(db, case.id, admin, amount_pence=10_000, client_direction="credit")
@@ -113,7 +116,7 @@ def test_balance_sql_sum_matches_manual_iteration() -> None:
 
 
 def test_exact_zero_client_balance_debit_of_entire_credit_allowed() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     _post(db, case.id, admin, amount_pence=5_000, client_direction="credit")
@@ -123,7 +126,7 @@ def test_exact_zero_client_balance_debit_of_entire_credit_allowed() -> None:
 
 
 def test_one_penny_over_balance_rejected() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     _post(db, case.id, admin, amount_pence=100, client_direction="credit")
@@ -136,7 +139,7 @@ def test_one_penny_over_balance_rejected() -> None:
 
 
 def test_deficit_rejection_leaves_no_orphan_legs() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     with pytest.raises(HTTPException):
@@ -148,7 +151,7 @@ def test_deficit_rejection_leaves_no_orphan_legs() -> None:
 
 
 def test_office_only_debit_does_not_check_client_deficit() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     _post(db, case.id, admin, amount_pence=99_999, office_direction="debit")
@@ -159,7 +162,7 @@ def test_office_only_debit_does_not_check_client_deficit() -> None:
 
 
 def test_double_entry_pair_has_matching_amount_on_both_legs() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     _post(db, case.id, admin, amount_pence=8_000, client_direction="credit")
@@ -180,13 +183,13 @@ def test_double_entry_pair_has_matching_amount_on_both_legs() -> None:
 
 
 def test_requires_at_least_one_direction() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     with pytest.raises(HTTPException) as exc:
         post_transaction(
             case.id,
-            LedgerPostCreate(description="noop", amount_pence=100),
+            LedgerPostCreate(payment_method='bacs', description="noop", amount_pence=100),
             admin,
             db,
         )
@@ -195,7 +198,7 @@ def test_requires_at_least_one_direction() -> None:
 
 def test_sequential_near_miss_debits_never_go_negative() -> None:
     """Simulate contended spend: credit once, then many maxed debits sequentially."""
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     credit = 10_000
@@ -222,7 +225,7 @@ def test_sequential_near_miss_debits_never_go_negative() -> None:
 
 
 def test_many_tiny_credits_and_debits_net_exact() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     net = 0
@@ -240,7 +243,7 @@ def test_many_tiny_credits_and_debits_net_exact() -> None:
 
 
 def test_approve_deficit_does_not_flip_is_approved() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     cat = add_cashier_category(db)
     cashier = add_user(db, role=UserRole.user, permission_category_id=cat.id)
@@ -269,7 +272,7 @@ def test_approve_deficit_does_not_flip_is_approved() -> None:
 
 
 def test_concurrent_style_two_pending_approvals_only_one_fits() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     cat = add_cashier_category(db)
     cashier = add_user(db, role=UserRole.user, permission_category_id=cat.id)
@@ -290,7 +293,7 @@ def test_concurrent_style_two_pending_approvals_only_one_fits() -> None:
 
 
 def test_cannot_approve_twice() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     cat = add_cashier_category(db)
     cashier = add_user(db, role=UserRole.user, permission_category_id=cat.id)
@@ -306,7 +309,7 @@ def test_cannot_approve_twice() -> None:
 
 
 def test_cannot_edit_or_reject_approved() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     pair = _post(db, case.id, admin, amount_pence=1_000, client_direction="credit")
@@ -320,7 +323,7 @@ def test_cannot_edit_or_reject_approved() -> None:
 
 
 def test_delete_unapproved_pair_removes_both_legs() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     pair = _post(
@@ -339,7 +342,7 @@ def test_delete_unapproved_pair_removes_both_legs() -> None:
 
 
 def test_unapproved_does_not_affect_approved_only_balance() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     _post(db, case.id, admin, amount_pence=4_000, client_direction="credit")
@@ -351,7 +354,7 @@ def test_unapproved_does_not_affect_approved_only_balance() -> None:
 
 
 def test_reference_and_description_persisted() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     pair = _post(
@@ -370,7 +373,7 @@ def test_reference_and_description_persisted() -> None:
 
 
 def test_office_credit_increases_office_balance() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     _post(db, case.id, admin, amount_pence=1_500, office_direction="credit")
@@ -379,7 +382,7 @@ def test_office_credit_increases_office_balance() -> None:
 
 
 def test_large_amount_within_int_range() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     big = 2_000_000_000  # £20m in pence
@@ -390,14 +393,14 @@ def test_large_amount_within_int_range() -> None:
 
 
 def test_pending_suffix_stripped_on_approve() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     cat = add_cashier_category(db)
     cashier = add_user(db, role=UserRole.user, permission_category_id=cat.id)
     case = add_case(db, fee_earner_user_id=admin.id)
     pair = post_transaction(
         case.id,
-        LedgerPostCreate(
+        LedgerPostCreate(payment_method='bacs',
             description="Invoice INV-1 (pending approval)",
             amount_pence=2_000,
             office_direction="debit",
@@ -415,7 +418,7 @@ def test_pending_suffix_stripped_on_approve() -> None:
 
 
 def test_get_ledger_orders_by_posted_at() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     for amt in (100, 200, 300):
@@ -426,7 +429,7 @@ def test_get_ledger_orders_by_posted_at() -> None:
 
 
 def test_fee_earner_cannot_post_actual_without_post_rights() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     cat = add_fee_earner_category(db)
     fe = add_user(db, role=UserRole.user, permission_category_id=cat.id)
@@ -437,7 +440,7 @@ def test_fee_earner_cannot_post_actual_without_post_rights() -> None:
 
 
 def test_accounts_created_under_for_update_path() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
     accounts = _get_or_create_accounts(case.id, db, for_update=True)

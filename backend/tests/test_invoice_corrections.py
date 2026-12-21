@@ -166,7 +166,7 @@ def test_corrected_allocation_no_longer_blocks_ledger_reversal_or_invoice_void()
     db.commit()
     from app.ledger_service import post_transaction
     from app.schemas import LedgerPostCreate
-    invoice.ledger_pair_id = post_transaction(matter.id, LedgerPostCreate(description='Invoice charge',
+    invoice.ledger_pair_id = post_transaction(matter.id, LedgerPostCreate(payment_method='bacs', description='Invoice charge',
         amount_pence=10000, office_direction='debit'), user, db).pair_id
     db.commit()
     void_case_invoice(matter.id, invoice.id, user, db); db.commit()
@@ -192,7 +192,7 @@ def test_correction_updates_outstanding_amount_in_aged_debt():
     from app.ledger_service import post_transaction
     from app.schemas import LedgerPostCreate
     db, user, matter, inv, _, original = fixture()
-    post_transaction(matter.id, LedgerPostCreate(description='Outstanding office charges',
+    post_transaction(matter.id, LedgerPostCreate(payment_method='bacs', description='Outstanding office charges',
         amount_pence=20000, office_direction='debit'), user, db)
     db.commit()
     rows, _ = report_aged_debt([user.id], db)

@@ -1,29 +1,63 @@
 import {useEffect,useState} from 'react'
 import {apiFetch,type ApiError} from './api'
+import {accountingToday} from './ledgerDates'
 import type {CashbookData,CashbookView} from './ClientCashbook'
 
-export function CashbookExceptions({token,view,onBack}:{token:string;view:CashbookView;onBack:()=>void}) {
+type BankBook=CashbookData['banks'][number]
+export function CashbookExceptions({token,view,onBack,onAll,refreshVersion=0}:{token:string;view?:CashbookView;onBack:()=>void;onAll?:()=>void;refreshVersion?:number}) {
   const [refresh,setRefresh]=useState(0)
-  const key=JSON.stringify([token,view,refresh])
+  const dateTo=view?.dateTo||accountingToday()
+  const key=JSON.stringify([token,view,refresh,refreshVersion,dateTo])
   const [result,setResult]=useState<{key:string;data:CashbookData|null;error:string}|null>(null)
   const busy=result?.key!==key
-  const book=busy?undefined:result?.data?.banks.find(b=>b.bank_id===view.bankId)
+  const banks=busy?[]:result?.data?.banks||[]
+  const active=banks.filter(b=>(!b.verified||b.issues.length>0)&&!b.warning_dismissed)
+  const dismissed=banks.filter(b=>b.warning_dismissed)
   useEffect(()=>{
     let active=true
-    const q=new URLSearchParams({bank_id:view.bankId,date_to:view.dateTo})
-    if(view.dateFrom)q.set('date_from',view.dateFrom)
+    const q=new URLSearchParams()
+    if(view?.bankId)q.set('bank_id',view.bankId)
+    q.set('date_to',dateTo)
+    if(view?.dateFrom)q.set('date_from',view.dateFrom)
     apiFetch<CashbookData>(`/accounts/banking/cashbook?${q}`,{token})
       .then(data=>{if(active)setResult({key,data,error:''})})
-      .catch((e:ApiError)=>{if(active)setResult({key,data:null,error:e.status===403?'You do not have access to the complete cashbook for this bank. No partial findings are shown.':e.message||'Could not load cashbook checks'})})
+      .catch((e:ApiError)=>{if(active)setResult({key,data:null,error:e.status===403?'You do not have access to the complete cashbook for these checks. No partial findings are shown.':e.message||'Could not load cashbook checks'})})
     return()=>{active=false}
-  },[token,view.bankId,view.dateFrom,view.dateTo,key])
+  },[token,view?.bankId,view?.dateFrom,dateTo,key])
   return <section className="reportsSection" aria-label="Cashbook integrity checks">
-    <h3>{book?`${book.bank_name} — cashbook integrity`:'Cashbook integrity checks'}</h3>
-    <p className="muted">Checks for the selected cashbook period ending {new Date(`${view.dateTo}T12:00:00`).toLocaleDateString('en-GB')}. These findings can affect whether its balances are reliable.</p>
-    {busy?<p role="status">Loading cashbook checks…</p>:result?.error?<p role="alert" className="error">{result.error}</p>:book?<>
-      {book.issues.length?<ul>{book.issues.map(issue=><li key={issue}>{issue}</li>)}</ul>:book.verified?<p>No cashbook integrity issues found.</p>:<p>Cashbook balance is provisional. Verified opening evidence is required.</p>}
-      {!!book.issues.length&&<p>Review opening evidence and bank allocations in Reconciliations, or use the matter ledger for authorised posting corrections.</p>}
-    </>:<p role="alert">Cashbook checks are unavailable for this bank.</p>}
-    <div className="row"><button className="btn" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh cashbook checks</button><button className="btn" onClick={onBack}>Back to cashbook</button></div>
+    <h3>Cashbook integrity checks</h3>
+    <p className="muted">{view?'Checks for the selected bank and cashbook period':'Checks for all client banks'} ending {new Date(`${dateTo}T12:00:00`).toLocaleDateString('en-GB')}. These findings can affect whether balances are reliable.</p>
+    {busy?<p role="status">Loading cashbook checks…</p>:result?.error?<p role="alert" className="error">{result.error}</p>:<>
+      {!active.length&&<p>{dismissed.length?'No undismissed cashbook warnings. Dismissed findings remain available below.':'No cashbook integrity issues found.'}</p>}
+      {active.map(book=><section key={`${book.bank_id}-${book.warning_key}`} className="reportsSection" aria-label={`${book.bank_name} cashbook warning`}>
+        <h4>{book.bank_name}</h4><p><strong>Cashbook balance is provisional.</strong></p>
+        <Findings book={book} />
+        {book.warning_key&&<DismissWarning token={token} book={book} view={view} dateTo={dateTo} onDismissed={()=>setRefresh(n=>n+1)} />}
+      </section>)}
+      {!!dismissed.length&&<details><summary>Dismissed cashbook warnings ({dismissed.length})</summary>
+        {dismissed.map(book=><section key={book.bank_id} className="reportsSection"><h4>{book.bank_name}</h4>
+          <p>Dismissed by {book.warning_dismissal?.by} on {book.warning_dismissal?.at?new Date(book.warning_dismissal.at).toLocaleString('en-GB'):'—'}.</p>
+          <p>{book.warning_dismissal?.reason}</p><p>Dismissal does not verify the balance or resolve the underlying findings.</p><Findings book={book} />
+        </section>)}
+      </details>}
+    </>}
+    <div className="row"><button className="btn" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh cashbook checks</button>{view&&onAll&&<button className="btn" onClick={onAll}>All client banks</button>}<button className="btn" onClick={onBack}>Back to cashbook</button></div>
   </section>
+}
+function Findings({book}:{book:BankBook}){
+  return <><ul>{book.issues.map(issue=><li key={issue}>{issue}</li>)}</ul><p>Review opening evidence and bank allocations in Reconciliations, or use the matter ledger for authorised posting corrections.</p></>
+}
+function DismissWarning({token,book,view,dateTo,onDismissed}:{token:string;book:BankBook;view?:CashbookView;dateTo:string;onDismissed:()=>void}){
+  const [open,setOpen]=useState(false),[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
+  return open?<form className="stack" style={{maxWidth:640,gap:12}} onSubmit={async e=>{
+    e.preventDefault();setBusy(true);setError('')
+    try{await apiFetch('/accounts/banking/cashbook/dismiss-warning',{token,method:'POST',json:{bank_id:book.bank_id,warning_key:book.warning_key,date_from:view?.dateFrom||null,date_to:dateTo,reason:reason.trim()}});onDismissed()}
+    catch(e){setError((e as ApiError).message||'Could not dismiss warning')}
+    finally{setBusy(false)}
+  }}>
+    <p>This dismisses the current warning for the firm and records your reason in the administrator’s audit log. It does not verify balances or change accounting controls. Changed findings will be shown again.</p>
+    <label>Reason for dismissal<textarea value={reason} maxLength={1000} required disabled={busy} onChange={e=>setReason(e.target.value)} autoFocus /></label>
+    {error&&<p role="alert" className="error">{error}</p>}
+    <div className="row"><button type="button" className="btn" disabled={busy} onClick={()=>setOpen(false)}>Cancel</button><button className="btn primary" disabled={busy||!reason.trim()}>{busy?'Dismissing…':'Confirm dismissal'}</button></div>
+  </form>:<button className="btn" onClick={()=>setOpen(true)}>Dismiss warning</button>
 }

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiFetch } from './api'
 import { fetchCaseSearch } from './apiSearch'
-import { downloadInvoiceDocument, invoiceDownloadFilename } from './invoiceDownload'
+import { InvoicePreview } from './InvoicePreview'
+import { AccountHistory } from './AccountHistory'
 import type { ApiError } from './api'
 import { RejectWithCommentModal } from './RejectWithCommentModal'
 import { EditPendingLedgerModal } from './EditPendingLedgerModal'
@@ -27,9 +28,12 @@ import { ClientCashbook, type CashbookView } from './ClientCashbook'
 import { CashbookExceptions } from './CashbookExceptions'
 import { ReportsPage } from './ReportsPage'
 import { userCanAccessAccountsWorkspace, userCanRunReports } from './types'
+import { AccountsSetup, type SetupStatus } from './AccountsSetup'
+import { AccountDocuments } from './AccountDocuments'
+import { AdminBankAccounts } from './AdminBankAccounts'
 import { accountingToday } from './ledgerDates'
 
-type AccountsTab = 'queue' | 'exceptions' | 'activity' | 'cashbook' | 'reconcile' | 'banking' | 'reports'
+type AccountsTab = 'history' | 'setup' | 'documents' | 'banks' | 'queue' | 'exceptions' | 'activity' | 'cashbook' | 'reconcile' | 'banking' | 'reports'
 
 type FeeEarnerPick = { id: string; display_name: string; email: string }
 
@@ -75,19 +79,6 @@ type PendingInvoiceRow = {
   total_pence: number
 }
 
-type RecentApprovedInvoiceRow = {
-  invoice_id: string
-  case_id: string
-  case_number: string
-  client_name?: string | null
-  matter_description: string
-  fee_earner_name: string
-  invoice_number: string
-  approved_at: string | null
-  total_pence: number
-  document_file_id?: string | null
-}
-
 type ExceptionsPayload = {
   pending_ledger_approvals?: ExceptionLedgerRow[]
   pending_invoices?: PendingInvoiceRow[]
@@ -113,6 +104,7 @@ type LedgerActivityRow = {
 }
 
 const TAB_OPTIONS: { value: AccountsTab; label: string }[] = [
+  { value: 'history', label: 'Existing reconciliation reports' },
   { value: 'queue', label: 'Work queue' },
   { value: 'exceptions', label: 'Exceptions' },
   { value: 'activity', label: 'Office ledger activity' },
@@ -120,6 +112,8 @@ const TAB_OPTIONS: { value: AccountsTab; label: string }[] = [
   { value: 'reconcile', label: 'Reconciliations' },
   { value: 'banking', label: 'Transfers' },
   { value: 'reports', label: 'Accounting reports' },
+  { value: 'documents', label: 'Documents' },
+  { value: 'banks', label: 'Bank accounts' },
 ]
 
 function formatMoneyPence(p: number): string {
@@ -196,21 +190,51 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
   const operations = userCanAccessAccountsWorkspace(me)
   const reporting = userCanRunReports(me)
   const [tab, setTab] = useState<AccountsTab>(() => !operations ? 'reports' : (reconciliationWorkspace?.current.values?.accountsTab as AccountsTab) || 'queue')
-  const activeTab = operations ? tab : 'reports'
-  const options = TAB_OPTIONS.filter(o => operations || (reporting && o.value === 'reports'))
+  const [setup,setSetup] = useState<SetupStatus|null>(null)
+  const [setupError,setSetupError] = useState('')
+  const initialSetup = useRef(true)
+  const entryKey=`canary.accounts.entered.${me?.id||'anonymous'}`
+  const [enteredAccounts,setEnteredAccounts]=useState(()=>{try{return localStorage.getItem(entryKey)==='1'}catch{return false}})
+  const hasBank=Boolean(setup?.banks.some(b=>b.kind==='client'&&b.active))
+  const setupRequired=operations && (!setup || (Boolean(setup.initial_setup_required)&&!(enteredAccounts&&hasBank)))
+  const activeTab = !operations ? 'reports' : setupRequired ? 'setup' : tab
+  const refreshSetup=useCallback(async()=>{
+    if(!operations)return
+    try {
+      const data=await apiFetch<SetupStatus>('/accounts/setup',{token})
+      setSetup(data);setSetupError('')
+      if(initialSetup.current){initialSetup.current=false;if(data.initial_setup_required&&!(enteredAccounts&&data.banks.some(b=>b.kind==='client'&&b.active)))setTab('setup');else if(!data.needs_setup)setTab(current=>current==='setup'?'cashbook':current)}
+      return data
+    } catch(e){setSetupError((e as ApiError).message)}
+  },[operations,token,enteredAccounts])
+  const finishSetup=async()=>{
+    const data=await refreshSetup()
+    if(!data)throw Error('Could not confirm the saved bank accounts. Please try again.')
+    if(!data.banks.some(b=>b.kind==='client'&&b.active))throw Error('Add a client bank account before continuing.')
+    setEnteredAccounts(true)
+    try{localStorage.setItem(entryKey,'1')}catch{/* Navigation still works when browser storage is unavailable. */}
+    setTab('queue')
+  }
+  useEffect(()=>{void refreshSetup()},[refreshSetup])
+  const options = TAB_OPTIONS.filter(o => (operations || (reporting && o.value === 'reports')) && (o.value!=='history'||reporting) && (o.value!=='history'||setupRequired) && (!setupRequired||['setup','documents','banks','history'].includes(o.value)))
   const [reportMode,setReportMode] = useState<'financial'|'exports'>(reporting ? 'financial' : 'exports')
   useEffect(() => { if(reconciliationWorkspace){reconciliationWorkspace.current.values ??= {}; reconciliationWorkspace.current.values.accountsTab=activeTab} },[activeTab,reconciliationWorkspace])
   const [activityFrom,setActivityFrom] = useState(defaultActivityFrom)
   const [activityTo,setActivityTo] = useState(defaultActivityTo)
   const [cashbookReview,setCashbookReview] = useState<CashbookView>()
+  const [exceptionsView,setExceptionsView] = useState<CashbookView>()
+  const [cashbookChecksVersion,setCashbookChecksVersion] = useState(0)
   const [activityStatus,setActivityStatus] = useState('all')
   const [activitySearch,setActivitySearch] = useState('')
+  const [appliedActivity,setAppliedActivity]=useState({status:'all',search:'',from:defaultActivityFrom(),to:defaultActivityTo()})
+  const appliedActivityRef=useRef(appliedActivity)
+  const [activityBusy,setActivityBusy]=useState(false)
+  const [previewInvoice,setPreviewInvoice]=useState<{caseId:string;invoiceId:string}|null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [feeEarnerIds, setFeeEarnerIds] = useState<string[]>([])
   const [ledgerPerm, setLedgerPerm] = useState<LedgerPermissionsOut | null>(null)
   const [exceptions, setExceptions] = useState<ExceptionsPayload | null>(null)
-  const [recentApprovedInvoices, setRecentApprovedInvoices] = useState<RecentApprovedInvoiceRow[]>([])
   const [activityRows, setActivityRows] = useState<LedgerActivityRow[]>([])
   const [recPreview, setRecPreview] = useState<ReconciliationPreviewOut | null>(null)
   const [caseSearch, setCaseSearch] = useState('')
@@ -254,7 +278,8 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
   }, [token])
 
   const refreshAll = useCallback(async () => {
-    if (!operations) return
+    if (!operations || setupRequired) return
+    setCashbookChecksVersion(n=>n+1)
     setBusy(true)
     setErr(null)
     try {
@@ -263,32 +288,14 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
       await loadLedgerPermissions()
       if (!ids.length) {
         setExceptions(null)
-        setRecentApprovedInvoices([])
         setActivityRows([])
       } else {
         const payload = { fee_earner_user_ids: ids }
-        const [exc, recent, act, rec] = await Promise.all([
+        const [exc, rec] = await Promise.all([
           apiFetch<ExceptionsPayload>('/reports/exceptions', { method: 'POST', token, json: payload }),
-          apiFetch<{ rows: RecentApprovedInvoiceRow[] }>('/reports/recent-approved-invoices', {
-            method: 'POST',
-            token,
-            json: payload,
-          }),
-          apiFetch<{ rows: LedgerActivityRow[] }>('/reports/ledger-activity', {
-            method: 'POST',
-            token,
-            json: {
-              ...payload,
-              date_from: defaultActivityFrom(),
-              date_to: defaultActivityTo(),
-              approved_only: false,
-            },
-          }),
           apiFetch<ReconciliationPreviewOut>('/reports/reconciliations/preview-totals', { token }),
         ])
         setExceptions(exc)
-        setRecentApprovedInvoices(recent.rows ?? [])
-        setActivityRows(act.rows ?? [])
         setRecPreview(rec)
       }
     } catch (e) {
@@ -296,38 +303,33 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
     } finally {
       setBusy(false)
     }
-  }, [token, loadFeeEarners, loadLedgerPermissions, operations])
+  }, [token, loadFeeEarners, loadLedgerPermissions, operations, setupRequired])
 
   const reloadQueue = useCallback(async () => {
     if (!feeEarnerIds.length) return
     const payload = { fee_earner_user_ids: feeEarnerIds }
-    const [exc, recent] = await Promise.all([
-      apiFetch<ExceptionsPayload>('/reports/exceptions', { method: 'POST', token, json: payload }),
-      apiFetch<{ rows: RecentApprovedInvoiceRow[] }>('/reports/recent-approved-invoices', {
-        method: 'POST',
-        token,
-        json: payload,
-      }),
-    ])
+    const exc=await apiFetch<ExceptionsPayload>('/reports/exceptions', {method:'POST',token,json:payload})
     setExceptions(exc)
-    setRecentApprovedInvoices(recent.rows ?? [])
   }, [token, feeEarnerIds])
 
-  const reloadActivity = useCallback(async () => {
-    if (!feeEarnerIds.length) return
-    const payload = { fee_earner_user_ids: feeEarnerIds }
-    const act = await apiFetch<{ rows: LedgerActivityRow[] }>('/reports/ledger-activity', {
-      method: 'POST',
-      token,
-      json: {
-        ...payload,
-        date_from: activityFrom || null,
-        date_to: activityTo || null,
-        approved_only: false,
-      },
-    })
-    setActivityRows(act.rows ?? [])
-  }, [token, feeEarnerIds, activityFrom, activityTo])
+  const activityRequest=useRef(0)
+  const queryActivity=useCallback(async(submitted:typeof appliedActivity)=>{
+    if(!feeEarnerIds.length)return
+    const request=++activityRequest.current
+    setActivityBusy(true);setErr(null)
+    try {
+      const act=await apiFetch<{rows:LedgerActivityRow[]}>('/reports/ledger-activity',{method:'POST',token,json:{fee_earner_user_ids:feeEarnerIds,date_from:submitted.from||null,date_to:submitted.to||null,approved_only:false}})
+      if(request===activityRequest.current){setActivityRows(act.rows??[]);setAppliedActivity(submitted);appliedActivityRef.current=submitted}
+    } finally {if(request===activityRequest.current)setActivityBusy(false)}
+  },[token,feeEarnerIds])
+  const reloadActivity=async()=>{
+    if(activityBusy)return
+    if(activityFrom&&activityTo&&activityFrom>activityTo){setErr('Activity from must be on or before Activity to');return}
+    await queryActivity({from:activityFrom,to:activityTo,status:activityStatus,search:activitySearch})
+  }
+  useEffect(()=>{
+    if(activeTab==='activity'&&!setupRequired)void queryActivity(appliedActivityRef.current).catch(e=>setErr(e.message))
+  },[activeTab,setupRequired,queryActivity])
 
   useEffect(() => {
     void refreshAll()
@@ -389,7 +391,6 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
     try {
       await apiFetch(`/cases/${caseId}/ledger/approve/${pairId}`, { method: 'POST', token })
       await reloadQueue()
-      await reloadActivity()
     } catch (e) {
       setErr((e as ApiError)?.message ?? 'Could not approve posting')
     } finally {
@@ -409,7 +410,6 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
       })
       setRejectLedger(null)
       await reloadQueue()
-      await reloadActivity()
     } catch (e) {
       setErr((e as ApiError)?.message ?? 'Could not reject posting')
     } finally {
@@ -459,18 +459,19 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
     }
   }
 
-  const filteredActivity = activityRows.filter(r=>Boolean(r.office_direction)&&(activityStatus==='all'||(activityStatus==='approved'?r.is_approved:!r.is_approved))&&[r.case_number,r.client_name,r.description,r.reference].join(' ').toLowerCase().includes(activitySearch.trim().toLowerCase()))
+  const filteredActivity = activityRows.filter(r=>Boolean(r.office_direction)&&(appliedActivity.status==='all'||(appliedActivity.status==='approved'?r.is_approved:!r.is_approved))&&[r.case_number,r.client_name,r.description,r.reference].join(' ').toLowerCase().includes(appliedActivity.search.trim().toLowerCase()))
 
   return (
     <div className="mainMenuShell mainMenuShell--mainMenu">
       <div className="card casesTableCard reportsPageShell accountsPageShell">
-        <div className="adminTabStrip accountsTopTabs" role="tablist" aria-label="Accounts sections">{options.map(o=><button key={o.value} type="button" role="tab" id={`accounts-tab-${o.value}`} aria-controls="accounts-content" aria-selected={activeTab===o.value} tabIndex={activeTab===o.value?0:-1} className={`adminTab${activeTab===o.value?' is-active':''}`} onClick={()=>setTab(o.value)} onKeyDown={e=>{
+        {!setupRequired&&activeTab!=='setup'&&<div className="adminTabStrip accountsTopTabs" role="tablist" aria-label="Accounts sections">{options.map(o=><button key={o.value} type="button" role="tab" id={`accounts-tab-${o.value}`} aria-controls="accounts-content" aria-selected={activeTab===o.value} tabIndex={activeTab===o.value?0:-1} className={`adminTab${activeTab===o.value?' is-active':''}`} onClick={()=>{initialSetup.current=false;if(o.value==='exceptions')setExceptionsView(undefined);setTab(o.value)}} onKeyDown={e=>{
               const index=options.findIndex(item=>item.value===activeTab)
               const next=e.key==='ArrowRight'?(index+1)%options.length:e.key==='ArrowLeft'?(index+options.length-1)%options.length:e.key==='Home'?0:e.key==='End'?options.length-1:-1
-              if(next>=0){e.preventDefault();setTab(options[next].value);document.getElementById(`accounts-tab-${options[next].value}`)?.focus()}
-            }}>{o.label}{o.value==='queue'&&pendingLedger.length+pendingInvoices.length>0?` (${pendingLedger.length+pendingInvoices.length})`:o.value==='exceptions'&&exceptionCount>0?` (${exceptionCount})`:''}</button>)}</div>
+              if(next>=0){e.preventDefault();initialSetup.current=false;if(options[next].value==='exceptions')setExceptionsView(undefined);setTab(options[next].value);document.getElementById(`accounts-tab-${options[next].value}`)?.focus()}
+            }}>{o.label}{o.value==='queue'&&pendingLedger.length+pendingInvoices.length>0?` (${pendingLedger.length+pendingInvoices.length})`:o.value==='exceptions'&&exceptionCount>0?` (${exceptionCount})`:''}</button>)}</div>}
+        {previewInvoice&&<InvoicePreview token={token} {...previewInvoice} onClose={()=>setPreviewInvoice(null)} />}
         {err ? <div className="error" role="alert">{err}</div> : null}
-        <div className="reportsPageBody accountsPageBody" id="accounts-content" role="tabpanel" aria-labelledby={`accounts-tab-${activeTab}`} tabIndex={0}>
+        <div className="reportsPageBody accountsPageBody" id="accounts-content" role={setupRequired||activeTab==='setup'?'region':'tabpanel'} aria-label={setupRequired||activeTab==='setup'?'Accounts':undefined} aria-labelledby={setupRequired||activeTab==='setup'?undefined:`accounts-tab-${activeTab}`} tabIndex={0}>
           {activeTab === 'queue' && <div>{/* Queue-specific overview and matter lookup. */}
           <div className="accountsSummaryGrid">
             <div className="accountsSummaryCard">
@@ -547,6 +548,16 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
           </div>
 
 <button className="btn" disabled={busy} onClick={()=>void refreshAll()}>Refresh queue</button></div>}
+          {!setupRequired&&activeTab==='setup'&&<button className="btn" onClick={()=>setTab('cashbook')}>Back to Accounts</button>}
+          {!setup&&!setupError&&operations&&<p role="status">Checking opening setup…</p>}
+          {setupError&&<p role="alert">{setupError} <button className="btn" onClick={()=>void refreshSetup()}>Retry setup check</button></p>}
+          {activeTab==='setup'&&setup&&<AccountsSetup token={token} status={setup} onComplete={()=>void refreshSetup()} onFinish={finishSetup} onOpenCase={openLedgerWindow} />}
+          {activeTab==='documents'&&setup&&<AccountDocuments token={token} banks={setup.banks} canReport={reporting} onOpenCase={onOpenCase} />}
+          {activeTab==='history'&&<AccountHistory token={token} />}
+          {activeTab==='banks'&&setup&&<section className="stack" aria-label="Bank accounts management">
+            <p>Deactivate accounts you no longer use. Their ledger entries, statements and reconciliations remain available.</p>
+            <AdminBankAccounts token={token} readOnly={!setup.can_manage} onChanged={()=>void refreshSetup()} />
+          </section>}
           {activeTab === 'queue' ? (
             <section className="reportsSection">
               <h2 className="accountsSectionTitle">Pending ledger approvals</h2>
@@ -706,6 +717,7 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
                               <button type="button" className="btn btn--small" onClick={() => openLedgerWindow(r.case_id)}>
                                 Ledger
                               </button>
+                              <button type="button" className="btn btn--small" onClick={()=>setPreviewInvoice({caseId:r.case_id,invoiceId:r.invoice_id})}>View invoice</button>
                               {canApproveInvoices ? (
                                 <button
                                   type="button"
@@ -725,66 +737,14 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
           </table>
               )}
 
-              <h2 className="accountsSectionTitle">Recent approved invoices</h2>
-              <p className="muted" style={{ marginTop: 0 }}>
-                Approved invoice documents are saved on each matter under Accounts/Invoices/.
-              </p>
-              {recentApprovedInvoices.length === 0 ? (
-                <p className="muted">No approved invoices yet.</p>
-              ) : (
-                <table className="reportsTable">
-                  <thead>
-                    <tr>
-                      <th>Approved</th>
-                      <th>Reference</th>
-                      <th>Client</th>
-                      <th>Invoice</th>
-                      <th>Total</th>
-                      <th aria-label="Actions" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recentApprovedInvoices.map((r) => (
-                      <tr key={r.invoice_id}>
-                        <td>{r.approved_at ? formatPostedAt(r.approved_at) : '-'}</td>
-                        <td>{r.case_number}</td>
-                        <td>{r.client_name ?? ''}</td>
-                        <td>{r.invoice_number}</td>
-                        <td>{formatMoneyPence(r.total_pence)}</td>
-                        <td>
-                          <div className="accountsRowActions">
-                            <button
-                              type="button"
-                              className="btn btn--small"
-                              onClick={() =>
-                                void downloadInvoiceDocument(
-                                  r.case_id,
-                                  r.invoice_id,
-                                  token,
-                                  invoiceDownloadFilename(r.invoice_number),
-                                ).catch((e) => setErr((e as Error).message ?? 'Could not download invoice'))
-                              }
-                            >
-                              Download
-                            </button>
-                            <button type="button" className="btn btn--small" onClick={() => openLedgerWindow(r.case_id)}>
-                              Ledger
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
             </section>
           ) : null}
 
           {activeTab === 'exceptions' ? (
             <section className="reportsSection">
               <button className="btn" disabled={busy} onClick={()=>void refreshAll()}>Refresh exceptions</button>
-              {!exceptionCount&&<p role="status">{cashbookReview?'No other account exceptions requiring attention.':'No exceptions requiring attention.'}</p>}
-              {cashbookReview&&<CashbookExceptions token={token} view={cashbookReview} onBack={()=>setTab('cashbook')} />}
+              {!exceptionCount&&<p role="status">No other account exceptions requiring attention.</p>}
+              <CashbookExceptions token={token} view={exceptionsView} refreshVersion={cashbookChecksVersion} onAll={()=>setExceptionsView(undefined)} onBack={()=>setTab('cashbook')} />
               {!!exceptions?.negative_client_balance?.length&&<ExceptionBlock
                 title="Negative client balance — investigate accounting integrity"
                 empty={!(exceptions?.negative_client_balance?.length)}
@@ -805,13 +765,14 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
               <p className="muted" style={{ marginTop: 0 }}>
                 Office postings, including the office side of client-to-office transfers. Open a matter ledger to inspect the full posting.
               </p>
-              <div className="cashbookFilters accountsActivityFilters">
+              <form className="cashbookFilters accountsActivityFilters" onSubmit={e=>{e.preventDefault();void reloadActivity().catch(error=>setErr(error.message))}}>
                 <label>Activity from<input type="date" value={activityFrom} onChange={e=>setActivityFrom(e.target.value)} /></label>
                 <label>Activity to<input type="date" max={accountingToday()} value={activityTo} onChange={e=>setActivityTo(e.target.value)} /></label>
                 <label>Posting status<select value={activityStatus} onChange={e=>setActivityStatus(e.target.value)}><option value="all">All statuses</option><option value="approved">Approved</option><option value="pending">Pending</option></select></label>
                 <label>Search office ledger activity<input type="search" value={activitySearch} onChange={e=>setActivitySearch(e.target.value)} /></label>
-                <button className="btn" disabled={busy||!!(activityFrom&&activityTo&&activityFrom>activityTo)} onClick={()=>void reloadActivity().catch(e=>setErr(e.message))}>Load activity</button>
-              </div>
+                <button type="submit" className="btn" disabled={busy||activityBusy||!!(activityFrom&&activityTo&&activityFrom>activityTo)}>{activityBusy?'Searching…':'Search'}</button>
+              </form>
+              <p className="muted" role="status">Results: {appliedActivity.from||'earliest'} to {appliedActivity.to||'latest'} · {appliedActivity.status==='all'?'All statuses':appliedActivity.status}{appliedActivity.search&&` · “${appliedActivity.search}”`}. Change filters and select Search to update.</p>
               {filteredActivity.length === 0 ? (
                 <p className="muted">No office ledger activity matches these filters.</p>
               ) : (
@@ -851,7 +812,7 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
             </section>
           ) : null}
 
-          {activeTab === 'cashbook' && <ClientCashbook token={token} onOpenCase={openLedgerWindow} initialView={cashbookReview} onReviewIssues={view=>{setCashbookReview(view);setTab('exceptions')}} />}
+          {activeTab === 'cashbook' && <ClientCashbook token={token} onOpenCase={openLedgerWindow} initialView={cashbookReview} onReviewIssues={view=>{setCashbookReview(view);setExceptionsView(view);setTab('exceptions')}} />}
           {activeTab === 'reconcile' && <div className="accountsReconciliation" role="region" aria-label="Reconciliation content" tabIndex={0}>
             {!reporting&&<p>You can import statements and match transactions. Preparing and viewing formal reconciliations requires report access; approval retains its separate permission.</p>}
             <ThreeWayReconciliation token={token} workspace={reconciliationWorkspace} matchingOnly={!reporting} />

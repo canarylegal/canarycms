@@ -530,3 +530,15 @@ def client_cashbook(bank_id: uuid.UUID | None = None, date_from: date | None = N
                     date_to: date | None = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from app.cashbook_service import cashbook
     return cashbook(db, user, bank_id=bank_id, date_from=date_from, date_to=date_to)
+
+
+from app.cashbook_warnings import DismissCashbookWarning, dismiss_warning
+from fastapi import Request
+
+@router.post('/cashbook/dismiss-warning')
+def dismiss_cashbook_warning(payload: DismissCashbookWarning, request: Request,
+                              user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    result = dismiss_warning(db, user, payload, ip=request.client.host if request.client else None,
+                             user_agent=request.headers.get('user-agent'))
+    db.commit()
+    return result

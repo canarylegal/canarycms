@@ -102,7 +102,11 @@ def verify_opening(db, actor, payload):
                                 description=leg.description))
     if payload.statement_balance_pence + sum(r['amount_pence'] for r in outstanding) != payload.cashbook_balance_pence:
         raise HTTPException(409, 'Opening statement plus outstanding receipts less payments must equal the opening cashbook')
-    evidence = dict(reference=payload.reference, reason=payload.reason, clients=clients,
+    from app.statement_evidence_service import selected_evidence
+    if not payload.evidence_ids:
+        raise HTTPException(422, 'Attach the bank statement supporting the opening balance before verification')
+    attachments = selected_evidence(db, bank.id, payload.evidence_ids)
+    evidence = dict(statement_evidence=attachments, reference=payload.reference, reason=payload.reason, clients=clients,
                     outstanding=outstanding, statement_ids=[str(x) for x in db.scalars(select(BankStatementLine.id).where(
                         BankStatementLine.firm_bank_account_id == bank.id, BankStatementLine.statement_date <= payload.as_of))])
     row = BankOpeningBalance(firm_bank_account_id=bank.id, as_of=payload.as_of,

@@ -10,6 +10,8 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from tests import test_three_way as scenarios
+from tests import test_accounts_controls as controls
+from tests.test_accounts_controls import *
 from tests.test_three_way import *  # noqa: F403 - deliberately exercise the identical scenarios
 
 
@@ -31,6 +33,8 @@ def postgres_storage(monkeypatch):
         db = Session(engine)
         original = scenarios.fixture
         monkeypatch.setattr(scenarios, 'fixture', lambda: original(db))
+        controls_fixture=controls.fixture
+        monkeypatch.setattr(controls, 'fixture', lambda: controls_fixture(db))
         yield
         db.close()
     finally:
@@ -136,3 +140,34 @@ def test_postgres_approved_transaction_date_and_audit_times_are_immutable(monkey
                 db.execute(text(f"UPDATE ledger_entry SET {column}=now() WHERE id=:id"),{"id":leg.id})
 
 from tests.test_cashbook import *  # noqa: F403 - exercise identical cashbook scenarios on migrated PostgreSQL
+
+
+def test_postgres_documents_block_update_delete_truncate_and_capture_raw_sql():
+    from app.models import AccountReconciliationDocument,BankReconciliation
+    from sqlalchemy import select
+    from sqlalchemy.exc import DBAPIError
+    db,user,_,bank,_,_,line,leg=scenarios.setup();scenarios.match(db,user,line,leg)
+    saved=scenarios.save(scenarios.ReportIn(firm_bank_account_id=bank.id,period_end_date=scenarios.AT,statement_balance_pence=10000,reference='Statement'),user,db)
+    row=db.get(BankReconciliation,uuid.UUID(saved['id']))
+    original=db.scalar(select(AccountReconciliationDocument).where(AccountReconciliationDocument.source_id==row.id))
+    raw=original.record_json
+    db.execute(text("UPDATE bank_reconciliation SET notes='Later preparation' WHERE id=:id"),{'id':row.id});db.commit()
+    versions=list(db.scalars(select(AccountReconciliationDocument).where(AccountReconciliationDocument.source_id==row.id)))
+    assert len(versions)>=2 and original.record_json==raw
+    for table in ('account_reconciliation_document','bank_statement_evidence','bank_opening_balance'):
+        for sql in (f'UPDATE {table} SET id=id',f'DELETE FROM {table}',f'TRUNCATE {table} CASCADE'):
+            with pytest.raises(DBAPIError,match='immutable|append-only'):
+                with db.begin_nested():db.execute(text(sql))
+    db.rollback()
+    assert db.get(AccountReconciliationDocument,original.id).record_json==raw
+
+
+def test_postgres_invoice_archive_rejects_sql_changes_and_truncate(tmp_path,monkeypatch):
+    controls.test_invoice_original_survives_matter_file_edits_and_cannot_be_mutated(tmp_path,monkeypatch)
+    from app.db import SessionLocal
+    # The scenario helper is bound to this isolated migrated database.
+    db,*_=controls.fixture()
+    from sqlalchemy.exc import DBAPIError
+    for command in ("UPDATE account_invoice_document SET filename='changed'",'DELETE FROM account_invoice_document','TRUNCATE account_invoice_document'):
+        with pytest.raises(DBAPIError,match='immutable'):
+            with db.begin_nested():db.execute(text(command))

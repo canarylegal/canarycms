@@ -115,6 +115,7 @@ def test_backdated_debit_checks_bank_allocation_separately(monkeypatch):
     from app.models import FirmBankAccount
     other=FirmBankAccount(name='Other client bank',account_kind='client',is_active=True)
     db.add(other);db.flush()
+    scenario.opening(db,user,other)
     late=scenario.new_leg(db,account,other,user,8000,datetime(2026,2,1,tzinfo=timezone.utc));scenario.evidence(late);db.flush()
     with pytest.raises(HTTPException,match='for this bank'):
         post_transaction(matter.id,payload(other,client_direction='debit'),user,db)

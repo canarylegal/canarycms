@@ -415,10 +415,11 @@ export function ThreeWayReconciliation({ token, workspace, matchingOnly = false,
           <label>Opening evidence reference<input value={openingRef} onChange={e => setOpeningRef(e.target.value)} maxLength={1000} /></label>
           <label>Opening verification or correction reason<textarea value={openingReason} onChange={e => setOpeningReason(e.target.value)} maxLength={2000} /></label>
           {(opening.unallocated.some(row => row.balance_pence !== 0) || opening.clients.some(row => row.balance_pence < 0)) && <p className="error">Opening blocked: resolve the negative or unallocated client balances listed above. Open a matter to review its ledger.</p>}
-          <button className="btn primary" disabled={!canApprove||opening.unallocated.some(row => row.balance_pence !== 0) || opening.clients.some(row => row.balance_pence < 0)} onClick={() => void run(async () => {
+          {!evidence.length&&<p>Attach and select the supporting opening statement in Step 1 before verifying.</p>}
+          <button className="btn primary" disabled={!evidence.length||!canApprove||opening.unallocated.some(row => row.balance_pence !== 0) || opening.clients.some(row => row.balance_pence < 0)} onClick={() => void run(async () => {
             const cash = parsePoundsToPence(openingCash), statement = parsePoundsToPence(openingStatement)
             if (cash === null || statement === null) throw new Error('Enter valid opening balances')
-            await apiFetch('/reports/three-way/openings', {token, method:'POST', json:{firm_bank_account_id:bank, as_of:openingDate, cashbook_balance_pence:cash, statement_balance_pence:statement, reference:openingRef, reason:openingReason, previous_id:opening.previous_id, outstanding:Object.fromEntries(Object.entries(openingItems).filter(([,v]) => v.trim()))}})
+            await apiFetch('/reports/three-way/openings', {token, method:'POST', json:{firm_bank_account_id:bank, as_of:openingDate, cashbook_balance_pence:cash, statement_balance_pence:statement, reference:openingRef, reason:openingReason, previous_id:opening.previous_id, evidence_ids:evidence.map(item=>item.id), outstanding:Object.fromEntries(Object.entries(openingItems).filter(([,v]) => v.trim()))}})
             setCorrectOpening(false); setOpening(null); setOpeningStatus(await apiFetch<Opening>(`/reports/three-way/opening-candidates?bank_id=${bank}&as_of=${openingDate}`, {token})); setOpeningCash(''); setOpeningStatement(''); setOpeningRef(''); setOpeningReason(''); setOpeningItems({}); setReport(null); setMatchingChanged(true); setMessage('Opening evidence verified. Recalculate the reconciliation.')
           }, 'opening')}>Verify opening balances</button></>}
       </fieldset>

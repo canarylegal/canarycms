@@ -7,6 +7,7 @@ from app.bank_integrity import require_banking
 from app.deps import require_case_access
 from app.models import FirmBankAccount, LedgerEntry, LedgerAccount, Case, BankStatementLine, BankReconciliation
 from app.reporting_cutoffs import accounting_cutoff, entry_effective_at, ledger_effective_at
+from app.cashbook_warnings import warning_state
 from app.three_way_service import latest_opening, signed, schedule
 
 
@@ -50,20 +51,25 @@ def cashbook(db, actor, *, bank_id=None, date_from=None, date_to=None):
                 or_(LedgerEntry.firm_bank_account_id == bank.id, LedgerEntry.bank_evidence_account_id == bank.id),
                 or_(ledger_effective_at() < accounting_cutoff(today), LedgerEntry.bank_evidence_at < accounting_cutoff(today)))).all()
         movements = []
+        inconsistent_evidence = []
         for leg, account, matter in rows:
             require_case_access(matter.id, actor, db)
             if account.account_type != 'client' and leg.bank_evidence_account_id != bank.id:
                 continue
+            issue_count = len(issues)
             day = entry_effective_at(leg).date()
             if day > start and leg.firm_bank_account_id == bank.id and (leg.accounting_classification is None or leg.bank_evidence_at is None or leg.bank_evidence_amount_pence is None):
                 issues.append(f'Incomplete cashbook evidence for posting {leg.pair_id}; no movement inferred.')
+            evidence_state = dict(id=str(leg.id), pair_id=str(leg.pair_id), bank_id=str(leg.firm_bank_account_id), evidence_bank_id=str(leg.bank_evidence_account_id), date=str(day), evidence_date=str(leg.bank_evidence_at), amount=signed(leg), evidence_amount=leg.bank_evidence_amount_pence, classification=leg.accounting_classification)
             if leg.bank_evidence_account_id != bank.id or leg.bank_evidence_at is None or leg.bank_evidence_amount_pence is None:
+                if len(issues) != issue_count: inconsistent_evidence.append(evidence_state)
                 continue
             if leg.bank_evidence_at.date() != day or leg.firm_bank_account_id != bank.id or account.account_type != 'client':
                 issues.append(f'Inconsistent bank allocation or date for posting {leg.pair_id}.')
             amount = leg.bank_evidence_amount_pence
             if (leg.accounting_classification == 'internal' and amount != 0) or (leg.accounting_classification != 'internal' and amount != signed(leg)):
                 issues.append(f'Bank evidence disagrees with posting {leg.pair_id}.')
+            if len(issues) != issue_count: inconsistent_evidence.append(evidence_state)
             if amount == 0:
                 continue  # Internal matter allocations are not physical bank movements.
             movements.append(dict(pair_id=str(leg.pair_id), case_id=str(matter.id), case_number=matter.case_number,
@@ -105,5 +111,6 @@ def cashbook(db, actor, *, bank_id=None, date_from=None, date_to=None):
             opening_balance_pence=period_opening, closing_balance_pence=balance, receipts_pence=receipts, payments_pence=payments,
             last_reconciled_date=str(previous.period_end_date) if previous else None,
             last_statement_balance_pence=previous.statement_balance_pence if previous else None,
-            verified=usable and not issues, issues=list(dict.fromkeys(issues)), entries=entries))
+            verified=usable and not issues, issues=list(dict.fromkeys(issues)), entries=entries,
+            **warning_state(db, bank, opening=opening, issues=issues, clients=clients, unallocated=unallocated, evidence=inconsistent_evidence, end=end, today=today)))
     return dict(as_of=str(today), date_from=str(date_from) if date_from else None, date_to=str(end), banks=result)

@@ -5,7 +5,7 @@ from io import BytesIO
 from zipfile import ZipFile
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import select, func
+from sqlalchemy import select, func, update
 from app import financial_report_snapshots as archive
 from app.models import (
     FinancialReportSnapshot,
@@ -135,16 +135,11 @@ def test_archive_failure_rolls_back_approval_and_artifact(failure, monkeypatch):
 def test_integrity_failure_never_releases_report(damage):
     db, user, _, row = fixture()
     snapshot = approve(db, user, row)
-    # SQLite permits synthetic corruption; PostgreSQL rejects updates at the database layer.
-    if damage == "bytes":
-        snapshot.archive_bytes = b"corrupt"
-    elif damage == "manifest":
-        snapshot.manifest_json = "{}"
-    elif damage == "identity":
-        snapshot.version = 9
-    else:
-        snapshot.previous_id = uuid.uuid4()
-    db.commit()
+    # Bypass the ORM only in this SQLite corruption exercise. Both the ORM and
+    # production PostgreSQL now reject normal attempts to alter retained files.
+    values = {'archive_bytes': b'corrupt'} if damage == 'bytes' else {'manifest_json': '{}'} if damage == 'manifest' else {'version': 9} if damage == 'identity' else {'previous_id': uuid.uuid4()}
+    db.execute(update(FinancialReportSnapshot).where(FinancialReportSnapshot.id == snapshot.id).values(**values))
+    db.commit(); db.refresh(snapshot)
     with pytest.raises(HTTPException) as error:
         archive.download_snapshot(db, snapshot, user)
     assert error.value.status_code == 409
@@ -308,8 +303,8 @@ def test_accountant_pack_uses_exact_archived_docx(monkeypatch):
         "app.accountant_pack_service.write_client_account_reconcile_report_docx", fail
     )
     assert _write_reconcile_docx(row, db) == expected
-    snapshot.archive_bytes = b"corrupt"
-    db.commit()
+    db.execute(update(FinancialReportSnapshot).where(FinancialReportSnapshot.id == snapshot.id).values(archive_bytes=b"corrupt"))
+    db.commit(); db.refresh(snapshot)
     with pytest.raises(HTTPException):
         _write_reconcile_docx(row, db)
     db.close()

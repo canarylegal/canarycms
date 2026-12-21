@@ -20,3 +20,15 @@ export async function selectAvailableStatement(page:Page){
  }
  throw new Error('Read-only scrolling check needs an existing statement import in the test fixture')
 }
+
+export async function openingStatement(page:Page,bankId:string,date:string):Promise<string[]> {
+ const response=await page.request.post('/api/reports/three-way/statement-evidence',{multipart:{bank_id:bankId,reconciliation_date:date,import_transactions:'false',file:{name:'synthetic-opening.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nSynthetic zero opening statement\n%%EOF')}}})
+ expect(response.status()).toBe(200)
+ return [(await response.json()).evidence.id]
+}
+
+export async function verifyEmptyTestBank(page:Page,bankId:string){
+ const date=new Date(Date.now()-86400000).toISOString().slice(0,10)
+ const response=await page.request.post('/api/reports/three-way/openings',{data:{firm_bank_account_id:bankId,as_of:date,evidence_ids:await openingStatement(page,bankId,date),cashbook_balance_pence:0,statement_balance_pence:0,reference:'Explicit synthetic zero opening',reason:'Verified empty bank for operational regression test',outstanding:{}}})
+ expect(response.status()).toBe(200)
+}

@@ -7340,3 +7340,34 @@ html.dark .portalShell {
 
 .accountsPageBody:has(> .accountsReconciliation) { display: flex; flex-direction: column; overflow: hidden; }
 .accountsPageBody > .accountsReconciliation { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
+
+.accountsSetup { max-width: 1100px; gap: 16px; }
+.accountsSetup h2, .accountsSetup h3 { margin: 0; }
+.accountsSetup fieldset { border: 1px solid var(--border, #cdd5e2); border-radius: 10px; padding: 16px; gap: 16px; min-width: 0; }
+.accountsSetup fieldset.stack > label:not(.row) { display: flex; flex-direction: column; gap: 6px; }
+.accountsSetup .btn { align-self: flex-start; }
+.accountsSetup .cashbookFilters .btn { align-self: end; }
+.accountsSetup .threeWaySchedule { max-height: 360px; overflow: auto; }
+.accountsSetup input[type=checkbox] { width: auto; flex: 0 0 auto; }
+
+.accountsSetup .btn:disabled { background: #e2e5e9 !important; border-color: #c5cbd3 !important; color: #606873 !important; cursor: not-allowed; }
+
+.invoicePreview {width:min(800px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:24px;}
+.invoicePreview::backdrop {background:rgba(15,23,42,.4);}
+
+/* First-use Accounts guide: one statement and opening per client bank. */
+.accountsStartIntro { max-width: 780px; padding: 8px 0; }
+.accountsStartIntro h2 { margin: 0 0 12px; font-size: 1.6rem; }
+.accountsStartCard { border: 1px solid var(--border, #d4dce7); border-top: 4px solid #7c9fc4; border-radius: 12px; padding: 20px; min-width: 0; background: #fff; }
+.accountsStartCard h3 { margin: 0 0 18px; }
+.accountsStartFields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.accountsStartFields legend { font-weight: 600; margin-bottom: 16px; }
+.accountsStartFields label { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.accountsStartFields small { color: #526780; font-weight: 400; }
+.accountsStartGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; }
+.accountsStartFields input, .accountsStartFields select { width: 100%; min-width: 0; box-sizing: border-box; }
+
+.accountsStartCard { position: relative; }
+.accountsStartCard > h3 { padding-right: 42px; }
+.accountsStartRemove { position: absolute; top: 12px; right: 12px; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 6px; }
+.accountsStartActions { align-items: center; flex-wrap: wrap; }

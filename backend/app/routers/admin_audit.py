@@ -15,6 +15,7 @@ from app.models import AuditEvent, Case, CaseAccessRule, CaseContact, CaseNote, 
 
 
 ACCOUNTS_AUDIT_ACTIONS = (
+    "accounts.cashbook_warning.dismiss",
     "ledger.post",
     "ledger.approve",
     "invoice.create",

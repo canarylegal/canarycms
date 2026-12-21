@@ -102,3 +102,15 @@ def archive_files(db, bank_id, evidence):
             raise HTTPException(409, 'Statement evidence changed; review before approval')
         files[f"statements/{row.id}/{row.filename}"] = checked_content(row)
     return files
+
+
+def retain_original(db, actor, bank_id, filename, content):
+    """Retain validated imports even for cashiers without formal-report access."""
+    name=PurePosixPath(filename.replace('\\','/')).name[:300] or 'statement.csv'
+    digest=hashlib.sha256(content).hexdigest()
+    row=db.scalar(select(BankStatementEvidence).where(BankStatementEvidence.firm_bank_account_id==bank_id,BankStatementEvidence.sha256==digest))
+    if row is None:
+        row=BankStatementEvidence(firm_bank_account_id=bank_id,filename=name,content_type=TYPES.get(PurePosixPath(name).suffix.lower(),'application/octet-stream'),content=content,sha256=digest,size_bytes=len(content),uploaded_by_user_id=actor.id,uploaded_at=datetime.now(timezone.utc))
+        db.add(row);db.flush()
+    checked_content(row)
+    return row

@@ -18,22 +18,14 @@ from tests.ledger_test_helpers import (
 )
 
 
-def test_client_post_without_banks_still_works() -> None:
+def test_client_post_without_banks_is_blocked() -> None:
     db = ledger_test_session()
     user = add_user(db)
     case = add_case(db, fee_earner_user_id=user.id)
-    post_transaction(
-        case.id,
-        LedgerPostCreate(
-            description="Receipt",
-            amount_pence=10_000,
-            client_direction="credit",
-            contact_label="N/A",
-        ),
-        user,
-        db,
-    )
-    assert get_ledger(case.id, db).client.balance_pence == 10_000
+    with pytest.raises(HTTPException, match='Select an active client bank'):
+        post_transaction(case.id,LedgerPostCreate(description='Receipt',amount_pence=10000,client_direction='credit'),user,db)
+    assert get_ledger(case.id,db).client.balance_pence == 0
+
 
 
 def test_client_post_requires_method_when_bank_configured() -> None:
@@ -79,6 +71,8 @@ def test_client_post_with_bank_and_method_ok() -> None:
         is_default=True,
         is_active=True,
     )
+    from tests.ledger_test_helpers import ready_bank
+    ready_bank(db,bank,user)
     db.commit()
     post_transaction(
         case.id,
@@ -101,7 +95,7 @@ def test_client_post_with_bank_and_method_ok() -> None:
 
 
 def test_anticipated_client_post_skips_bank_requirement() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     cat = add_fee_earner_category(db)
     user = add_user(db, role=UserRole.user, permission_category_id=cat.id)
     case = add_case(db, fee_earner_user_id=user.id)

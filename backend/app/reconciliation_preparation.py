@@ -16,6 +16,8 @@ def save_preparation(db, actor, payload):
     service.require_three_way_access(actor, db)
     lock_periods(db, exclusive=True)
     lock_bank(db, payload.firm_bank_account_id)
+    from app.accounts_readiness import require_accounts_ready
+    require_accounts_ready(db, payload.firm_bank_account_id)
     bank = db.get(FirmBankAccount, payload.firm_bank_account_id)
     if not bank or bank.account_kind != 'client':
         raise HTTPException(422, 'Choose a client bank account')

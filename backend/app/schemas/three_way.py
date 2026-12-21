@@ -16,6 +16,7 @@ class Evidence(BaseModel):
 
 
 class OpeningIn(Evidence):
+    evidence_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
     firm_bank_account_id: uuid.UUID
     as_of: date
     cashbook_balance_pence: int = Field(strict=True, ge=-9007199254740991, le=9007199254740991)

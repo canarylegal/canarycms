@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.models import (
     AuditEvent,
+    AccountReconciliationDocument,
+    AccountInvoiceDocument,
     FinancialReportSnapshot,
     DocumentOperation,
     NotificationOutbox,
@@ -46,7 +48,7 @@ from app.models import (
 )
 
 
-def ledger_test_session() -> Session:
+def ledger_test_session(*, opening_ready=False) -> Session:
     """SQLite session with ledger, invoice, and audit tables."""
     engine = create_engine("sqlite+pysqlite:///:memory:")
 
@@ -89,6 +91,8 @@ def ledger_test_session() -> Session:
         Precedent.__table__,
         FirmSettings.__table__,
         AuditEvent.__table__,
+        AccountReconciliationDocument.__table__,
+        AccountInvoiceDocument.__table__,
         FinancialReportSnapshot.__table__,
         DocumentOperation.__table__,
         NotificationOutbox.__table__,
@@ -104,7 +108,14 @@ def ledger_test_session() -> Session:
         for column, original in patched:
             column.type = original
 
-    return sessionmaker(bind=engine)()
+    db = sessionmaker(bind=engine)()
+    if opening_ready:
+        actor = add_user(db, email='opening-fixture@example.test')
+        bank = FirmBankAccount(name='Configured fixture client bank',account_kind='client',is_active=True,is_default=True)
+        db.add(bank); db.flush()
+        ready_bank(db, bank, actor)
+        db.commit()
+    return db
 
 
 def add_user(
@@ -228,3 +239,31 @@ def add_case(db: Session, *, fee_earner_user_id: uuid.UUID, status: CaseStatus =
     db.commit()
     db.refresh(row)
     return row
+
+
+def ready_bank(db, bank, actor):
+    """Explicit zero opening fixture for tests of already-configured accounting.
+
+    Production verification is tested separately with statement evidence and schedule
+    checks. This historical fixture must never be used to initialise a deployment.
+    """
+    import json
+    from datetime import date, timezone
+    from sqlalchemy import select
+    old=db.scalar(select(BankOpeningBalance).where(BankOpeningBalance.firm_bank_account_id==bank.id))
+    if old:return old
+    row=BankOpeningBalance(firm_bank_account_id=bank.id,as_of=date(1900,1,1),cashbook_balance_pence=0,statement_balance_pence=0,
+        evidence_json=json.dumps(dict(reference='Synthetic configured fixture',reason='Explicit test setup',clients=[],outstanding=[],statement_ids=[],statement_evidence=[])),
+        verified_by_user_id=actor.id,verified_at=datetime(1900,1,2,tzinfo=timezone.utc))
+    db.add(row);db.flush();return row
+
+
+def configured_accounts(db, actor):
+    """Represent an operational installation in both SQLite and PG fixtures."""
+    from sqlalchemy import select
+    bank=db.scalar(select(FirmBankAccount).where(FirmBankAccount.account_kind=='client',FirmBankAccount.is_default.is_(True)))
+    if bank is None:
+        bank=FirmBankAccount(name='Configured integration client bank',account_kind='client',is_active=True,is_default=True)
+        db.add(bank);db.flush()
+    ready_bank(db,bank,actor)
+    return bank

@@ -1,3 +1,4 @@
+import {verifyEmptyTestBank} from './reconciliation-helpers'
 import {selectReconciliationBank} from './reconciliation-helpers'
 import { expect, test } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
@@ -21,7 +22,9 @@ test(`pending bank details, journal exclusion and import safeguards work from ${
   } })
   expect(bankResponse.status()).toBe(200)
   const bank = await bankResponse.json()
-  try {
+
+  await verifyEmptyTestBank(page,bank.id)
+try {
     expect((await page.request.post(`/api/cases/${id}/ledger/post`, { data: {
       description, amount_pence: 12345, client_direction: 'credit', contact_label: 'N/A',
       anticipated: true, anticipated_for_date: today, idempotency_key: randomUUID(),
@@ -37,6 +40,7 @@ test(`pending bank details, journal exclusion and import safeguards work from ${
     await page.getByRole('button', { name: 'Open accounts', exact: true }).click()
     } else {
       await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Accounts', exact: true }).click()
+      await page.getByRole('tab',{name:/^Work queue/}).click()
     }
     const row = page.getByRole('row').filter({ hasText: description })
     await row.getByRole('button', { name: 'Amend', exact: true }).click()

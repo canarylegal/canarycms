@@ -29,12 +29,14 @@ export function UkDateInput({
   disabled,
   required,
   id,
+  ariaLabel = 'Date (dd/mm/yyyy)',
 }: {
   value: string
   onChange: (iso: string) => void
   disabled?: boolean
   required?: boolean
   id?: string
+  ariaLabel?: string
 }) {
   const [text, setText] = useState(() => isoToUkDate(value))
   const [focused, setFocused] = useState(false)
@@ -52,7 +54,7 @@ export function UkDateInput({
       spellCheck={false}
       disabled={disabled}
       required={required}
-      aria-label="Date (dd/mm/yyyy)"
+      aria-label={ariaLabel}
       value={text}
       onFocus={() => setFocused(true)}
       onChange={(e) => {

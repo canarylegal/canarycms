@@ -15,6 +15,8 @@ from tests.test_permission_boundaries_postgres import sample
 
 def setup_invoice(s,permission=None,open_case=True):
     with SessionLocal() as db:
+        from tests.ledger_test_helpers import configured_accounts
+        configured_accounts(db,db.get(User,uuid.UUID(s['admin'])))
         user=db.get(User,uuid.UUID(s['staff']))
         category=db.get(UserPermissionCategory,user.permission_category_id)
         if permission:setattr(category,permission,True)

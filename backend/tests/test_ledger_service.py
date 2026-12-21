@@ -40,6 +40,9 @@ def _post(
         bank = FirmBankAccount(name='Ledger test client bank', account_kind='client', is_active=True)
         db.add(bank)
         db.flush()
+    if bank is not None:
+        from tests.ledger_test_helpers import ready_bank
+        ready_bank(db, bank, user)
     anticipated_for_date = date(2026, 6, 15) if anticipated else None
     return post_transaction(
         case_id,
@@ -60,7 +63,7 @@ def _post(
 
 
 def test_client_credit_increases_balance() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
@@ -76,7 +79,7 @@ def test_client_credit_increases_balance() -> None:
 
 
 def test_client_debit_after_credit_updates_balance_exactly() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
@@ -89,7 +92,7 @@ def test_client_debit_after_credit_updates_balance_exactly() -> None:
 
 
 def test_transfer_client_to_office() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
@@ -110,7 +113,7 @@ def test_transfer_client_to_office() -> None:
 
 
 def test_sar_rejects_client_debit_into_deficit() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
@@ -125,7 +128,7 @@ def test_sar_rejects_client_debit_into_deficit() -> None:
 
 
 def test_pending_client_debit_does_not_affect_balance_until_approved() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     cat = add_cashier_category(db)
     cashier = add_user(db, role=UserRole.user, permission_category_id=cat.id)
@@ -154,7 +157,7 @@ def test_pending_client_debit_does_not_affect_balance_until_approved() -> None:
 
 
 def test_approve_valid_pending_posting_updates_balance() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     cat = add_cashier_category(db)
     cashier = add_user(db, role=UserRole.user, permission_category_id=cat.id)
@@ -179,7 +182,7 @@ def test_approve_valid_pending_posting_updates_balance() -> None:
 
 
 def test_integer_pence_balance_is_exact_after_many_postings() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id)
 
@@ -197,7 +200,7 @@ def test_integer_pence_balance_is_exact_after_many_postings() -> None:
 
 
 def test_user_without_post_anticipated_cannot_post_anticipated() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     readonly = UserPermissionCategory(
         id=uuid.uuid4(),
@@ -230,7 +233,7 @@ def test_user_without_post_anticipated_cannot_post_anticipated() -> None:
 
 
 def test_user_with_post_anticipated_may_post_anticipated() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     cat = add_fee_earner_category(db)
     secretary = add_user(db, role=UserRole.user, permission_category_id=cat.id)
@@ -252,7 +255,7 @@ def test_user_with_post_anticipated_may_post_anticipated() -> None:
 
 
 def test_anticipated_posting_affects_balance_after_post_permission_approval() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     poster_cat = add_fee_earner_category(db)
     cashier_cat = add_cashier_category(db)
@@ -279,7 +282,7 @@ def test_anticipated_posting_affects_balance_after_post_permission_approval() ->
 
 
 def test_user_with_post_anticipated_may_edit_anticipated_before_approval() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     editor_cat = add_fee_earner_category(db)
     editor = add_user(db, role=UserRole.user, permission_category_id=editor_cat.id)
@@ -317,7 +320,7 @@ def test_user_with_post_anticipated_may_edit_anticipated_before_approval() -> No
 
 
 def test_cashier_may_reject_anticipated_posting() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     cat = add_cashier_category(db)
     cashier = add_user(db, role=UserRole.user, permission_category_id=cat.id)
@@ -341,7 +344,7 @@ def test_cashier_may_reject_anticipated_posting() -> None:
 
 
 def test_cashier_cannot_amend_anticipated_without_post_anticipated() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     cat = add_cashier_category(db)
     cashier = add_user(db, role=UserRole.user, permission_category_id=cat.id)
@@ -371,7 +374,7 @@ def test_cashier_cannot_amend_anticipated_without_post_anticipated() -> None:
 def test_amend_by_non_fee_earner_notifies_fee_earner(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     fee_earner = add_user(db, email="fee@example.com")
     poster_cat = add_fee_earner_category(db)
     editor_cat = UserPermissionCategory(
@@ -426,7 +429,7 @@ def test_amend_by_non_fee_earner_notifies_fee_earner(
 
 
 def test_ledger_post_activates_quote_matter() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     case = add_case(db, fee_earner_user_id=admin.id, status=CaseStatus.quote)
 
@@ -438,7 +441,7 @@ def test_ledger_post_activates_quote_matter() -> None:
 
 
 def test_anticipated_post_does_not_activate_quote_until_approved() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     cat = add_cashier_category(db)
     cashier = add_user(db, role=UserRole.user, permission_category_id=cat.id)
@@ -463,7 +466,7 @@ def test_anticipated_post_does_not_activate_quote_until_approved() -> None:
 
 
 def test_poster_may_amend_own_anticipated_before_approval() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     cat = add_fee_earner_category(db)
     secretary = add_user(db, role=UserRole.user, permission_category_id=cat.id)
@@ -496,7 +499,7 @@ def test_poster_may_amend_own_anticipated_before_approval() -> None:
 
 
 def test_poster_may_cancel_own_anticipated_before_approval() -> None:
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     admin = add_user(db)
     cat = add_fee_earner_category(db)
     secretary = add_user(db, role=UserRole.user, permission_category_id=cat.id)
@@ -535,5 +538,5 @@ def test_flush_ledger_pair_maps_stale_data_error() -> None:
 def test_ledger_pair_lock_noop_on_sqlite() -> None:
     from app.ledger_service import _try_lock_ledger_pair
 
-    db = ledger_test_session()
+    db = ledger_test_session(opening_ready=True)
     _try_lock_ledger_pair(db, uuid.uuid4())

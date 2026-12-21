@@ -59,6 +59,8 @@ def admin_create_bank_account(
         is_default=payload.is_default,
         is_active=payload.is_active,
     )
+    from app.audit import log_event
+    log_event(db,actor_user_id=_admin.id,action='bank.account.manage',entity_type='firm_bank_account',entity_id=str(row.id),meta={'name':row.name,'kind':row.account_kind,'active':row.is_active,'default':row.is_default})
     db.commit()
     db.refresh(row)
     return _out(row)
@@ -74,6 +76,8 @@ def admin_update_bank_account(
     row = get_bank_account(db, account_id)
     data = payload.model_dump(exclude_unset=True)
     row = update_bank_account(db, row, **data)
+    from app.audit import log_event
+    log_event(db,actor_user_id=_admin.id,action='bank.account.manage',entity_type='firm_bank_account',entity_id=str(row.id),meta={'name':row.name,'kind':row.account_kind,'active':row.is_active,'default':row.is_default})
     db.commit()
     db.refresh(row)
     return _out(row)

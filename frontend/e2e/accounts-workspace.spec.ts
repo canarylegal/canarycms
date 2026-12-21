@@ -1,3 +1,4 @@
+import {openingStatement} from './reconciliation-helpers'
 import {expect,test,type Page} from '@playwright/test'
 import {randomUUID} from 'node:crypto'
 import {apiLogin,caseId,credentials} from './core-helpers'
@@ -10,13 +11,13 @@ test('cashbook, reconciliation and financial reports form one workspace with sta
  await signIn(page);const id=await caseId(page.request)
  const bankResponse=await page.request.post('/api/admin/bank-accounts',{data:{name:`Cashbook UX ${Date.now()}`,account_kind:'client'}});expect(bankResponse.status()).toBe(200);const bank=await bankResponse.json()
  const now=new Date(),today=now.toISOString().slice(0,10),yesterday=new Date(now.getTime()-86400000).toISOString().slice(0,10)
- expect((await page.request.post('/api/reports/three-way/openings',{data:{firm_bank_account_id:bank.id,as_of:yesterday,cashbook_balance_pence:0,statement_balance_pence:0,reference:'Synthetic zero bank statement',reason:'New empty test bank',outstanding:{}}})).status()).toBe(200)
+ expect((await page.request.post('/api/reports/three-way/openings',{data:{firm_bank_account_id:bank.id,as_of:yesterday,evidence_ids:await openingStatement(page,bank.id,yesterday),cashbook_balance_pence:0,statement_balance_pence:0,reference:'Synthetic zero bank statement',reason:'New empty test bank',outstanding:{}}})).status()).toBe(200)
  for(const [description,amount_pence,client_direction] of [['Cashbook receipt',12500,'credit'],['Cashbook payment',2500,'debit']] as const){
   const r=await page.request.post(`/api/cases/${id}/ledger/post`,{data:{description,amount_pence,client_direction,contact_label:'N/A',firm_bank_account_id:bank.id,payment_method:'bacs',transaction_date:today,idempotency_key:randomUUID()}});expect(r.status()).toBe(204)
  }
 
  const office=await page.request.post(`/api/cases/${id}/ledger/post`,{data:{description:'Office UX receipt',amount_pence:1000,office_direction:'credit',contact_label:'N/A',transaction_date:today,idempotency_key:randomUUID()}});expect(office.status()).toBe(204)
- await accounts(page).click();const tabs=page.getByRole('tablist',{name:'Accounts sections'});await expect(tabs.getByRole('tab')).toHaveCount(7)
+ await accounts(page).click();const tabs=page.getByRole('tablist',{name:'Accounts sections'});await expect(tabs.getByRole('tab',{name:'Documents',exact:true})).toBeVisible();await expect(tabs.getByRole('tab',{name:'Bank accounts',exact:true})).toBeVisible()
  await page.getByRole('tab',{name:'Office ledger activity',exact:true}).click()
  await expect(page.getByRole('combobox',{name:'Ledger account',exact:true})).toHaveCount(0)
  await page.getByLabel('Search office ledger activity').fill('Office UX receipt')

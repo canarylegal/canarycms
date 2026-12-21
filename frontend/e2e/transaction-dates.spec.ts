@@ -1,3 +1,4 @@
+import {openingStatement} from './reconciliation-helpers'
 import { expect, test } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { caseId, credentials } from './core-helpers'
@@ -18,7 +19,7 @@ test('late transaction date reconciles the prior month, keeps audit times and re
   expect(response.status()).toBe(200)
   const bank = await response.json()
   expect((await page.request.post('/api/reports/three-way/openings', { data: {
-    firm_bank_account_id: bank.id, as_of: opening, cashbook_balance_pence: 0, statement_balance_pence: 0,
+    firm_bank_account_id: bank.id, as_of: opening, evidence_ids:await openingStatement(page,bank.id,opening), cashbook_balance_pence: 0, statement_balance_pence: 0,
     reference: 'Synthetic zero opening statement', reason: 'Independent empty-bank fixture', outstanding: {},
   } })).status()).toBe(200)
   await page.getByRole('button', { name: 'All matters', exact: true }).click()
