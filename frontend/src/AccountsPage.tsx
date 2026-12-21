@@ -24,11 +24,11 @@ import type { LedgerOut } from './types'
 import type { PaymentMethod } from './types/bank'
 import { ThreeWayReconciliation, type ReportsWorkspace } from './reports/ThreeWayReconciliation'
 import { AccountsBankingPanel } from './AccountsBankingPanel'
-import { ClientCashbook, type CashbookView } from './ClientCashbook'
+import { ClientCashbook, type CashbookView, type CashbookData } from './ClientCashbook'
 import { CashbookExceptions } from './CashbookExceptions'
 import { ReportsPage } from './ReportsPage'
 import { userCanAccessAccountsWorkspace, userCanRunReports } from './types'
-import { AccountsSetup, type SetupStatus } from './AccountsSetup'
+import { AccountsSetup, BankOpeningReview, type SetupStatus } from './AccountsSetup'
 import { AccountDocuments } from './AccountDocuments'
 import { AdminBankAccounts } from './AdminBankAccounts'
 import { accountingToday } from './ledgerDates'
@@ -216,14 +216,30 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
     setTab('queue')
   }
   useEffect(()=>{void refreshSetup()},[refreshSetup])
+  useEffect(()=>{if(activeTab==='banks')void refreshSetup()},[activeTab,refreshSetup])
   const options = TAB_OPTIONS.filter(o => (operations || (reporting && o.value === 'reports')) && (o.value!=='history'||reporting) && (o.value!=='history'||setupRequired) && (!setupRequired||['setup','documents','banks','history'].includes(o.value)))
+  useEffect(()=>{document.getElementById(`accounts-tab-${activeTab}`)?.scrollIntoView?.({block:'nearest',inline:'nearest'})},[activeTab])
   const [reportMode,setReportMode] = useState<'financial'|'exports'>(reporting ? 'financial' : 'exports')
   useEffect(() => { if(reconciliationWorkspace){reconciliationWorkspace.current.values ??= {}; reconciliationWorkspace.current.values.accountsTab=activeTab} },[activeTab,reconciliationWorkspace])
   const [activityFrom,setActivityFrom] = useState(defaultActivityFrom)
   const [activityTo,setActivityTo] = useState(defaultActivityTo)
   const [cashbookReview,setCashbookReview] = useState<CashbookView>()
+  const [openingBankId,setOpeningBankId]=useState<string|null>(null)
+  const openBankOpening=(id:string)=>{setOpeningBankId(id);setTab('banks')}
   const [exceptionsView,setExceptionsView] = useState<CashbookView>()
   const [cashbookChecksVersion,setCashbookChecksVersion] = useState(0)
+  const checksKey=JSON.stringify([token,cashbookChecksVersion,setupRequired,operations,activeTab==='exceptions'])
+  const [checksResult,setChecksResult]=useState<{key:string;data:CashbookData|null;error:string}|null>(null)
+  useEffect(()=>{
+    if(!operations||setupRequired)return
+    let current=true
+    apiFetch<CashbookData>('/accounts/banking/cashbook',{token})
+      .then(data=>{if(current)setChecksResult({key:checksKey,data,error:''})})
+      .catch(e=>{if(current)setChecksResult({key:checksKey,data:null,error:e.status===403?'You do not have access to the complete cashbook for these checks. No partial findings are shown.':e.message||'Could not load cashbook checks'})})
+    return()=>{current=false}
+  },[token,operations,setupRequired,checksKey])
+  const cashbookChecks={busy:checksResult?.key!==checksKey,data:checksResult?.key===checksKey?checksResult.data:null,error:checksResult?.key===checksKey?checksResult.error:''}
+  const cashbookExceptionCount=cashbookChecks.data?.banks.filter(b=>(!b.verified||b.issues.length>0)&&!b.warning_dismissed).length||0
   const [activityStatus,setActivityStatus] = useState('all')
   const [activitySearch,setActivitySearch] = useState('')
   const [appliedActivity,setAppliedActivity]=useState({status:'all',search:'',from:defaultActivityFrom(),to:defaultActivityTo()})
@@ -361,12 +377,12 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
   )
   const pendingInvoices = exceptions?.pending_invoices ?? []
   const exceptionCount = useMemo(() => {
-    if (!exceptions) return 0
     return (
-      (exceptions.negative_client_balance?.length ?? 0) +
-      (exceptions.client_balance_closed_archived?.length ?? 0)
+      cashbookExceptionCount +
+      (exceptions?.negative_client_balance?.length ?? 0) +
+      (exceptions?.client_balance_closed_archived?.length ?? 0)
     )
-  }, [exceptions])
+  }, [exceptions,cashbookExceptionCount])
 
 
   const canApproveInvoices = ledgerPerm?.can_approve_invoices ?? false
@@ -468,9 +484,9 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
               const index=options.findIndex(item=>item.value===activeTab)
               const next=e.key==='ArrowRight'?(index+1)%options.length:e.key==='ArrowLeft'?(index+options.length-1)%options.length:e.key==='Home'?0:e.key==='End'?options.length-1:-1
               if(next>=0){e.preventDefault();initialSetup.current=false;if(options[next].value==='exceptions')setExceptionsView(undefined);setTab(options[next].value);document.getElementById(`accounts-tab-${options[next].value}`)?.focus()}
-            }}>{o.label}{o.value==='queue'&&pendingLedger.length+pendingInvoices.length>0?` (${pendingLedger.length+pendingInvoices.length})`:o.value==='exceptions'&&exceptionCount>0?` (${exceptionCount})`:''}</button>)}</div>}
+            }}>{o.label}{o.value==='queue'&&pendingLedger.length+pendingInvoices.length>0?` (${pendingLedger.length+pendingInvoices.length})`:o.value==='exceptions'?(cashbookChecks.busy?' (…)':cashbookChecks.error?' (?)':exceptionCount>0?` (${exceptionCount})`:''):''}</button>)}</div>}
         {previewInvoice&&<InvoicePreview token={token} {...previewInvoice} onClose={()=>setPreviewInvoice(null)} />}
-        {err ? <div className="error" role="alert">{err}</div> : null}
+        {err ? <div className="error" role="alert">{err}{err.includes('Opening balances')&&<button className="btn" onClick={()=>setTab('banks')}>Review bank openings</button>}</div> : null}
         <div className="reportsPageBody accountsPageBody" id="accounts-content" role={setupRequired||activeTab==='setup'?'region':'tabpanel'} aria-label={setupRequired||activeTab==='setup'?'Accounts':undefined} aria-labelledby={setupRequired||activeTab==='setup'?undefined:`accounts-tab-${activeTab}`} tabIndex={0}>
           {activeTab === 'queue' && <div>{/* Queue-specific overview and matter lookup. */}
           <div className="accountsSummaryGrid">
@@ -484,7 +500,7 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
             </div>
             <div className="accountsSummaryCard">
               <div className="accountsSummaryLabel">Other exceptions</div>
-              <div className="accountsSummaryValue">{exceptionCount}</div>
+              <div className="accountsSummaryValue">{cashbookChecks.busy?'…':cashbookChecks.error?'Unavailable':exceptionCount}</div>
             </div>
             <div className="accountsSummaryCard">
               <div className="accountsSummaryLabel">Client ledger total</div>
@@ -551,12 +567,15 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
           {!setupRequired&&activeTab==='setup'&&<button className="btn" onClick={()=>setTab('cashbook')}>Back to Accounts</button>}
           {!setup&&!setupError&&operations&&<p role="status">Checking opening setup…</p>}
           {setupError&&<p role="alert">{setupError} <button className="btn" onClick={()=>void refreshSetup()}>Retry setup check</button></p>}
-          {activeTab==='setup'&&setup&&<AccountsSetup token={token} status={setup} onComplete={()=>void refreshSetup()} onFinish={finishSetup} onOpenCase={openLedgerWindow} />}
+          {activeTab==='setup'&&setup&&<AccountsSetup token={token} status={setup} onComplete={()=>{void refreshSetup();setCashbookChecksVersion(n=>n+1)}} onFinish={finishSetup} onOpenCase={openLedgerWindow} />}
           {activeTab==='documents'&&setup&&<AccountDocuments token={token} banks={setup.banks} canReport={reporting} onOpenCase={onOpenCase} />}
           {activeTab==='history'&&<AccountHistory token={token} />}
           {activeTab==='banks'&&setup&&<section className="stack" aria-label="Bank accounts management">
             <p>Deactivate accounts you no longer use. Their ledger entries, statements and reconciliations remain available.</p>
-            <AdminBankAccounts token={token} readOnly={!setup.can_manage} onChanged={()=>void refreshSetup()} />
+            {openingBankId&&setup.banks.find(b=>b.id===openingBankId)?<>
+              <button className="btn" onClick={()=>setOpeningBankId(null)}>Back to bank accounts</button>
+              <BankOpeningReview key={openingBankId} token={token} status={setup} bank={setup.banks.find(b=>b.id===openingBankId)!} onComplete={()=>{void refreshSetup();setCashbookChecksVersion(n=>n+1)}} onFinish={finishSetup} onOpenCase={openLedgerWindow} />
+            </>:<AdminBankAccounts token={token} readOnly={!setup.can_manage} openingBanks={setup.banks} onOpening={setup.can_prepare?openBankOpening:undefined} onChanged={()=>{void refreshSetup();setCashbookChecksVersion(n=>n+1)}} />}
           </section>}
           {activeTab === 'queue' ? (
             <section className="reportsSection">
@@ -742,9 +761,9 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
 
           {activeTab === 'exceptions' ? (
             <section className="reportsSection">
-              <button className="btn" disabled={busy} onClick={()=>void refreshAll()}>Refresh exceptions</button>
-              {!exceptionCount&&<p role="status">No other account exceptions requiring attention.</p>}
-              <CashbookExceptions token={token} view={exceptionsView} refreshVersion={cashbookChecksVersion} onAll={()=>setExceptionsView(undefined)} onBack={()=>setTab('cashbook')} />
+              <button className="btn" disabled={busy||cashbookChecks.busy} onClick={()=>void refreshAll()}>Refresh exceptions</button>
+              {!busy&&!cashbookChecks.busy&&!cashbookChecks.error&&!exceptionCount&&<p role="status">No account exceptions requiring attention.</p>}
+              <CashbookExceptions token={token} view={exceptionsView} refreshVersion={cashbookChecksVersion} shared={cashbookChecks} onRefresh={()=>void refreshAll()} onOpening={setup?.can_prepare?openBankOpening:undefined} onReconcile={reporting?()=>setTab('reconcile'):undefined} onAll={()=>setExceptionsView(undefined)} onBack={()=>setTab('cashbook')} />
               {!!exceptions?.negative_client_balance?.length&&<ExceptionBlock
                 title="Negative client balance — investigate accounting integrity"
                 empty={!(exceptions?.negative_client_balance?.length)}
@@ -812,7 +831,7 @@ export function AccountsPage({ token, me, onOpenCase, reconciliationWorkspace }:
             </section>
           ) : null}
 
-          {activeTab === 'cashbook' && <ClientCashbook token={token} onOpenCase={openLedgerWindow} initialView={cashbookReview} onReviewIssues={view=>{setCashbookReview(view);setExceptionsView(view);setTab('exceptions')}} />}
+          {activeTab === 'cashbook' && <ClientCashbook token={token} onOpenCase={openLedgerWindow} initialView={cashbookReview} onViewChange={setCashbookReview} onReviewIssues={view=>{setExceptionsView(view);setTab('exceptions')}} />}
           {activeTab === 'reconcile' && <div className="accountsReconciliation" role="region" aria-label="Reconciliation content" tabIndex={0}>
             {!reporting&&<p>You can import statements and match transactions. Preparing and viewing formal reconciliations requires report access; approval retains its separate permission.</p>}
             <ThreeWayReconciliation token={token} workspace={reconciliationWorkspace} matchingOnly={!reporting} />

@@ -8,7 +8,7 @@ test('direct Exceptions access, audited dismissal, reload persistence and unchan
  await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible()
  const created=await page.request.post('/api/admin/bank-accounts',{data:{name:`Provisional warning ${Date.now()}`,account_kind:'client'}});expect(created.status()).toBe(200);const bank=await created.json()
  const accounts=()=>page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Accounts',exact:true}).click()
- await accounts();await page.getByRole('tab',{name:'Exceptions',exact:true}).click()
+ await accounts();await page.getByRole('tab',{name:/^Exceptions(?: \(\d+\))?$/}).click()
  const checks=page.getByRole('region',{name:'Cashbook integrity checks',exact:true}),warning=checks.getByRole('region',{name:`${bank.name} cashbook warning`,exact:true})
  await expect(warning).toContainText('No verified opening balance is available')
  const before=(await(await page.request.get(`/api/accounts/banking/cashbook?bank_id=${bank.id}`)).json()).banks[0]
@@ -35,7 +35,7 @@ test('direct Exceptions access, audited dismissal, reload persistence and unchan
  expect((await(await page.request.get(`/api/admin/audit-events?action=accounts.cashbook_warning.dismiss&entity_id=${bank.id}`)).json())).toHaveLength(1)
  const matter=await caseId(page.request)
  const denied=await page.request.post(`/api/cases/${matter}/ledger/post`,{data:{description:'Must remain blocked',amount_pence:100,client_direction:'credit',contact_label:'N/A',firm_bank_account_id:bank.id,payment_method:'bacs'}});expect(denied.status()).toBe(409)
- await page.reload();await accounts();await page.getByRole('tab',{name:'Exceptions',exact:true}).click();await expect(checks.getByText(/Dismissed cashbook warnings \(/)).toBeVisible();await expect(warning).toHaveCount(0)
+ await page.reload();await accounts();await page.getByRole('tab',{name:/^Exceptions(?: \(\d+\))?$/}).click();await expect(checks.getByText(/Dismissed cashbook warnings \(/)).toBeVisible();await expect(warning).toHaveCount(0)
  await page.getByRole('tab',{name:'Client cashbook',exact:true}).click();await page.getByRole('combobox',{name:'Client bank',exact:true}).selectOption(bank.id)
  await expect(page.getByRole('region',{name:`Cashbook for ${bank.name}`,exact:true})).toContainText('£0.00')
  await expect(page.getByText('Cashbook balance is provisional.',{exact:true})).toHaveCount(0)

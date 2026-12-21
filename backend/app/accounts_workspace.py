@@ -77,13 +77,15 @@ def document_rows(db,actor,bank_id=None):
     for r in db.scalars(select(BankStatementEvidence).options(defer(BankStatementEvidence.content))):
         add('statement',r,r.filename,r.uploaded_at,r.firm_bank_account_id,'Retained original')
     for r in db.scalars(select(BankOpeningBalance)):
-        add('opening',r,'Verified opening reconciliation',r.as_of,r.firm_bank_account_id,'Verified')
+        add('opening',r,f'Verified opening reconciliation · {banks.get(str(r.firm_bank_account_id), "Client bank")} · {r.as_of:%d/%m/%Y}',r.as_of,r.firm_bank_account_id,'Verified')
+        if result and result[-1]['id']==f'opening:{r.id}':result[-1].update(group_id=f'opening:{r.firm_bank_account_id}',retained_at=r.verified_at.isoformat())
     for r in db.scalars(select(AccountReconciliationDocument).options(defer(AccountReconciliationDocument.record_json))):
-        add('record',r,'Saved reconciliation version',r.period_end_date,r.bank_id,r.status)
-        if result and result[-1]['id']==f'record:{r.id}':result[-1].update(bank_name=r.bank_name,retained_at=r.created_at.isoformat())
+        add('record',r,f'Reconciliation · {r.bank_name} · {r.period_end_date:%d/%m/%Y}',r.period_end_date,r.bank_id,r.status)
+        if result and result[-1]['id']==f'record:{r.id}':result[-1].update(bank_name=r.bank_name,retained_at=r.created_at.isoformat(),group_id=f'record:{r.source_kind}:{r.source_id}')
     for r in db.scalars(select(FinancialReportSnapshot).options(defer(FinancialReportSnapshot.archive_bytes))):
         manifest=json.loads(r.manifest_json)
         add('approval',r,f'Approved reconciliation archive · version {r.version}',manifest.get('period_end_date'),manifest.get('filters',{}).get('bank_id'),'Approved archive')
+        if result and result[-1]['id']==f'approval:{r.id}':result[-1].update(group_id=f'approval:{r.source_kind}:{r.source_id}',retained_at=r.created_at.isoformat())
     # Do not pretend missing historical originals have been retained.
     retained={(r.firm_bank_account_id,r.sha256) for r in db.scalars(select(BankStatementEvidence).options(defer(BankStatementEvidence.content)))}
     for r in db.scalars(select(BankStatementImport)):
@@ -123,3 +125,32 @@ def document_content(db,actor,identity):
         authorise_record(db,actor,{'firm_bank_account_id':str(row.firm_bank_account_id),'period_end_date':str(row.as_of),'evidence_json':row.evidence_json})
         return json.dumps(record,default=str,sort_keys=True).encode(),'application/json',f'opening-{row.id}.json'
     raise HTTPException(404,'This historical import has no retained original file')
+
+
+def group_documents(rows):
+    """Presentation only: group retained versions without changing any originals."""
+    groups={}
+    for row in rows:
+        groups.setdefault(row.get('group_id',row['id']),[]).append(row)
+    result=[]
+    for versions in groups.values():
+        versions=sorted(versions,key=lambda r:(r.get('retained_at',''),r['id']))
+        labelled=[{**row,'version':row.get('version',n+1)} for n,row in enumerate(versions)]
+        result.append({**labelled[-1],'versions':list(reversed(labelled)),'version_count':len(labelled)})
+    return sorted(result,key=lambda r:(r['date'],r.get('retained_at',''),r['id']),reverse=True)
+
+
+def document_preview(db,actor,identity):
+    # Reuse download authorisation and integrity verification; never recalculate
+    # a saved report using today's ledger or silently upgrade a legacy report.
+    body,content_type,_=document_content(db,actor,identity)
+    if content_type=='application/json':
+        record=json.loads(body)
+    elif identity.startswith('approval:'):
+        from io import BytesIO
+        from zipfile import ZipFile
+        with ZipFile(BytesIO(body)) as archive:
+            record=json.loads(archive.read('data.json'))
+    else:
+        raise HTTPException(422,'Preview is available for reconciliation records; download the retained original for other documents')
+    return dict(record=record)

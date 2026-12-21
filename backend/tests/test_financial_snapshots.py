@@ -67,6 +67,8 @@ def test_approved_report_bytes_and_labels_survive_later_changes(monkeypatch):
         response.body == report
         and response.headers["x-canary-archive-state"] == "archived"
     )
+    from app.accounts_workspace import document_preview
+    assert document_preview(db, user, 'approval:' + str(snapshot.id))['record'] == data
     assert bytes(snapshot.archive_bytes) == original
     assert before_name != user.display_name
     assert (

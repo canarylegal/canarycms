@@ -104,3 +104,16 @@ it('hides a dismissed warning without changing the displayed balance',async()=>{
  expect(screen.queryByText('Cashbook balance is provisional.')).toBeNull()
  expect(screen.getByText(/Current cashbook balance/).parentElement).toHaveTextContent('£80.00')
 })
+
+it('restores bank, dates and filters after the cashbook is unmounted',async()=>{
+ vi.mocked(apiFetch).mockImplementation(async path=>path.includes('/bank-accounts')?[{id:'b1',name:'Client bank',is_active:true}]:data)
+ const changed=vi.fn(),props={token:'test',onOpenCase:vi.fn(),onReviewIssues:vi.fn(),onViewChange:changed}
+ const first=render(<ClientCashbook {...props} />);await screen.findByText('Receipt',{exact:true})
+ fireEvent.change(screen.getByLabelText('Transactions from'),{target:{value:'2026-01-01'}})
+ fireEvent.change(screen.getByLabelText('Search cashbook'),{target:{value:'Payment'}})
+ fireEvent.change(screen.getByLabelText('Money direction'),{target:{value:'out'}})
+ await waitFor(()=>expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({bankId:'b1',dateFrom:'2026-01-01',search:'Payment',direction:'out'})))
+ const saved=changed.mock.lastCall![0];first.unmount();render(<ClientCashbook {...props} initialView={saved} />)
+ await screen.findByText('Payment',{exact:true});expect(screen.queryByText('Receipt',{exact:true})).toBeNull()
+ expect(screen.getByLabelText('Client bank')).toHaveValue('b1');expect(screen.getByLabelText('Search cashbook')).toHaveValue('Payment');expect(screen.getByLabelText('Transactions from')).toHaveValue('2026-01-01')
+})

@@ -39,8 +39,13 @@ test('anticipated posting requires approval and balances change only after appro
     })
     expect(bankResponse.status()).toBe(200)
     bankId = (await bankResponse.json()).id
+    const openingDate=new Date(Date.now()-86400000).toISOString().slice(0,10)
+    const evidence=await approver.post('/api/reports/three-way/statement-evidence',{multipart:{bank_id:bankId!,reconciliation_date:openingDate,import_transactions:'false',file:{name:'anticipated-opening.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nSynthetic zero opening statement\n%%EOF')}}})
+    expect(evidence.status()).toBe(200)
+    expect((await approver.post('/api/reports/three-way/openings',{data:{firm_bank_account_id:bankId,as_of:openingDate,evidence_ids:[(await evidence.json()).evidence.id],cashbook_balance_pence:0,statement_balance_pence:0,reference:'Synthetic anticipated-posting opening',reason:'Verified empty fixture bank before approval testing',outstanding:{}}})).status()).toBe(200)
+
     const post = await staff.post(`/api/cases/${id}/ledger/post`, {
-      data: { description, firm_bank_account_id: bankId, payment_method: 'bacs', amount_pence: 12345, client_direction: 'credit', anticipated: true, anticipated_for_date: new Date().toISOString().slice(0, 10) },
+      data: { description, contact_label:'N/A', firm_bank_account_id: bankId, payment_method: 'bacs', amount_pence: 12345, client_direction: 'credit', anticipated: true, anticipated_for_date: new Date().toISOString().slice(0, 10) },
     })
     expect(post.status()).toBe(204)
     const pending = await (await staff.get(`/api/cases/${id}/ledger`)).json()
@@ -55,7 +60,7 @@ test('anticipated posting requires approval and balances change only after appro
     expect(approved.entries.find((e: { pair_id: string }) => e.pair_id === entry.pair_id).is_approved).toBe(true)
     // A failed debit must leave the previous committed balance intact.
     expect((await approver.post(`/api/cases/${id}/ledger/post`, {
-      data: { description: 'Rejected deficit', firm_bank_account_id: bankId, payment_method: 'bacs', amount_pence: approved.client.balance_pence + 1, client_direction: 'debit' },
+      data: { description: 'Rejected deficit', contact_label:'N/A', firm_bank_account_id: bankId, payment_method: 'bacs', amount_pence: approved.client.balance_pence + 1, client_direction: 'debit' },
     })).status()).toBe(422)
     expect((await (await staff.get(`/api/cases/${id}/ledger`)).json()).client.balance_pence).toBe(approved.client.balance_pence)
   } finally {

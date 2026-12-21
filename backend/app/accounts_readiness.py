@@ -22,6 +22,6 @@ def require_accounts_ready(db, bank_id=None):
     # evidence of a verified opening. This gate never writes an inferred opening.
     lock_periods(db)
     if verified_opening(db) is None:
-        raise HTTPException(409, 'Complete Accounts → Opening setup before recording new accounting activity. Existing records and controlled opening migration remain available.')
+        raise HTTPException(409, 'Verify at least one client opening in Accounts → Bank accounts → Opening balances before new accounting activity, including office postings and invoice approval. Continue only opens the workspace; existing records and controlled opening migration remain available.')
     if bank_id is not None and verified_opening(db, bank_id) is None:
-        raise HTTPException(409, 'Verify the opening reconciliation for this client bank in Accounts → Opening setup before using it.')
+        raise HTTPException(409, 'Verify the opening reconciliation for this client bank in Accounts → Bank accounts → Opening balances before using it.')

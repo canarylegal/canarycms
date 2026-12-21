@@ -7371,3 +7371,15 @@ html.dark .portalShell {
 .accountsStartCard > h3 { padding-right: 42px; }
 .accountsStartRemove { position: absolute; top: 12px; right: 12px; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 6px; }
 .accountsStartActions { align-items: center; flex-wrap: wrap; }
+
+/* Keep all nine sections reachable without consuming the mobile viewport. */
+@media(max-width:1100px) {
+ .accountsPageShell > .accountsTopTabs { flex-wrap:nowrap; overflow-x:auto; max-width:100%; min-width:0; scrollbar-width:thin; }
+ .accountsTopTabs > .adminTab { flex:0 0 auto; white-space:nowrap; }
+}
+
+.documentEvidenceFields { display:flex; flex-direction:column; gap:10px; }
+.documentEvidenceFact { display:grid; grid-template-columns:minmax(140px,1fr) minmax(0,2fr); gap:12px; padding:8px; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+.documentEvidenceItem { padding:12px; margin:8px 0; border:1px solid var(--border); border-radius:6px; }
+.documentPreview summary { font-weight:600; padding:8px; background:var(--surface-elevated); }
+@media(max-width:600px){.documentEvidenceFact { grid-template-columns:1fr; gap:4px; }}

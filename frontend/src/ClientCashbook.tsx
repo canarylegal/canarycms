@@ -9,16 +9,17 @@ type Entry = { pair_id:string;case_id:string;case_number:string;client_name:stri
 type BankBook = {warning_key?:string|null;warning_dismissed?:boolean;warning_dismissal?:{at:string;by:string;reason:string}|null;bank_id:string;bank_name:string;last4:string|null;is_active:boolean;current_balance_pence:number;current_as_of:string;opening_date:string|null;opening_balance_pence:number;closing_balance_pence:number;receipts_pence:number;payments_pence:number;verified:boolean;issues:string[];last_reconciled_date:string|null;last_statement_balance_pence:number|null;entries:Entry[]}
 export type CashbookData = {as_of:string;date_from:string|null;date_to:string;banks:BankBook[]}
 const day = (s:string) => new Date(`${s}T12:00:00`).toLocaleDateString('en-GB')
-export type CashbookView = {bankId:string;dateFrom:string;dateTo:string}
-export function ClientCashbook({token,onOpenCase,onReviewIssues,initialView}:{token:string;onOpenCase:(id:string)=>void;onReviewIssues:(view:CashbookView)=>void;initialView?:CashbookView}) {
+export type CashbookView = {bankId:string;dateFrom:string;dateTo:string;search?:string;direction?:string}
+export function ClientCashbook({token,onOpenCase,onReviewIssues,initialView,onViewChange}:{token:string;onOpenCase:(id:string)=>void;onReviewIssues:(view:CashbookView)=>void;initialView?:CashbookView;onViewChange?:(view:CashbookView)=>void}) {
   const [optionsResult,setOptionsResult]=useState<{token:string;rows:FirmBankAccountOut[];error:string}|null>(null)
   const [result,setResult]=useState<{key:string;data:CashbookData|null;error:string}|null>(null)
-  const [from,setFrom]=useState(initialView?.dateFrom||''),[to,setTo]=useState(initialView?.dateTo||accountingToday()),[bank,setBank]=useState(initialView?.bankId||''),[search,setSearch]=useState(''),[direction,setDirection]=useState(''),[refresh,setRefresh]=useState(0)
+  const [from,setFrom]=useState(initialView?.dateFrom||''),[to,setTo]=useState(initialView?.dateTo||accountingToday()),[bank,setBank]=useState(initialView?.bankId||''),[search,setSearch]=useState(initialView?.search||''),[direction,setDirection]=useState(initialView?.direction||''),[refresh,setRefresh]=useState(0)
   const [selection,setSelection]=useState<{key:string;id:string}|null>(null)
   const optionsReady=optionsResult?.token===token
   const bankOptions=optionsReady?optionsResult.rows:[]
   const selectedBank=bankOptions.find(b=>b.id===bank)||bankOptions.find(b=>b.is_active&&b.is_default)||bankOptions.find(b=>b.is_active)||bankOptions[0]
   const bankId=selectedBank?.id||''
+  useEffect(()=>{if(bankId)onViewChange?.({bankId,dateFrom:from,dateTo:to,search,direction})},[bankId,from,to,search,direction,onViewChange])
   useEffect(()=>{let active=true
     apiFetch<FirmBankAccountOut[]>('/accounts/banking/bank-accounts?kind=client&active_only=false',{token})
       .then(rows=>{if(active)setOptionsResult({token,rows,error:''})})
